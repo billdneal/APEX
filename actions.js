@@ -2624,11 +2624,29 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
     saveSettings() { persist(); window.pushToCloud(false); state.screen = 'calendar'; safeRender(); },
     setTheme(themeName) { state.settings.theme = themeName; persist(); window.pushToCloud(false); safeRender(); },
     setFontFamily(fontName) { state.settings.fontFamily = fontName; persist(); window.pushToCloud(false); safeRender(); },
+    setMonoFontFamily(fontName) { state.settings.monoFontFamily = fontName; state.settings.splitTypography = (fontName !== 'Match UI'); persist(); window.pushToCloud(false); safeRender(); },
     setUiScale(scaleKey) { state.settings.uiScale = scaleKey; persist(); window.pushToCloud(false); safeRender(); },
     setUiStyle(styleKey) { state.settings.uiStyle = styleKey; persist(); window.pushToCloud(false); safeRender(); },
     setCustomAccent(colorHex) { state.settings.customAccent = colorHex; persist(); window.pushToCloud(false); safeRender(); },
+    setSecondaryAccent(colorHex) { state.settings.secondaryAccent = colorHex; persist(); window.pushToCloud(false); safeRender(); },
+    setAccentDuo(primaryHex, secondaryHex) { state.settings.customAccent = primaryHex; state.settings.secondaryAccent = secondaryHex; persist(); window.pushToCloud(false); safeRender(); },
+    swapAccentColors() {
+      const p = state.settings.customAccent || '#38bdf8';
+      const s = state.settings.secondaryAccent || '#a855f7';
+      state.settings.customAccent = s;
+      state.settings.secondaryAccent = p;
+      persist();
+      window.pushToCloud(false);
+      safeRender();
+    },
     setBgStyle(bgKey) { state.settings.bgStyle = bgKey; persist(); window.pushToCloud(false); safeRender(); },
-    toggleSplitTypography() { state.settings.splitTypography = !state.settings.splitTypography; persist(); window.pushToCloud(false); safeRender(); },
+    toggleSplitTypography() {
+      state.settings.splitTypography = !state.settings.splitTypography;
+      state.settings.monoFontFamily = state.settings.splitTypography ? (state.settings.monoFontFamily && state.settings.monoFontFamily !== 'Match UI' ? state.settings.monoFontFamily : 'JetBrains Mono') : 'Match UI';
+      persist();
+      window.pushToCloud(false);
+      safeRender();
+    },
     setAudioCue(mode) { state.settings.audioCue = mode; persist(); window.pushToCloud(false); if (mode !== 'off') playAudioBeep(880, 0.16); safeRender(); },
     confirmModalAccept() {
       const cb = _pendingConfirmCallback;

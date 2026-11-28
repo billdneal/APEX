@@ -285,14 +285,20 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     document.documentElement.style.setProperty('--border-sub', curThemeObj.border);
 
     const font = state.settings?.fontFamily || 'JetBrains Mono';
+    const rawMonoFont = state.settings?.monoFontFamily || (state.settings?.splitTypography ? 'JetBrains Mono' : 'Match UI');
+    const useSplitFonts = rawMonoFont && rawMonoFont !== 'Match UI';
+    const dataFont = useSplitFonts ? rawMonoFont : font;
     
     let fontLink = document.getElementById('apex-webfonts-link');
+    const desiredHref = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@400;600;700;900&family=Fira+Code:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&family=Rajdhani:wght@500;600;700&family=Roboto:wght@400;500;700&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap';
     if (!fontLink) {
       fontLink = document.createElement('link');
       fontLink.id = 'apex-webfonts-link';
       fontLink.rel = 'stylesheet';
-      fontLink.href = 'https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap';
+      fontLink.href = desiredHref;
       document.head.appendChild(fontLink);
+    } else if (fontLink.href !== desiredHref) {
+      fontLink.href = desiredHref;
     }
 
     let fontStyle = document.getElementById('apex-font-override');
@@ -301,22 +307,23 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       fontStyle.id = 'apex-font-override';
       document.head.appendChild(fontStyle);
     }
-    const splitTypo = Boolean(state.settings?.splitTypography);
-    const uiSansFont = (font === 'JetBrains Mono') ? 'Inter' : font;
     fontStyle.textContent = `
-      ${splitTypo ? `
+      ${useSplitFonts ? `
         html, body, #app, #app * {
-          font-family: '${uiSansFont}', -apple-system, BlinkMacSystemFont, sans-serif !important;
+          font-family: '${font}', -apple-system, BlinkMacSystemFont, sans-serif !important;
         }
-        #app .font-mono, #app input[type="number"], #app select, #workout-elapsed-time, #workout-rest-display, #workout-rest-countdown {
-          font-family: 'JetBrains Mono', monospace !important;
+        #app h1, #app h2, #app h3, #app h4, #app button, #app label, #app p {
+          font-family: '${font}', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }
+        #app input[type="number"], #app select, #app code, #workout-elapsed-time, #workout-rest-display, #workout-rest-countdown, #app .apex-num {
+          font-family: '${dataFont}', monospace !important;
         }
       ` : `
         html, body, #app, #app *, .font-mono {
           font-family: '${font}', monospace, sans-serif !important;
         }
       `}
-      .font-mono, input[type="number"], #workout-elapsed-time, #workout-rest-display, #workout-rest-countdown {
+      .font-mono, input[type="number"], #workout-elapsed-time, #workout-rest-display, #workout-rest-countdown, .apex-num {
         font-variant-numeric: tabular-nums;
       }
       #app main::after {
@@ -395,12 +402,20 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         background-color: rgba(0, 0, 0, 0.35) !important;
       }
 
-      /* 4. Neon HUD: High-contrast edge glow & telemetry bloom */
+      /* Dual-Accent Utility Helpers */
+      .text-accent-secondary {
+        color: var(--accent-secondary, #a855f7) !important;
+      }
+      .bg-accent-gradient {
+        background-image: var(--accent-gradient, linear-gradient(135deg, #38bdf8 0%, #a855f7 100%)) !important;
+      }
+
+      /* 4. Neon HUD: High-contrast dual-tone edge glow & telemetry bloom */
       body.style-neon .bg-card,
       body.style-neon .bg-card-sub {
         background-color: var(--card-bg) !important;
         border: 1px solid color-mix(in srgb, var(--accent-primary, #38bdf8) 28%, rgba(255, 255, 255, 0.08)) !important;
-        box-shadow: 0 0 18px -6px color-mix(in srgb, var(--accent-primary, #38bdf8) 38%, transparent), inset 0 1px 0 0 rgba(255, 255, 255, 0.09) !important;
+        box-shadow: 0 0 18px -6px color-mix(in srgb, var(--accent-primary, #38bdf8) 38%, transparent), 0 8px 22px -12px color-mix(in srgb, var(--accent-secondary, #a855f7) 32%, transparent), inset 0 1px 0 0 rgba(255, 255, 255, 0.09) !important;
         backdrop-filter: blur(12px) !important;
         -webkit-backdrop-filter: blur(12px) !important;
       }
@@ -411,20 +426,25 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45) !important;
       }
       body.style-neon .text-accent,
-      body.style-neon #workout-rest-countdown,
-      body.style-neon #workout-rest-display {
+      body.style-neon #workout-rest-countdown {
         text-shadow: 0 0 10px color-mix(in srgb, var(--accent-primary, #38bdf8) 55%, transparent);
+      }
+      body.style-neon .text-accent-secondary,
+      body.style-neon #workout-rest-display {
+        text-shadow: 0 0 10px color-mix(in srgb, var(--accent-secondary, #a855f7) 55%, transparent);
       }
 
       /* Background Surface Textures */
       body.bg-radial {
         background-color: var(--bg-main) !important;
-        background-image: radial-gradient(circle at 50% -12%, color-mix(in srgb, var(--accent-primary, #38bdf8) 16%, transparent) 0%, transparent 58%) !important;
+        background-image:
+          radial-gradient(circle at 20% -10%, color-mix(in srgb, var(--accent-primary, #38bdf8) 17%, transparent) 0%, transparent 52%),
+          radial-gradient(circle at 88% 108%, color-mix(in srgb, var(--accent-secondary, #a855f7) 14%, transparent) 0%, transparent 50%) !important;
         background-attachment: fixed !important;
       }
       body.bg-dots {
         background-color: var(--bg-main) !important;
-        background-image: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px) !important;
+        background-image: radial-gradient(color-mix(in srgb, var(--accent-primary, #38bdf8) 18%, rgba(255, 255, 255, 0.09)) 1px, transparent 1px) !important;
         background-size: 20px 20px !important;
       }
 
@@ -447,11 +467,13 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     document.documentElement.style.setProperty('--ui-scale', activeScale);
     document.documentElement.style.fontSize = activeScale;
 
-    if (state.settings?.customAccent) {
-      document.documentElement.style.setProperty('--accent-primary', state.settings.customAccent);
-      document.documentElement.style.setProperty('--accent-glow', state.settings.customAccent + '55');
-      document.documentElement.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${state.settings.customAccent} 0%, #0284c7 100%)`);
-    }
+    const priAccent = state.settings?.customAccent || '#38bdf8';
+    const secAccent = state.settings?.secondaryAccent || '#a855f7';
+    document.documentElement.style.setProperty('--accent-primary', priAccent);
+    document.documentElement.style.setProperty('--accent-secondary', secAccent);
+    document.documentElement.style.setProperty('--accent-glow', priAccent + '55');
+    document.documentElement.style.setProperty('--accent-secondary-glow', secAccent + '55');
+    document.documentElement.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${priAccent} 0%, ${secAccent} 100%)`);
   }
 
   function dateKeyToEpoch(dKey) {
@@ -2141,7 +2163,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
           return `
             <div id="active-ex-card-${exIdx}" class="bg-card-sub rounded-2xl border ${isDensity ? 'border-blue-700/80 shadow-lg' : 'border-sub'} p-3 space-y-2 relative overflow-hidden shadow-md scroll-mt-24">
               <div class="absolute top-0 left-0 right-0 h-[2px] bg-input/70">
-                <div class="h-full transition-all duration-300 ${cardProgPct >= 100 ? 'bg-emerald-500' : 'bg-accent'}" style="width: ${cardProgPct}%"></div>
+                <div class="h-full transition-all duration-300 ${cardProgPct >= 100 ? 'bg-emerald-500' : 'bg-accent-gradient'}" style="width: ${cardProgPct}%"></div>
               </div>
               <div class="flex justify-between items-start border-b border-sub pb-1.5 cursor-pointer" onclick="appActions.toggleCardCollapse(${exIdx})">
                 <div class="flex items-center space-x-2">
@@ -2381,7 +2403,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 const totR = Math.max(1, Number(state.restCountdownTotal) || 90);
                 const remR = Math.max(0, Number(state.restCountdownSecs) || 0);
                 const barPct = Math.min(100, Math.max(0, Math.round((remR / totR) * 100)));
-                return `<div class="absolute bottom-0 left-0 right-0 h-[2.5px] bg-input/60"><div id="workout-rest-progress-bar" class="h-full transition-all duration-700 ${remR === 0 ? 'bg-emerald-500' : 'bg-accent'}" style="width: ${barPct}%"></div></div>`;
+                return `<div class="absolute bottom-0 left-0 right-0 h-[2.5px] bg-input/60"><div id="workout-rest-progress-bar" class="h-full transition-all duration-700 ${remR === 0 ? 'bg-emerald-500' : 'bg-accent-gradient'}" style="width: ${barPct}%"></div></div>`;
               })() : ''}
               <div class="flex flex-wrap justify-between items-center gap-2">
                 <div class="flex items-center space-x-2">
@@ -2400,7 +2422,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   ` : ''}
                   <div class="flex items-center space-x-1.5">
                     <span class="text-slate-400 font-semibold">Rest:</span>
-                    <span id="workout-rest-display" class="text-amber-400 font-bold text-sm">${fmtTime(state.restStopwatchSecs)}</span>
+                    <span id="workout-rest-display" class="text-accent-secondary font-bold text-sm">${fmtTime(state.restStopwatchSecs)}</span>
                   </div>
                 </div>
               </div>
@@ -3354,23 +3376,34 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   </div>
                 </div>
 
-                <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
-                  <div class="text-[10px] text-accent font-bold uppercase">Typography Style</div>
-                  <div class="grid grid-cols-3 gap-1.5">
-                    ${availableFonts.map(fn => `
-                      <button type="button" onclick="appActions.setFontFamily('${fn}')" class="py-2 rounded-xl text-center font-bold text-[10px] transition tactile ${curFont === fn ? 'bg-blue-600 text-white shadow-lg' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
-                        ${fn}
-                      </button>
-                    `).join('')}
-                  </div>
-                  <div class="pt-1.5 border-t border-sub/50 flex items-center justify-between text-[10px]">
-                    <div>
-                      <div class="text-slate-200 font-bold">Split Typography (Sans + Mono)</div>
-                      <div class="text-[8.5px] text-slate-400">Clean sans UI labels with tabular monospace numbers</div>
+                <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 shadow-md">
+                  <div class="text-[10px] text-accent font-bold uppercase">Typography Pairing</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="space-y-1">
+                      <label class="text-[8.5px] text-slate-400 uppercase font-bold">UI &amp; Headings Font</label>
+                      <select onchange="appActions.setFontFamily(this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-xs text-white font-bold focus:outline-none">
+                        ${['Inter', 'Space Grotesk', 'Chakra Petch', 'Rajdhani', 'Geist', 'Roboto', 'Cinzel', 'JetBrains Mono'].map(fn => `
+                          <option value="${fn}" ${curFont === fn ? 'selected' : ''}>${fn}</option>
+                        `).join('')}
+                      </select>
                     </div>
-                    <button type="button" onclick="appActions.toggleSplitTypography()" class="px-2.5 py-1 rounded-lg font-bold text-[9.5px] border transition tactile ${state.settings?.splitTypography ? 'bg-blue-600 text-white border-blue-500' : 'bg-input text-slate-400 border-sub'}">
-                      ${state.settings?.splitTypography ? 'ON' : 'OFF'}
-                    </button>
+                    <div class="space-y-1">
+                      <label class="text-[8.5px] text-slate-400 uppercase font-bold">Numbers &amp; Telemetry Font</label>
+                      ${(() => {
+                        const curMono = state.settings?.monoFontFamily || (state.settings?.splitTypography ? 'JetBrains Mono' : 'Match UI');
+                        return `
+                          <select onchange="appActions.setMonoFontFamily(this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-xs text-accent font-bold focus:outline-none">
+                            ${['Match UI', 'JetBrains Mono', 'Fira Code', 'Space Mono', 'IBM Plex Mono', 'Share Tech Mono'].map(mf => `
+                              <option value="${mf}" ${curMono === mf ? 'selected' : ''}>${mf}</option>
+                            `).join('')}
+                          </select>
+                        `;
+                      })()}
+                    </div>
+                  </div>
+                  <div class="p-2.5 bg-input/80 rounded-xl border border-sub/70 flex items-center justify-between">
+                    <span class="text-xs font-bold text-white tracking-wide">Squat • Top Set</span>
+                    <span class="apex-num text-xs font-black"><span class="text-accent">315x5r</span> <span class="text-accent-secondary">@8.0</span></span>
                   </div>
                 </div>
 
@@ -3405,25 +3438,52 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   </div>
                 </div>
 
-                <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
+                <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 shadow-md">
                   <div class="flex justify-between items-center text-[10px] text-accent font-bold uppercase">
-                    <span>Accent &amp; Neon Presets</span>
-                    <span class="text-slate-400 font-mono">${state.settings?.customAccent || '#38bdf8'}</span>
+                    <span>Primary &amp; Secondary Accents</span>
+                    <button type="button" onclick="appActions.swapAccentColors()" class="px-2 py-0.5 bg-input hover:bg-slate-800 border border-sub rounded-lg text-[9.5px] text-slate-300 hover:text-white font-bold tactile" title="Swap Primary & Secondary">⇄ Swap</button>
                   </div>
-                  <div class="flex flex-wrap items-center gap-2 pt-1">
-                    <input type="color" value="${state.settings?.customAccent || '#38bdf8'}" onchange="appActions.setCustomAccent(this.value)" class="w-9 h-9 rounded-xl bg-input border border-sub cursor-pointer shrink-0">
+
+                  <!-- Curated Neon Duo Presets -->
+                  <div class="grid grid-cols-3 gap-1.5">
                     ${[
-                      { hex: '#38bdf8', name: 'Sky Blue' },
-                      { hex: '#00f0ff', name: 'Electric Cyan' },
-                      { hex: '#a3e635', name: 'Acid Lime' },
-                      { hex: '#ff5e00', name: 'Volt Orange' },
-                      { hex: '#f43f5e', name: 'Hyper Magenta' },
-                      { hex: '#a855f7', name: 'Ultraviolet' }
-                    ].map(sw => {
-                      const active = (state.settings?.customAccent || '#38bdf8').toLowerCase() === sw.hex;
-                      return `<button type="button" title="${sw.name}" onclick="appActions.setCustomAccent('${sw.hex}')" class="w-7 h-7 rounded-full border-2 transition tactile ${active ? 'border-white scale-110 shadow-lg' : 'border-sub/80 opacity-85 hover:opacity-100'}" style="background-color: ${sw.hex};"></button>`;
+                      { name: 'Cyberpunk', p: '#00f0ff', s: '#f43f5e' },
+                      { name: 'Synthwave', p: '#a855f7', s: '#00f0ff' },
+                      { name: 'Biohazard', p: '#a3e635', s: '#00f0ff' },
+                      { name: 'Solar Flare', p: '#ff5e00', s: '#f43f5e' },
+                      { name: 'Apex Ice', p: '#38bdf8', s: '#818cf8' },
+                      { name: 'Plasma Gold', p: '#facc15', s: '#ff5e00' }
+                    ].map(duo => {
+                      const curP = (state.settings?.customAccent || '#38bdf8').toLowerCase();
+                      const curS = (state.settings?.secondaryAccent || '#a855f7').toLowerCase();
+                      const active = curP === duo.p && curS === duo.s;
+                      return `
+                        <button type="button" onclick="appActions.setAccentDuo('${duo.p}', '${duo.s}')" class="px-2 py-1.5 rounded-xl border text-[9.5px] font-bold flex items-center space-x-1.5 transition tactile ${active ? 'bg-input border-white text-white shadow' : 'bg-input/70 border-sub text-slate-300 hover:border-slate-500'}">
+                          <span class="w-4 h-4 rounded-full shrink-0 border border-white/20" style="background: linear-gradient(135deg, ${duo.p} 50%, ${duo.s} 50%);"></span>
+                          <span class="truncate">${duo.name}</span>
+                        </button>
+                      `;
                     }).join('')}
                   </div>
+
+                  <!-- Independent Custom Pickers -->
+                  <div class="grid grid-cols-2 gap-2 pt-1 border-t border-sub/50">
+                    <div class="flex items-center space-x-2 bg-input p-1.5 rounded-xl border border-sub">
+                      <input type="color" value="${state.settings?.customAccent || '#38bdf8'}" onchange="appActions.setCustomAccent(this.value)" class="w-7 h-7 rounded-lg bg-transparent border-0 cursor-pointer shrink-0">
+                      <div class="min-w-0">
+                        <div class="text-[8.5px] text-slate-400 uppercase font-bold">Primary</div>
+                        <div class="apex-num text-[10px] text-accent font-bold truncate">${state.settings?.customAccent || '#38bdf8'}</div>
+                      </div>
+                    </div>
+                    <div class="flex items-center space-x-2 bg-input p-1.5 rounded-xl border border-sub">
+                      <input type="color" value="${state.settings?.secondaryAccent || '#a855f7'}" onchange="appActions.setSecondaryAccent(this.value)" class="w-7 h-7 rounded-lg bg-transparent border-0 cursor-pointer shrink-0">
+                      <div class="min-w-0">
+                        <div class="text-[8.5px] text-slate-400 uppercase font-bold">Secondary</div>
+                        <div class="apex-num text-[10px] text-accent-secondary font-bold truncate">${state.settings?.secondaryAccent || '#a855f7'}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="h-1.5 w-full rounded-full bg-accent-gradient"></div>
                 </div>
 
                 <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
