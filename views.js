@@ -402,12 +402,45 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         background-color: rgba(0, 0, 0, 0.35) !important;
       }
 
-      /* Dual-Accent Utility Helpers */
+      /* Dual-Accent Utility Helpers & Global Theme Integration */
       .text-accent-secondary {
         color: var(--accent-secondary, #a855f7) !important;
       }
+      .border-accent-secondary {
+        border-color: color-mix(in srgb, var(--accent-secondary, #a855f7) 55%, transparent) !important;
+      }
       .bg-accent-gradient {
         background-image: var(--accent-gradient, linear-gradient(135deg, #38bdf8 0%, #a855f7 100%)) !important;
+      }
+
+      /* Bind active buttons, toggles & CTAs to Dual-Accent Gradient with auto-contrast text */
+      #app .bg-blue-600 {
+        background-image: var(--accent-gradient) !important;
+        background-color: var(--accent-primary) !important;
+        color: var(--accent-on-primary, #ffffff) !important;
+        border-color: color-mix(in srgb, var(--accent-secondary) 60%, transparent) !important;
+      }
+      #app .bg-blue-600:hover {
+        filter: brightness(1.1);
+      }
+      #app .from-blue-600.to-indigo-600 {
+        background-image: var(--accent-gradient) !important;
+        color: var(--accent-on-primary, #ffffff) !important;
+      }
+      #app .ring-blue-500 {
+        --tw-ring-color: var(--accent-secondary, #a855f7) !important;
+      }
+      #app .border-blue-500,
+      #app .border-blue-600,
+      #app .border-blue-700,
+      #app .border-blue-800 {
+        border-color: color-mix(in srgb, var(--accent-secondary, #a855f7) 55%, transparent) !important;
+      }
+      #app .text-blue-300,
+      #app .text-blue-400,
+      #app .text-indigo-300,
+      #app .text-indigo-400 {
+        color: var(--accent-secondary, #a855f7) !important;
       }
 
       /* 4. Neon HUD: High-contrast dual-tone edge glow & telemetry bloom */
@@ -469,8 +502,20 @@ window.appActions.removeRpeMatrixSet = function(idx) {
 
     const priAccent = state.settings?.customAccent || '#38bdf8';
     const secAccent = state.settings?.secondaryAccent || '#a855f7';
+    const getHexLum = (hex) => {
+      const h = String(hex || '#38bdf8').replace('#', '');
+      const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h.padEnd(6, '0');
+      const r = parseInt(full.slice(0, 2), 16) || 0;
+      const g = parseInt(full.slice(2, 4), 16) || 0;
+      const b = parseInt(full.slice(4, 6), 16) || 0;
+      return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    };
+    const avgLum = (getHexLum(priAccent) + getHexLum(secAccent)) / 2;
+    const onAccentText = avgLum > 0.62 ? '#05070a' : '#ffffff';
+
     document.documentElement.style.setProperty('--accent-primary', priAccent);
     document.documentElement.style.setProperty('--accent-secondary', secAccent);
+    document.documentElement.style.setProperty('--accent-on-primary', onAccentText);
     document.documentElement.style.setProperty('--accent-glow', priAccent + '55');
     document.documentElement.style.setProperty('--accent-secondary-glow', secAccent + '55');
     document.documentElement.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${priAccent} 0%, ${secAccent} 100%)`);
@@ -698,9 +743,15 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         <text x="${padL - 6}" y="${padT + (plotH / 2) + 3}" fill="#64748b" font-size="8" text-anchor="end">${Math.round(midV)}${unit}</text>
         <text x="${padL - 6}" y="${padT + plotH + 3}" fill="#94a3b8" font-size="8" text-anchor="end">${Math.round(minV)}${unit}</text>
 
-        <polyline fill="none" stroke="${strokeColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${ptsStr}" />
+        <defs>
+          <linearGradient id="apex-dual-line" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="var(--accent-primary, #38bdf8)" />
+            <stop offset="100%" stop-color="var(--accent-secondary, #a855f7)" />
+          </linearGradient>
+        </defs>
+        <polyline fill="none" stroke="url(#apex-dual-line)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${ptsStr}" />
         ${coords.map(c => `
-          <circle cx="${c.x}" cy="${c.y}" r="3.5" fill="var(--card-bg, #0e1524)" stroke="${strokeColor}" stroke-width="2" class="cursor-pointer"
+          <circle cx="${c.x}" cy="${c.y}" r="3.5" fill="var(--card-bg, #0e1524)" stroke="var(--accent-secondary, #a855f7)" stroke-width="2" class="cursor-pointer"
             onclick="const r=this.closest('.apex-chart-wrap')?.querySelector('.apex-chart-readout'); if(r) r.innerText='${c.p.date || c.p.label}: ${c.p.val}${unit}';"
             onmouseenter="const r=this.closest('.apex-chart-wrap')?.querySelector('.apex-chart-readout'); if(r) r.innerText='${c.p.date || c.p.label}: ${c.p.val}${unit}';">
             <title>${c.p.date || c.p.label}: ${c.p.val}${unit}</title>
@@ -861,7 +912,7 @@ function renderBottomNav() {
             ${item.badge ? `<span class="absolute -top-1 -right-1.5 w-2 h-2 bg-emerald-400 rounded-full animate-ping"></span><span class="absolute -top-1 -right-1.5 w-2 h-2 bg-emerald-500 rounded-full"></span>` : ''}
           </div>
           <span class="text-[9px] font-mono tracking-tight">${item.label}</span>
-          ${item.active ? `<span class="w-3.5 h-0.5 bg-accent rounded-full"></span>` : '<span class="w-3.5 h-0.5 bg-transparent"></span>'}
+          ${item.active ? `<span class="w-5 h-0.5 bg-accent-gradient rounded-full"></span>` : '<span class="w-5 h-0.5 bg-transparent"></span>'}
         </button>
       `).join('')}
     </nav>
@@ -907,7 +958,7 @@ function renderBottomNav() {
             </button>
             <div class="flex items-center space-x-1.5 cursor-pointer" onclick="appActions.navigate('calendar', event)">
               <span class="font-black tracking-wider text-base text-white font-mono">APEX</span>
-              <span class="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-input border border-sub text-accent font-bold">PRO</span>
+              <span class="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-input border border-accent-secondary text-accent-secondary font-bold">PRO</span>
             </div>
             <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2.5 py-1 rounded-lg border border-sub text-slate-300 truncate max-w-[160px] tactile">
               ${currentRealTimePos.phase} (W${currentRealTimePos.week}/${currentRealTimePos.block.weeks})
@@ -1082,7 +1133,7 @@ function renderBottomNav() {
             }
             if (hasWorkoutEntry) {
               badgeItems.push(`
-                <span class="w-4 h-4 sm:w-5 sm:h-5 rounded flex items-center justify-center shrink-0 shadow-sm" style="background-color: var(--accent-primary); color: #000000;" title="Workout Session">
+                <span class="w-4 h-4 sm:w-5 sm:h-5 rounded flex items-center justify-center shrink-0 shadow-sm" style="background-image: var(--accent-gradient); color: var(--accent-on-primary, #000000);" title="Workout Session">
                   <svg class="w-2.5 h-2.5 sm:w-3 sm:h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M2 12h20M6 8v8M18 8v8M4 10v4M20 10v4"/>
                   </svg>
@@ -1161,7 +1212,7 @@ function renderBottomNav() {
             <span>Readiness</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <span class="w-4 h-4 rounded-md flex items-center justify-center shadow-sm" style="background-color: var(--accent-primary); color: #000000;">
+            <span class="w-4 h-4 rounded-md flex items-center justify-center shadow-sm" style="background-image: var(--accent-gradient); color: var(--accent-on-primary, #000000);">
               <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M2 12h20M6 8v8M18 8v8M4 10v4M20 10v4"/>
               </svg>
@@ -1831,7 +1882,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                       <span class="text-[10px] sm:text-xs font-bold text-slate-200 group-hover:text-accent whitespace-nowrap">
                         ${(s.targetLoad !== undefined && s.targetLoad !== null && s.targetLoad !== '' && Number(s.targetLoad) > 0) ? s.targetLoad + 'x' : ''}${s.targetReps || ''}${meta.r ? 'r' : ''}
                       </span>
-                      <span class="text-[9.5px] sm:text-[10.5px] font-semibold text-slate-400 group-hover:text-slate-200 whitespace-nowrap">@${displayTargetRpe}</span>
+                      <span class="text-[9.5px] sm:text-[10.5px] font-semibold text-accent-secondary group-hover:text-white whitespace-nowrap">@${displayTargetRpe}</span>
                     </span>
                   </button>
 
@@ -1845,7 +1896,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
 
                     <input type="number" step="1" inputmode="numeric" placeholder="Reps" value="${s.actualReps !== undefined && s.actualReps !== null ? s.actualReps : ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualReps', this.value)" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-white px-0.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
 
-                    <select onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualRpe', this.value)" style="background-image: none;" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-accent px-0.5 appearance-none cursor-pointer">
+                    <select onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualRpe', this.value)" style="background-image: none;" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-accent-secondary px-0.5 appearance-none cursor-pointer">
                       <option value="">RPE</option>
                       <option value="5.5" ${actualRpenum > 0 && actualRpenum <= 5.5 ? 'selected' : ''}>&lt;6.0</option>
                       <option value="6.0" ${actualRpenum === 6 ? 'selected' : ''}>6.0</option>
