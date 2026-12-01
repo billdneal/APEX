@@ -1727,4 +1727,3 @@ ${ingText}`
   window.apexCore = window.apexCore || {};
   window.apexCore.computeAdaptiveTdee = computeAdaptiveTdee;
 })();
-Interactive map available 
