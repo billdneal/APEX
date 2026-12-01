@@ -255,21 +255,116 @@
     };
   }
 
+  function isMealInFavorites(name, upc = '') {
+    const meals = getSavedMeals();
+    const normName = String(name || '').trim().toLowerCase();
+    const cleanUpc = String(upc || '').replace(/\D/g, '');
+    return meals.some(m =>
+      (cleanUpc && m.upc && String(m.upc).replace(/\D/g, '') === cleanUpc) ||
+      (normName && String(m.name || '').trim().toLowerCase() === normName)
+    );
+  }
+
+  function upsertFavoriteMeal(item, silent = false) {
+    const meals = getSavedMeals();
+    const cleanName = String(item.name || '').trim();
+    if (!cleanName) return false;
+    const cleanUpc = String(item.upc || '').replace(/\D/g, '');
+    const normName = cleanName.toLowerCase();
+
+    const existingIdx = meals.findIndex(m =>
+      (cleanUpc && m.upc && String(m.upc).replace(/\D/g, '') === cleanUpc) ||
+      String(m.name || '').trim().toLowerCase() === normName
+    );
+
+    const record = {
+      id: existingIdx >= 0 ? meals[existingIdx].id : ('meal_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+      name: cleanName,
+      serving: String(item.serving || '1 serving').trim() || '1 serving',
+      kcal: Math.max(0, Math.round(Number(item.kcal) || 0)),
+      p: Math.max(0, Math.round(Number(item.p) || 0)),
+      c: Math.max(0, Math.round(Number(item.c) || 0)),
+      f: Math.max(0, Math.round(Number(item.f) || 0)),
+      upc: cleanUpc || (existingIdx >= 0 ? (meals[existingIdx].upc || '') : ''),
+      source: item.source || (existingIdx >= 0 ? meals[existingIdx].source : 'manual')
+    };
+
+    if (existingIdx >= 0) {
+      meals.splice(existingIdx, 1);
+    }
+    meals.unshift(record);
+    if (!silent) toast(`Saved "${cleanName}" to Favorites`);
+    return true;
+  }
+
+  function getRecentLoggedFoods(limit = 40) {
+    const seen = new Map();
+    const dates = Object.keys(state.dayLogs || {}).sort().reverse().slice(0, 45);
+    dates.forEach(dKey => {
+      const entries = state.dayLogs[dKey]?.nutrition?.entries;
+      if (!Array.isArray(entries)) return;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const e = entries[i];
+        if (!e || !e.name) continue;
+        const cleanUpc = String(e.upc || '').replace(/\D/g, '');
+        const key = cleanUpc ? `upc:${cleanUpc}` : `name:${String(e.name).trim().toLowerCase()}`;
+        const meta = getEntryServingMeta(e);
+        if (!seen.has(key)) {
+          seen.set(key, {
+            key,
+            name: String(e.name).trim(),
+            serving: meta.servingUnit || '1 serving',
+            kcal: Math.max(0, Math.round(meta.perServing.kcal)),
+            p: Math.max(0, Math.round(meta.perServing.p)),
+            c: Math.max(0, Math.round(meta.perServing.c)),
+            f: Math.max(0, Math.round(meta.perServing.f)),
+            upc: cleanUpc,
+            source: e.source || 'manual',
+            lastDate: dKey,
+            count: 1
+          });
+        } else {
+          seen.get(key).count += 1;
+        }
+      }
+    });
+    return Array.from(seen.values()).slice(0, limit);
+  }
+
+  function getLoggedNutritionDays(excludeDateKey = '', limit = 21) {
+    return Object.keys(state.dayLogs || {})
+      .filter(k => k !== excludeDateKey && Array.isArray(state.dayLogs[k]?.nutrition?.entries) && state.dayLogs[k].nutrition.entries.length > 0)
+      .sort()
+      .reverse()
+      .slice(0, limit)
+      .map(k => {
+        const nut = state.dayLogs[k].nutrition;
+        const kcal = Math.round(Number(nut.totals?.kcal) || nut.entries.reduce((s, e) => s + (Number(e.kcal) || 0), 0));
+        return { dateKey: k, count: nut.entries.length, kcal };
+      });
+  }
+
   // Ephemeral UI state for Nutrition screen
   state.nutritionUi = state.nutritionUi || {
     view: 'diary',     // 'diary' | 'add' | 'targets'
-    addTab: 'manual',  // 'manual' | 'search' | 'saved'
+    addTab: 'recents', // 'recents' | 'saved' | 'search' | 'manual'
     aiLoading: false,
     searchLoading: false,
     searchQuery: '',
     searchResults: [],
+    recentFilter: '',
+    savedFilter: '',
     barcodeLoading: false,
     scannerActive: false,
+    autoSaveBarcode: true,
+    copyPanelOpen: false,
+    copySourceDate: '',
     mealSlot: 'Lunch',
     editingId: null,
     recipeBuilderOpen: false,
     recipeLoading: false
   };
+  if (state.nutritionUi.autoSaveBarcode === undefined) state.nutritionUi.autoSaveBarcode = true;
 
   let qrScannerInstance = null;
 
@@ -337,13 +432,24 @@
     copyYesterdayMeal(slot) {
       const curKey = getSelectedDateKey();
       const [y, m, d] = curKey.split('-').map(Number);
-      const prevDt = new Date(y, (m || 1) - 1, (d || 1) - 1);
-      const prevKey = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}-${String(prevDt.getDate()).padStart(2, '0')}`;
-      const prevEntries = (state.dayLogs?.[prevKey]?.nutrition?.entries || [])
-        .filter(e => normalizeMealSlot(e.meal) === slot);
+      let foundKey = null;
+      let prevEntries = [];
+
+      // Smart lookback: checks yesterday first, then up to 14 days back for the most recent logged meal in this slot
+      for (let offset = 1; offset <= 14; offset++) {
+        const dt = new Date(y, (m || 1) - 1, (d || 1) - offset);
+        const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const matches = (state.dayLogs?.[k]?.nutrition?.entries || [])
+          .filter(e => normalizeMealSlot(e.meal) === slot);
+        if (matches.length > 0) {
+          foundKey = k;
+          prevEntries = matches;
+          break;
+        }
+      }
 
       if (!prevEntries.length) {
-        toast(`No ${slot.toLowerCase()} entries found on ${prevKey}.`);
+        toast(`No ${slot.toLowerCase()} entries found in the last 14 days.`);
         return;
       }
 
@@ -356,8 +462,123 @@
         });
       });
       recalcDayTotals(curKey);
-      toast(`Copied ${prevEntries.length} ${slot.toLowerCase()} item(s) from ${prevKey}`);
+      toast(`Copied ${prevEntries.length} ${slot.toLowerCase()} item(s) from ${foundKey}`);
       saveAndSync();
+    },
+
+    toggleNutritionCopyPanel() {
+      state.nutritionUi.copyPanelOpen = !state.nutritionUi.copyPanelOpen;
+      if (state.nutritionUi.copyPanelOpen && !state.nutritionUi.copySourceDate) {
+        const days = getLoggedNutritionDays(getSelectedDateKey(), 1);
+        if (days.length) state.nutritionUi.copySourceDate = days[0].dateKey;
+      }
+      if (typeof window.render === 'function') window.render();
+    },
+
+    setNutritionCopySourceDate(dateKey) {
+      state.nutritionUi.copySourceDate = dateKey;
+      if (typeof window.render === 'function') window.render();
+    },
+
+    copyFromPriorDate(sourceDateKey, sourceSlot = 'ALL', targetSlotOverride = null) {
+      const curKey = getSelectedDateKey();
+      const srcKey = sourceDateKey || state.nutritionUi.copySourceDate;
+      if (!srcKey || srcKey === curKey) {
+        toast('Select a prior logged date to copy from.');
+        return;
+      }
+      const allSrc = state.dayLogs?.[srcKey]?.nutrition?.entries || [];
+      const toCopy = sourceSlot === 'ALL'
+        ? allSrc
+        : allSrc.filter(e => normalizeMealSlot(e.meal) === sourceSlot);
+
+      if (!toCopy.length) {
+        toast(`No ${sourceSlot === 'ALL' ? '' : sourceSlot.toLowerCase() + ' '}entries found on ${srcKey}.`);
+        return;
+      }
+
+      const curNut = getDayNutrition(curKey);
+      toCopy.forEach((e, idx) => {
+        curNut.entries.push({
+          ...e,
+          id: 'copy_' + Date.now() + '_' + idx + '_' + Math.floor(Math.random() * 1000),
+          meal: targetSlotOverride ? normalizeMealSlot(targetSlotOverride) : normalizeMealSlot(e.meal),
+          ts: Date.now()
+        });
+      });
+      recalcDayTotals(curKey);
+      state.nutritionUi.copyPanelOpen = false;
+      toast(`Copied ${toCopy.length} item(s) from ${srcKey}`);
+      saveAndSync();
+    },
+
+    favoriteDiaryEntry(entryId) {
+      const k = getSelectedDateKey();
+      const nut = getDayNutrition(k);
+      const item = (nut.entries || []).find(e => e.id === entryId);
+      if (!item) return;
+      const meta = getEntryServingMeta(item);
+      upsertFavoriteMeal({
+        name: item.name,
+        serving: meta.servingUnit || '1 serving',
+        kcal: meta.perServing.kcal,
+        p: meta.perServing.p,
+        c: meta.perServing.c,
+        f: meta.perServing.f,
+        upc: item.upc || '',
+        source: item.source || 'manual'
+      });
+      saveAndSync();
+    },
+
+    favoriteUsdaResult(idx) {
+      const item = state.nutritionUi.searchResults?.[idx];
+      if (!item) return;
+      upsertFavoriteMeal({ ...item, source: 'usda' });
+      saveAndSync();
+    },
+
+    logRecentFood(idx) {
+      const filter = String(state.nutritionUi.recentFilter || '').trim().toLowerCase();
+      const list = getRecentLoggedFoods(50).filter(r => !filter || r.name.toLowerCase().includes(filter));
+      const item = list[idx];
+      if (!item) return;
+      const qty = Math.max(0.1, Number(document.getElementById(`nut-recent-qty-${idx}`)?.value) || 1);
+      window.appActions.addNutritionEntry(item, qty);
+      state.nutritionUi.view = 'diary';
+      if (typeof window.render === 'function') window.render();
+    },
+
+    favoriteRecentFood(idx) {
+      const filter = String(state.nutritionUi.recentFilter || '').trim().toLowerCase();
+      const list = getRecentLoggedFoods(50).filter(r => !filter || r.name.toLowerCase().includes(filter));
+      const item = list[idx];
+      if (!item) return;
+      upsertFavoriteMeal(item);
+      saveAndSync();
+    },
+
+    setNutritionRecentFilter(val) {
+      state.nutritionUi.recentFilter = String(val || '');
+      if (typeof window.render === 'function') window.render();
+      setTimeout(() => {
+        const el = document.getElementById('nut-recent-filter');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      }, 0);
+    },
+
+    setNutritionSavedFilter(val) {
+      state.nutritionUi.savedFilter = String(val || '');
+      if (typeof window.render === 'function') window.render();
+      setTimeout(() => {
+        const el = document.getElementById('nut-saved-filter');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      }, 0);
+    },
+
+    toggleAutoSaveBarcode() {
+      state.nutritionUi.autoSaveBarcode = !state.nutritionUi.autoSaveBarcode;
+      if (typeof window.render === 'function') window.render();
     },
 
     setNutritionView(viewName, mealSlot = null) {
@@ -415,6 +636,7 @@
         p: Math.max(0, Math.round(baseP * mult)),
         c: Math.max(0, Math.round(baseC * mult)),
         f: Math.max(0, Math.round(baseF * mult)),
+        upc: String(entry.upc || '').replace(/\D/g, ''),
         source: entry.source || 'manual',
         ts: Date.now()
       });
@@ -656,10 +878,14 @@ ${ingText}`
       if (typeof window.render === 'function') window.render();
     },
 
-    logSavedMeal(idx) {
-      const item = getSavedMeals()[idx];
+    logSavedMeal(mealIdOrIdx) {
+      const meals = getSavedMeals();
+      const item = typeof mealIdOrIdx === 'number'
+        ? meals[mealIdOrIdx]
+        : meals.find(m => m.id === mealIdOrIdx);
       if (!item) return;
-      const qty = Math.max(0.1, Number(document.getElementById(`nut-saved-qty-${idx}`)?.value) || 1);
+      const qtyEl = document.getElementById(`nut-saved-qty-${item.id}`) || document.getElementById(`nut-saved-qty-${mealIdOrIdx}`);
+      const qty = Math.max(0.1, Number(qtyEl?.value) || 1);
       window.appActions.addNutritionEntry(item, qty);
       state.nutritionUi.view = 'diary';
       if (typeof window.render === 'function') window.render();
@@ -842,6 +1068,16 @@ ${ingText}`
       const upc = (upcOverride || document.getElementById('nut-barcode-input')?.value || '').replace(/\D/g, '');
       if (!upc) { toast('Enter or scan a UPC barcode.'); return; }
       const qty = Math.max(0.1, Number(document.getElementById('nut-barcode-qty')?.value) || 1);
+
+      // Fast-path: if this UPC is already in Favorites, log immediately with your saved macros
+      const cachedFav = getSavedMeals().find(m => m.upc && String(m.upc).replace(/\D/g, '') === upc);
+      if (cachedFav) {
+        window.appActions.addNutritionEntry(cachedFav, qty);
+        state.nutritionUi.view = 'diary';
+        if (typeof window.render === 'function') window.render();
+        return;
+      }
+
       state.nutritionUi.barcodeLoading = true;
       if (typeof window.render === 'function') window.render();
 
@@ -859,13 +1095,21 @@ ${ingText}`
         const p = Math.round(Number(n.proteins_serving || n.proteins_100g || 0));
         const c = Math.round(Number(n.carbohydrates_serving || n.carbohydrates_100g || 0));
         const f = Math.round(Number(n.fat_serving || n.fat_100g || 0));
-        window.appActions.addNutritionEntry({
+        const finalItem = {
           name,
           serving,
           kcal: kcal || Math.round((p * 4) + (c * 4) + (f * 9)),
           p, c, f,
+          upc,
           source: 'barcode'
-        }, qty);
+        };
+        if (state.nutritionUi.autoSaveBarcode !== false) {
+          upsertFavoriteMeal(finalItem, true);
+        }
+        window.appActions.addNutritionEntry(finalItem, qty);
+        if (state.nutritionUi.autoSaveBarcode !== false) {
+          toast(`Logged & saved "${name}" to Favorites`);
+        }
         state.nutritionUi.view = 'diary';
       } catch (err) {
         toast(err.message || 'Barcode lookup failed.');
@@ -987,8 +1231,8 @@ ${ingText}`
               </div>
             </div>
             <div class="flex items-center space-x-1.5">
-              <button type="button" onclick="appActions.copyYesterdayMeal('${slot}')" title="Copy yesterday's ${slot}" class="px-2 py-1 bg-input hover:bg-slate-800 border border-sub text-slate-400 hover:text-white font-bold rounded-xl text-[9.5px] tactile">
-                ↺ Prev
+              <button type="button" onclick="appActions.copyYesterdayMeal('${slot}')" title="Copy most recent ${slot} (up to 14 days back)" class="px-2 py-1 bg-input hover:bg-slate-800 border border-sub text-slate-300 hover:text-white font-bold rounded-xl text-[9.5px] tactile">
+                ↺ Last
               </button>
               <button type="button" onclick="appActions.setNutritionView('add', '${slot}')" class="px-3 py-1 bg-input hover:bg-blue-600 hover:text-white border border-sub text-accent font-bold rounded-xl text-[10px] tactile">
                 + Add
@@ -1053,8 +1297,9 @@ ${ingText}`
                         ${e.servingInfo ? `<span class="text-slate-300">${e.servingInfo}</span> • ` : ''}<span class="text-blue-300">${e.p}P</span> / <span class="text-emerald-300">${e.c}C</span> / <span class="text-amber-300">${e.f}F</span>
                       </div>
                     </div>
-                    <div class="flex items-center space-x-1.5 shrink-0">
-                      <span class="font-black text-accent">${e.kcal}</span>
+                    <div class="flex items-center space-x-1 shrink-0">
+                      <span class="font-black text-accent mr-0.5">${e.kcal}</span>
+                      <button type="button" onclick="appActions.favoriteDiaryEntry('${e.id}')" title="${isMealInFavorites(e.name, e.upc) ? 'Saved in Favorites (tap to update)' : 'Save to Favorites'}" class="p-1 inline-flex items-center justify-center transition tactile ${isMealInFavorites(e.name, e.upc) ? 'text-accent' : 'text-slate-500 hover:text-accent'}">${window.apexIcon ? window.apexIcon('star','w-3 h-3') : '★'}</button>
                       <button type="button" onclick="appActions.editNutritionEntry('${e.id}')" title="Edit entry" class="text-slate-400 hover:text-white p-1 inline-flex items-center justify-center">${window.apexIcon ? window.apexIcon('edit','w-3 h-3') : 'Edit'}</button>
                       <button type="button" onclick="appActions.deleteNutritionEntry('${e.id}')" title="Delete entry" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
                     </div>
@@ -1081,6 +1326,11 @@ ${ingText}`
               <input type="date" value="${dKey}" onchange="appActions.setNutritionDate(this.value)" class="bg-input border border-sub rounded-xl px-2 py-1 text-[10px] text-white font-mono">
               <button type="button" onclick="appActions.stepNutritionDate(1)" class="w-6 h-6 bg-input border border-sub rounded-lg text-slate-300 hover:text-white flex items-center justify-center text-xs tactile">&rsaquo;</button>
             </div>
+            ${ui.view === 'diary' ? `
+              <button type="button" onclick="appActions.toggleNutritionCopyPanel()" class="px-2 py-1 rounded-xl border text-[10px] font-bold tactile ${ui.copyPanelOpen ? 'bg-blue-600 text-white border-blue-500' : 'bg-input border-sub text-slate-300 hover:text-white'}" title="Copy meals or a full day from any prior date">
+                ↺ Copy
+              </button>
+            ` : ''}
             <button type="button" onclick="appActions.setNutritionView('${ui.view === 'targets' ? 'diary' : 'targets'}')" class="px-2.5 py-1 rounded-xl border text-[10px] font-bold tactile ${ui.view === 'targets' ? 'bg-accent text-black border-accent' : 'bg-input border-sub text-slate-200 hover:border-accent'}">
               ${ui.view === 'targets' ? '← Diary' : 'Targets'}
             </button>
@@ -1136,6 +1386,42 @@ ${ingText}`
         })()}
 
         ${ui.view === 'diary' ? `
+          ${ui.copyPanelOpen ? (() => {
+            const priorDays = getLoggedNutritionDays(dKey, 21);
+            const srcDate = ui.copySourceDate && priorDays.some(d => d.dateKey === ui.copySourceDate)
+              ? ui.copySourceDate
+              : (priorDays[0]?.dateKey || '');
+            const srcEntries = srcDate ? (state.dayLogs?.[srcDate]?.nutrition?.entries || []) : [];
+            return `
+              <div class="bg-card-sub p-3.5 rounded-3xl border border-accent/40 space-y-2.5 font-mono text-xs shadow-lg">
+                <div class="flex justify-between items-center">
+                  <span class="text-[10px] text-accent font-bold uppercase">↺ Copy From Any Prior Day</span>
+                  <button type="button" onclick="appActions.toggleNutritionCopyPanel()" class="text-slate-400 hover:text-white text-xs">✕</button>
+                </div>
+                ${priorDays.length ? `
+                  <div class="flex gap-2">
+                    <select onchange="appActions.setNutritionCopySourceDate(this.value)" class="flex-1 bg-input border border-sub rounded-xl px-2.5 py-1.5 text-white font-bold text-[11px]">
+                      ${priorDays.map(d => `<option value="${d.dateKey}" ${d.dateKey === srcDate ? 'selected' : ''}>${d.dateKey} • ${d.kcal} kcal (${d.count} items)</option>`).join('')}
+                    </select>
+                    <button type="button" onclick="appActions.copyFromPriorDate('${srcDate}', 'ALL')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-[10px] tactile shrink-0">
+                      Copy Full Day
+                    </button>
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    ${MEAL_SLOTS.map(ms => {
+                      const cnt = srcEntries.filter(e => normalizeMealSlot(e.meal) === ms).length;
+                      return `
+                        <button type="button" ${cnt === 0 ? 'disabled' : ''} onclick="appActions.copyFromPriorDate('${srcDate}', '${ms}')" class="py-1.5 px-2 rounded-xl border text-[9.5px] font-bold tactile ${cnt > 0 ? 'bg-input border-sub text-slate-200 hover:border-accent' : 'bg-input/40 border-sub/40 text-slate-600 cursor-not-allowed'}">
+                          ${ms} (${cnt})
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : `<div class="text-[10px] text-slate-400">No prior logged days found yet.</div>`}
+              </div>
+            `;
+          })() : ''}
+
           <!-- Single-Line AI Quick-Log Bar -->
           <div class="bg-card-sub p-3 rounded-3xl border border-sub space-y-2 font-mono text-xs shadow-md">
             <div class="flex justify-between items-center">
@@ -1170,12 +1456,48 @@ ${ingText}`
             </button>
           </div>
 
-          <!-- 3-Tab Add Food Switcher -->
-          <div class="grid grid-cols-3 gap-1 p-1 bg-input rounded-2xl border border-sub font-mono text-[10.5px]">
-            <button type="button" onclick="appActions.setNutritionAddTab('manual')" class="py-1.5 rounded-xl font-bold transition ${ui.addTab === 'manual' ? 'bg-accent text-black shadow' : 'text-slate-400'}">Manual</button>
-            <button type="button" onclick="appActions.setNutritionAddTab('search')" class="py-1.5 rounded-xl font-bold transition ${ui.addTab === 'search' ? 'bg-accent text-black shadow' : 'text-slate-400'}">USDA / UPC</button>
-            <button type="button" onclick="appActions.setNutritionAddTab('saved')" class="py-1.5 rounded-xl font-bold transition ${ui.addTab === 'saved' ? 'bg-accent text-black shadow' : 'text-slate-400'}">Saved Meals</button>
+          <!-- 4-Tab Add Food Switcher -->
+          <div class="grid grid-cols-4 gap-1 p-1 bg-input rounded-2xl border border-sub font-mono text-[10px]">
+            <button type="button" onclick="appActions.setNutritionAddTab('recents')" class="py-1.5 rounded-xl font-bold transition ${ui.addTab === 'recents' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Recents</button>
+            <button type="button" onclick="appActions.setNutritionAddTab('saved')" class="py-1.5 rounded-xl font-bold transition ${ui.addTab === 'saved' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Favorites</button>
+            <button type="button" onclick="appActions.setNutritionAddTab('search')" class="py-1.5 rounded-xl font-bold transition ${ui.addTab === 'search' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Scan / USDA</button>
+            <button type="button" onclick="appActions.setNutritionAddTab('manual')" class="py-1.5 rounded-xl font-bold transition ${ui.addTab === 'manual' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Manual</button>
           </div>
+
+          ${ui.addTab === 'recents' ? (() => {
+            const rf = String(ui.recentFilter || '').trim().toLowerCase();
+            const recentList = getRecentLoggedFoods(50).filter(r => !rf || r.name.toLowerCase().includes(rf));
+            return `
+              <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
+                <div class="flex justify-between items-center">
+                  <span class="text-[10px] text-accent font-bold uppercase">Recent &amp; Scanned Foods (${recentList.length})</span>
+                  <span class="text-[9px] text-slate-400">Last 45 days</span>
+                </div>
+                <input type="text" id="nut-recent-filter" value="${String(ui.recentFilter || '').replace(/"/g, '&quot;')}" oninput="appActions.setNutritionRecentFilter(this.value)" placeholder="Filter your previously logged or scanned foods..." class="w-full bg-input border border-sub rounded-xl px-3 py-1.5 text-white text-xs focus:outline-none focus:border-accent">
+                <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
+                  ${recentList.length ? recentList.map((r, idx) => {
+                    const isFav = isMealInFavorites(r.name, r.upc);
+                    return `
+                      <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10px]">
+                        <div class="min-w-0 flex-1">
+                          <div class="font-bold text-white truncate flex items-center gap-1.5">
+                            <span class="truncate">${r.name}</span>
+                            ${r.source === 'barcode' ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
+                          </div>
+                          <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${r.p}P / ${r.c}C / ${r.f}F</div>
+                        </div>
+                        <div class="flex items-center space-x-1 shrink-0">
+                          <button type="button" onclick="appActions.favoriteRecentFood(${idx})" title="${isFav ? 'In Favorites' : 'Save to Favorites'}" class="p-1 ${isFav ? 'text-accent' : 'text-slate-500 hover:text-accent'} tactile">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : '★'}</button>
+                          <input type="number" id="nut-recent-qty-${idx}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
+                          <button type="button" onclick="appActions.logRecentFood(${idx})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('') : `<div class="text-center py-6 text-slate-500 text-[10px]">No matching recent foods yet. Scan a barcode or log a food to build your instant history.</div>`}
+                </div>
+              </div>
+            `;
+          })() : ''}
 
           ${ui.addTab === 'manual' ? `
             <!-- Manual Entry with Serving Size × Qty Multiplier -->
@@ -1243,6 +1565,10 @@ ${ingText}`
                   ${ui.barcodeLoading ? '...' : 'Log'}
                 </button>
               </div>
+              <label class="flex items-center justify-between pt-1 border-t border-sub/50 text-[10px] text-slate-300 cursor-pointer">
+                <span>Auto-save scanned barcodes to Favorites</span>
+                <input type="checkbox" ${ui.autoSaveBarcode !== false ? 'checked' : ''} onchange="appActions.toggleAutoSaveBarcode()" class="w-4 h-4 accent-blue-600 rounded cursor-pointer">
+              </label>
             </div>
 
             <!-- USDA FoodData Central Search -->
@@ -1262,7 +1588,8 @@ ${ingText}`
                       <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${r.p}P / ${r.c}C / ${r.f}F</div>
                     </div>
                     <div class="flex items-center space-x-1 shrink-0">
-                      <input type="number" id="nut-usda-qty-${idx}" step="0.25" min="0.25" value="1" class="w-12 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
+                      <button type="button" onclick="appActions.favoriteUsdaResult(${idx})" title="Save to Favorites" class="p-1 ${isMealInFavorites(r.name) ? 'text-accent' : 'text-slate-500 hover:text-accent'} tactile">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : '★'}</button>
+                      <input type="number" id="nut-usda-qty-${idx}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
                       <button type="button" onclick="appActions.logUsdaResult(${idx})" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
                     </div>
                   </div>
@@ -1304,20 +1631,28 @@ ${ingText}`
                   </button>
                 </div>
               ` : ''}
-              <div class="space-y-1.5">
-                ${savedMeals.length ? savedMeals.map((m, idx) => `
-                  <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10.5px]">
-                    <div class="min-w-0 flex-1">
-                      <div class="font-bold text-white truncate">${m.name}</div>
-                      <div class="text-[9px] text-slate-400">${m.serving ? m.serving + ' • ' : ''}${m.kcal} kcal • ${m.p}P / ${m.c}C / ${m.f}F</div>
+              <input type="text" id="nut-saved-filter" value="${String(ui.savedFilter || '').replace(/"/g, '&quot;')}" oninput="appActions.setNutritionSavedFilter(this.value)" placeholder="Filter favorites & saved scans..." class="w-full bg-input border border-sub rounded-xl px-3 py-1.5 text-white text-xs focus:outline-none focus:border-accent">
+              <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
+                ${(() => {
+                  const sf = String(ui.savedFilter || '').trim().toLowerCase();
+                  const filtered = savedMeals.filter(m => !sf || String(m.name || '').toLowerCase().includes(sf) || String(m.upc || '').includes(sf));
+                  return filtered.length ? filtered.map(m => `
+                    <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10.5px]">
+                      <div class="min-w-0 flex-1">
+                        <div class="font-bold text-white truncate flex items-center gap-1.5">
+                          <span class="truncate">${m.name}</span>
+                          ${m.upc ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
+                        </div>
+                        <div class="text-[9px] text-slate-400">${m.serving ? m.serving + ' • ' : ''}${m.kcal} kcal • ${m.p}P / ${m.c}C / ${m.f}F</div>
+                      </div>
+                      <div class="flex items-center space-x-1 shrink-0">
+                        <input type="number" id="nut-saved-qty-${m.id}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
+                        <button type="button" onclick="appActions.logSavedMeal('${m.id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
+                        <button type="button" onclick="appActions.deleteSavedMeal('${m.id}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
+                      </div>
                     </div>
-                    <div class="flex items-center space-x-1 shrink-0">
-                      <input type="number" id="nut-saved-qty-${idx}" step="0.25" min="0.25" value="1" class="w-12 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
-                      <button type="button" onclick="appActions.logSavedMeal(${idx})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
-                      <button type="button" onclick="appActions.deleteSavedMeal('${m.id}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
-                    </div>
-                  </div>
-                `).join('') : `<div class="text-center py-4 text-slate-500 text-[10px]">No saved meals yet. Use "<span class="inline-flex items-center justify-center gap-1">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : ''}<span>Save & Log</span></span>" on the Manual tab to build your library.</div>`}
+                  `).join('') : `<div class="text-center py-4 text-slate-500 text-[10px]">No matching favorites yet. Scan a barcode or tap ★ on any food to save it here.</div>`;
+                })()}
               </div>
             </div>
           ` : ''}
@@ -1392,3 +1727,4 @@ ${ingText}`
   window.apexCore = window.apexCore || {};
   window.apexCore.computeAdaptiveTdee = computeAdaptiveTdee;
 })();
+Interactive map available 
