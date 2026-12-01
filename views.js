@@ -950,17 +950,17 @@ function renderBottomNav() {
       let html = `
         <header class="flex justify-between items-center pb-2.5 border-b border-sub relative shrink-0 gap-2">
           <!-- Left: Logo & Mobile Hamburger -->
-          <div class="flex items-center space-x-2.5 shrink-0">
-            <button type="button" onclick="appActions.toggleDrawer(event)" class="p-1.5 rounded-xl bg-card-sub border border-sub text-slate-300 hover:text-white flex flex-col justify-center items-center space-y-1 w-8 h-8 tactile shadow-sm">
+          <div class="flex items-center space-x-2 min-w-0 flex-1 md:flex-initial">
+            <button type="button" onclick="appActions.toggleDrawer(event)" class="p-1.5 rounded-xl bg-card-sub border border-sub text-slate-300 hover:text-white flex flex-col justify-center items-center space-y-1 w-8 h-8 tactile shadow-sm shrink-0">
               <span class="w-4 h-0.5 bg-slate-300 rounded"></span>
               <span class="w-4 h-0.5 bg-slate-300 rounded"></span>
               <span class="w-4 h-0.5 bg-slate-300 rounded"></span>
             </button>
-            <div class="flex items-center space-x-1.5 cursor-pointer" onclick="appActions.navigate('calendar', event)">
+            <div class="flex items-center space-x-1.5 cursor-pointer shrink-0" onclick="appActions.navigate('calendar', event)">
               <span class="font-black tracking-wider text-base text-white font-mono">APEX</span>
               <span class="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-input border border-accent-secondary text-accent-secondary font-bold">PRO</span>
             </div>
-            <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2.5 py-1 rounded-lg border border-sub text-slate-300 truncate max-w-[160px] tactile">
+            <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2 py-1 rounded-lg border border-sub text-slate-300 truncate min-w-0 max-w-[135px] sm:max-w-[180px] tactile">
               ${currentRealTimePos.phase} (W${currentRealTimePos.week}/${currentRealTimePos.block.weeks})
             </button>
           </div>
@@ -1684,13 +1684,13 @@ function renderBottomNav() {
               </div>
 
               <div class="md:col-span-8 bg-card-sub p-4 rounded-3xl border border-sub space-y-3.5 shadow-xl">
-  <div class="border-b border-sub pb-2 flex justify-between items-start">
-    <div>
+  <div class="border-b border-sub pb-2 flex flex-wrap justify-between items-start gap-2">
+    <div class="min-w-0">
       <span class="text-[9px] text-accent font-bold uppercase tracking-wider">Protocol Configuration</span>
       <h3 class="text-sm font-bold text-white mt-0.5">${curScheme}</h3>
       <div class="text-[10px] text-slate-400 mt-0.5">${bp.category || 'Dynamic'} • Pattern: <b class="text-slate-200 capitalize">${(bp.pattern || 'straight').replace('_', ' ')}</b></div>
     </div>
-    <div class="flex items-center space-x-1.5">
+    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
       <button type="button" onclick="appActions.duplicateSchemeBlueprint('${curScheme}')" class="px-2.5 py-1.5 bg-input hover:bg-slate-700 border border-sub text-slate-200 rounded-xl text-xs font-bold tactile shadow-md" title="Clone scheme into a new custom blueprint">
         ${ic('copy','w-3.5 h-3.5 mr-1')}Duplicate
       </button>
@@ -2032,15 +2032,28 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
       const recentSets = [];
       for (const h of liftHistory) {
         if (!h.sets || !h.sets.length) continue;
-        const validSets = h.sets.filter(s => s && s.done && s.actualWeight && s.actualReps);
+        const validSets = h.sets.filter(s => s && s.done && ((Number(s.actualWeight) > 0 && Number(s.actualReps) > 0) || Number(s.actualTime) > 0));
         if (validSets.length) {
-          const topSet = validSets.reduce((prev, cur) => (cur.actualWeight > prev.actualWeight) ? cur : prev, validSets[0]);
+          const topSet = validSets.reduce((prev, cur) => {
+            const cw = Number(cur.actualWeight) || 0;
+            const pw = Number(prev.actualWeight) || 0;
+            if (cw !== pw) return cw > pw ? cur : prev;
+            return (Number(cur.actualTime) || 0) > (Number(prev.actualTime) || 0) ? cur : prev;
+          }, validSets[0]);
+          const totalTimeSec = validSets.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0);
+          const bestTimeSec = Math.max(0, ...validSets.map(s => Number(s.actualTime) || 0));
+          const computedE1 = (Number(topSet.actualWeight) > 0 && Number(topSet.actualReps) > 0)
+            ? (h.topE1 || Math.round(topSet.actualWeight / ((typeof getPct === 'function' ? getPct(topSet.actualReps, topSet.actualRpe || 8) : 80) / 100)))
+            : 0;
           recentSets.push({
             date: h.date,
-            weight: topSet.actualWeight,
-            reps: topSet.actualReps,
+            weight: Number(topSet.actualWeight) || 0,
+            reps: Number(topSet.actualReps) || 0,
+            time: Number(topSet.actualTime) || 0,
+            bestTime: bestTimeSec,
+            totalTime: totalTimeSec,
             rpe: topSet.actualRpe || topSet.rpe || 8.0,
-            e1rm: h.topE1 || Math.round(topSet.actualWeight / ((typeof getPct === 'function' ? getPct(topSet.actualReps, topSet.actualRpe || 8) : 80) / 100))
+            e1rm: computedE1
           });
         }
         if (recentSets.length >= 10) break;
@@ -2057,18 +2070,35 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             if (shortMonths[mIdx]) formattedDate = `${shortMonths[mIdx]} ${Number(parts[2])}`;
           }
 
+          let perfLabel = '';
+          if (h.weight > 0 && h.reps > 0) {
+            perfLabel = `${h.weight} lbs × ${h.reps}${h.time > 0 ? ` (${fmtTime(h.time)})` : ''}`;
+          } else if (h.weight > 0 && h.time > 0) {
+            perfLabel = `${h.weight} lbs × ${fmtTime(h.time)}`;
+          } else if (h.time > 0) {
+            perfLabel = `${fmtTime(h.time)}`;
+          } else {
+            perfLabel = `${h.weight} lbs × ${h.reps}`;
+          }
+
+          const rightMetric = h.e1rm > 0
+            ? `${h.e1rm} e1RM${h.totalTime > 0 ? ` • ${fmtTime(h.totalTime)}` : ''}`
+            : (h.totalTime > 0 ? `Total ${fmtTime(h.totalTime)}` : '');
+
           return `
             <div class="flex items-center justify-between py-1.5 text-[10px] hover:bg-card-sub/40 transition-colors px-1 rounded-lg">
               <span class="text-slate-400 font-medium w-16 shrink-0">${formattedDate}</span>
               <span class="text-white font-bold flex-1 text-left pl-1">
-                ${h.weight} lbs × ${h.reps} <span class="text-accent font-normal">@${Number(h.rpe).toFixed(1)}</span>
+                ${perfLabel} <span class="text-accent font-normal">@${Number(h.rpe).toFixed(1)}</span>
               </span>
-              <span class="text-slate-400 font-mono text-[9px] pr-2 shrink-0">${h.e1rm} e1RM</span>
-              <button type="button" 
-                onclick="appActions.useHistoryInCalc(${exIdx}, ${h.weight}, ${h.reps}, ${h.rpe})"
-                class="px-2 py-0.5 bg-input hover:bg-accent hover:text-black border border-sub text-slate-300 rounded text-[9px] font-bold transition-all tactile shrink-0">
-                Use
-              </button>
+              <span class="text-slate-400 font-mono text-[9px] pr-2 shrink-0">${rightMetric}</span>
+              ${h.weight > 0 && h.reps > 0 ? `
+                <button type="button" 
+                  onclick="appActions.useHistoryInCalc(${exIdx}, ${h.weight}, ${h.reps}, ${h.rpe})"
+                  class="px-2 py-0.5 bg-input hover:bg-accent hover:text-black border border-sub text-slate-300 rounded text-[9px] font-bold transition-all tactile shrink-0">
+                  Use
+                </button>
+              ` : ''}
             </div>
           `;
         }).join('');
@@ -2807,14 +2837,23 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             <div class="space-y-2">
               ${(workout.exercises || []).map(ex => {
           const exName = ex.exercise || ex.name || 'Exercise';
+          const exMeta = core.getExMeta ? core.getExMeta(exName) : { w: true, r: true, t: false, rpe: true };
           const cleanMods = sanitizeModifiers(ex.modifiers || []);
+          const totalTimeSec = (ex.sets || []).reduce((sum, s) => sum + (s && s.done ? (Number(s.actualTime) || 0) : 0), 0);
           const setDetails = (ex.sets || []).map((s, idx) => {
-            const rawW = s.actualWeight ?? s.weight ?? s.targetWeight ?? 0;
-            const rawR = s.actualReps ?? s.reps ?? s.targetReps ?? 0;
+            const rawW = Number(s.actualWeight ?? s.weight ?? s.targetWeight ?? 0) || 0;
+            const rawR = Number(s.actualReps ?? s.reps ?? s.targetReps ?? 0) || 0;
+            const rawT = Number(s.actualTime) || 0;
             const rawRpe = s.actualRpe ?? s.rpe ?? s.targetRpe ?? 8;
             const effectiveW = getExerciseLoad(exName, rawW, dKey);
             const cleanRpe = roundRpe(rawRpe);
             const displayRpe = cleanRpe <= 5.5 ? '&lt;6.0' : cleanRpe.toFixed(1);
+            if (rawT > 0) {
+              if (exMeta.w && rawW > 0 && exMeta.r && rawR > 0) return `${idx + 1}. ${effectiveW}lbs × ${rawR}r (${fmtTime(rawT)}) @${displayRpe}`;
+              if (exMeta.w && rawW > 0) return `${idx + 1}. ${effectiveW}lbs × ${fmtTime(rawT)} @${displayRpe}`;
+              if (exMeta.r && rawR > 0) return `${idx + 1}. ${rawR}r (${fmtTime(rawT)}) @${displayRpe}`;
+              return `${idx + 1}. ${fmtTime(rawT)} @${displayRpe}`;
+            }
             return `${idx + 1}. ${effectiveW}lbs × ${rawR}r @${displayRpe}`;
           }).join(' • ');
 
@@ -2837,7 +2876,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                           ? Math.round((dSets.reduce((a, s) => a + ((Number(s.actualWeight) / topE1) * 100 * (Number(s.actualReps) || 0)), 0) / nl) * 10) / 10
                           : 0;
                         const normVol = avgInt > 0 ? Math.round(nl * (avgInt / 100)) : 0;
-                        return `<div class="text-right font-mono"><div class="text-[9px] text-slate-300 font-bold">${Math.round(ex.tonnage || 0).toLocaleString()} lbs vol</div>${avgInt > 0 ? `<div class="text-[8.5px] text-slate-400">Avg ${avgInt}% • NV ${normVol}</div>` : ''}</div>`;
+                        const volNum = Math.round(ex.tonnage || 0);
+                        return `<div class="text-right font-mono"><div class="text-[9px] text-slate-300 font-bold">${volNum > 0 ? volNum.toLocaleString() + ' lbs vol' : (totalTimeSec > 0 ? 'Total ' + fmtTime(totalTimeSec) : '0 lbs vol')}</div>${totalTimeSec > 0 && volNum > 0 ? `<div class="text-[8.5px] text-accent">Time: ${fmtTime(totalTimeSec)}</div>` : ''}${avgInt > 0 ? `<div class="text-[8.5px] text-slate-400">Avg ${avgInt}% • NV ${normVol}</div>` : ''}</div>`;
                       })()}
                     </div>
                     ${cleanMods.length ? `
@@ -2936,12 +2976,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             </div>
 
             <!-- On-Demand Block Transition Wizard Button -->
-            <div class="p-3.5 bg-gradient-to-r from-blue-950/80 to-indigo-950/80 rounded-2xl border border-blue-600/60 flex justify-between items-center text-xs font-mono shadow-xl">
-              <div>
+            <div class="p-3.5 bg-gradient-to-r from-blue-950/80 to-indigo-950/80 rounded-2xl border border-blue-600/60 flex flex-wrap justify-between items-center gap-2.5 text-xs font-mono shadow-xl">
+              <div class="min-w-0 flex-1">
                 <span class="text-[10px] text-accent font-bold uppercase">End-of-Block Review</span>
                 <div class="text-[9px] text-slate-300 mt-0.5">Analyze completed block volume, e1RM adaptation, and localized fatigue.</div>
               </div>
-              <button type="button" onclick="appActions.openBlockWizard()" class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs tactile shadow-lg">
+              <button type="button" onclick="appActions.openBlockWizard()" class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs tactile shadow-lg shrink-0">
                 ${ic('wand','w-3.5 h-3.5 mr-1')}Block Review & Transition &rarr;
               </button>
             </div>
@@ -3360,12 +3400,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
 
             <!-- Global Phase Rep Matrix Table -->
             <div class="p-4 bg-card-sub rounded-3xl border border-sub space-y-3 shadow-md font-mono text-xs w-full">
-              <div class="flex justify-between items-center border-b border-sub pb-2">
-                <div>
+              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                <div class="min-w-0 flex-1">
                   <span class="text-[10px] text-accent font-bold uppercase">Phase Target Rep Ranges</span>
                   <div class="text-[9px] text-slate-400">Default rep targets assigned automatically by training phase and movement tier</div>
                 </div>
-                <button type="button" onclick="appActions.resetPhaseRepMatrix()" class="px-2.5 py-1 bg-input border border-sub rounded-xl text-[10px] text-slate-300 hover:text-white font-bold tactile">
+                <button type="button" onclick="appActions.resetPhaseRepMatrix()" class="px-2.5 py-1 bg-input border border-sub rounded-xl text-[10px] text-slate-300 hover:text-white font-bold tactile shrink-0">
                   ↺ Reset Defaults
                 </button>
               </div>
@@ -3389,12 +3429,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
 
             <!-- e1RM Blending Sensitivity Model -->
             <div class="p-4 bg-card-sub rounded-3xl border border-sub space-y-2.5 shadow-md font-mono text-xs w-full">
-              <div class="flex justify-between items-center">
-                <div>
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div class="min-w-0 flex-1">
                   <span class="text-[10px] text-accent font-bold uppercase">Strength Anchor Calibration</span>
                   <div class="text-[9px] text-slate-400">Adjusts how strongly recent top sets update your working 1RM baseline</div>
                 </div>
-                <button type="button" onclick="appActions.reconcileGroundingE1rms()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[10px] font-bold tactile shadow">
+                <button type="button" onclick="appActions.reconcileGroundingE1rms()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[10px] font-bold tactile shadow shrink-0">
                   ${ic('bolt','w-3 h-3 mr-1')}Re-blend Anchors Now
                 </button>
               </div>
@@ -3969,12 +4009,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
               </div>
 
               <div class="md:col-span-8 bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl">
-                <div class="flex justify-between items-center border-b border-sub pb-2">
-                  <div>
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                  <div class="min-w-0">
                     <span class="text-[9px] text-accent font-bold uppercase">Active Split</span>
-                    <h3 class="text-sm font-bold text-white">${activeBlueprintName}</h3>
+                    <h3 class="text-sm font-bold text-white truncate">${activeBlueprintName}</h3>
                   </div>
-                  <div class="flex items-center space-x-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button type="button" 
   onclick="appActions.toggleSplitGppMode('${activeBlueprintName}')" 
   class="px-2.5 py-1.5 rounded-xl border font-mono text-xs font-bold transition tactile ${activeSlots.every(s => s.tier === 'Assistance') && activeSlots.length > 0 ? 'bg-accent/20 text-accent border-accent' : 'bg-input text-slate-400 border-sub hover:text-white'}">
@@ -4159,11 +4199,11 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
               <button type="button" onclick="appActions.navigate('calendar', event)" class="text-slate-400 hover:text-white underline">Calendar</button>
             </div>
 
-            <div class="bg-card-sub p-2 rounded-2xl border border-sub flex items-center justify-between font-mono text-xs shadow-sm">
-              <span class="text-[10px] text-slate-400 font-bold uppercase pl-1">Horizon:</span>
-              <div class="flex gap-1">
+            <div class="bg-card-sub p-2 rounded-2xl border border-sub flex flex-wrap items-center justify-between gap-1.5 font-mono text-xs shadow-sm">
+              <span class="text-[10px] text-slate-400 font-bold uppercase pl-1 shrink-0">Horizon:</span>
+              <div class="flex flex-wrap gap-1 flex-1 justify-end">
                 ${['1M', '3M', '6M', '1Y', '3Y', '5Y', 'ALL'].map(tf => `
-                  <button type="button" onclick="appActions.setAnalyticsTimeframe('${tf}')" class="px-2.5 py-1 rounded-xl text-[10px] font-bold transition tactile ${activeTf === tf ? 'bg-blue-600 text-white shadow' : 'bg-input text-slate-400 border border-sub'}">
+                  <button type="button" onclick="appActions.setAnalyticsTimeframe('${tf}')" class="px-2 sm:px-2.5 py-1 rounded-xl text-[10px] font-bold transition tactile ${activeTf === tf ? 'bg-blue-600 text-white shadow' : 'bg-input text-slate-400 border border-sub'}">
                     ${tf}
                   </button>
                 `).join('')}
@@ -4179,16 +4219,16 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
       </div>
             ${activeTab === 'lifts' ? `
               <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl">
-                <div class="flex justify-between items-center border-b border-sub pb-2">
-                  <div>
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                  <div class="min-w-0">
                     <span class="text-[10px] text-accent font-bold uppercase">e1RM Performance Trajectory</span>
                     <div class="text-[9px] text-slate-400">Ever-used movement variants with attached modifiers</div>
                   </div>
-                  <div class="flex items-center space-x-1.5">
-                    <button type="button" onclick="appActions.openPrLedgerModal()" class="px-2.5 py-1 bg-amber-500/20 border border-amber-500/50 text-amber-300 rounded-xl text-[10px] font-bold tactile shadow-sm">
+                  <div class="flex items-center gap-1.5 w-full sm:w-auto">
+                    <button type="button" onclick="appActions.openPrLedgerModal()" class="px-2.5 py-1 bg-amber-500/20 border border-amber-500/50 text-amber-300 rounded-xl text-[10px] font-bold tactile shadow-sm shrink-0">
                       ${ic('flame','w-3 h-3 mr-1')}PR Ledger
                     </button>
-                    <select onchange="state.analyticsSelectedLift = this.value; window.render();" class="bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 text-xs focus:outline-none max-w-[160px] truncate font-bold">
+                    <select onchange="state.analyticsSelectedLift = this.value; window.render();" class="flex-1 sm:flex-initial min-w-0 bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 text-xs focus:outline-none sm:max-w-[180px] truncate font-bold">
                       ${everUsedVariants.map(v => `<option value="${v}" ${selectedVariant === v ? 'selected' : ''}>${v}</option>`).join('')}
                     </select>
                   </div>
@@ -4221,7 +4261,20 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <span class="text-[10px] text-accent font-bold uppercase">Completed Performance Sessions (${filteredLiftHistory.length})</span>
                   <div class="space-y-1 max-h-48 overflow-y-auto pr-1">
                     ${filteredLiftHistory.length ? filteredLiftHistory.slice().reverse().map(h => {
-                      const setDetails = (h.sets || []).filter(s => s && s.done).map(s => `${s.actualWeight}lbs×${s.actualReps}`).join(', ');
+                      const doneS = (h.sets || []).filter(s => s && s.done);
+                      const totT = doneS.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0);
+                      const setDetails = doneS.map(s => {
+                        const w = Number(s.actualWeight) || 0;
+                        const r = Number(s.actualReps) || 0;
+                        const t = Number(s.actualTime) || 0;
+                        if (t > 0) {
+                          if (w > 0 && r > 0) return `${w}lbs×${r}r (${fmtTime(t)})`;
+                          if (w > 0) return `${w}lbs×${fmtTime(t)}`;
+                          if (r > 0) return `${r}r (${fmtTime(t)})`;
+                          return fmtTime(t);
+                        }
+                        return `${w}lbs×${r}`;
+                      }).join(', ');
                       return `
                         <div class="bg-input p-2 rounded-xl border border-sub flex justify-between items-center text-[10px]">
                           <div>
@@ -4230,8 +4283,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                             <div class="text-[9px] text-slate-400 mt-0.5">${setDetails || `${h.totalReps} total reps`}</div>
                           </div>
                           <div class="text-right">
-                            <span class="text-accent font-bold text-xs">${h.topE1} lbs</span>
-                            <div class="text-[9px] text-slate-500">${Math.round(h.tonnage || 0).toLocaleString()} lbs vol</div>
+                            <span class="text-accent font-bold text-xs">${h.topE1 > 0 ? h.topE1 + ' lbs' : (totT > 0 ? fmtTime(totT) : '—')}</span>
+                            <div class="text-[9px] text-slate-500">${Math.round(h.tonnage || 0) > 0 ? Math.round(h.tonnage).toLocaleString() + ' lbs vol' : (totT > 0 ? 'total time' : '0 lbs vol')}</div>
                           </div>
                         </div>
                       `;
@@ -4344,12 +4397,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
 
               <!-- Interactive 1RM Prediction Engine Section -->
               <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl w-full">
-                <div class="flex justify-between items-center border-b border-sub pb-2">
-                  <div>
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                  <div class="min-w-0">
                     <span class="text-[10px] text-accent font-bold uppercase">1RM Prediction Engine Selection</span>
                     <div class="text-[9px] text-slate-400">Select which formula drives target load derivation in the app</div>
                   </div>
-                  <div class="flex items-center space-x-2">
+                  <div class="flex items-center space-x-1.5 shrink-0">
                     <input type="number" step="5" value="${cWeight}" oninput="appActions.setAnalyticsCalc('analyticsCalcWeight', this.value)" class="w-16 bg-input border border-sub rounded-lg p-1 text-center text-white font-bold">
                     <span>lbs ×</span>
                     <input type="number" min="1" max="20" value="${cReps}" oninput="appActions.setAnalyticsCalc('analyticsCalcReps', this.value)" class="w-12 bg-input border border-sub rounded-lg p-1 text-center text-white font-bold">
@@ -4556,15 +4609,15 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
 
             ${activeTab === 'volume' ? `
               <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl w-full">
-                <div class="flex justify-between items-center border-b border-sub pb-2">
-                  <div>
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                  <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="text-[10px] text-accent font-bold uppercase">Microcycle Volume Landmarks</span>
                       <span class="text-[8.5px] px-2 py-0.5 rounded-md border font-bold ${calMod.badge}">${calMod.label}</span>
                     </div>
                     <div class="text-[9px] text-slate-400 mt-0.5">Calendar week (Mon-Sun) aggregated sets vs. calorie-adjusted thresholds (${lifterType})</div>
                   </div>
-                  <select onchange="appActions.setVolumeMicrocycle(this.value)" class="bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 text-xs focus:outline-none font-bold">
+                  <select onchange="appActions.setVolumeMicrocycle(this.value)" class="w-full sm:w-auto bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 text-xs focus:outline-none font-bold">
                     <option value="cur_cal_week" ${activeVolumeMode === 'cur_cal_week' ? 'selected' : ''}>Current Microcycle (${curCalBounds.rangeLabel})</option>
                     <option value="prev_cal_week" ${activeVolumeMode === 'prev_cal_week' ? 'selected' : ''}>Previous Microcycle (${prevCalBounds.rangeLabel})</option>
                     <option value="two_wks_ago" ${activeVolumeMode === 'two_wks_ago' ? 'selected' : ''}>2 Wks Ago (${twoWksBounds.rangeLabel})</option>
@@ -4970,22 +5023,40 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         const pPct = (pE1 && Number(weight)) ? Math.round((Number(weight) / pE1) * 1000) / 10 : getPct(reps, cleanRpe);
         const history = getLiftHistory(ex, withMods, mods);
 
+        const plannerExMeta = core.getExMeta ? core.getExMeta(ex) : { w: true, r: true, t: false, rpe: true };
         const historyHtml = history.length ? history.map(h => {
           const modText = h.modifiers && h.modifiers.length ? `[${h.modifiers.join(', ')}]` : 'Standard';
-          const setDetails = (h.sets || [])
-            .filter(s => s && s.done)
-            .map(s => `${s.actualWeight}x${s.actualReps}${s.actualRpe || s.rpe ? `@${s.actualRpe || s.rpe}` : ''}`)
-            .join(', ');
+          const doneSets = (h.sets || []).filter(s => s && s.done);
+          const totalTimeSec = doneSets.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0);
+          const bestTimeSec = Math.max(0, ...doneSets.map(s => Number(s.actualTime) || 0));
+          const setDetails = doneSets.map(s => {
+            const w = Number(s.actualWeight) || 0;
+            const r = Number(s.actualReps) || 0;
+            const t = Number(s.actualTime) || 0;
+            const rpeTag = (s.actualRpe || s.rpe) ? `@${s.actualRpe || s.rpe}` : '';
+            if (t > 0 || plannerExMeta.t) {
+              const tStr = t > 0 ? fmtTime(t) : '';
+              if (w > 0 && r > 0) return `${w}x${r}r${tStr ? ` (${tStr})` : ''}${rpeTag}`;
+              if (w > 0 && tStr) return `${w}lbs×${tStr}${rpeTag}`;
+              if (r > 0 && tStr) return `${r}r (${tStr})${rpeTag}`;
+              if (tStr) return `${tStr}${rpeTag}`;
+            }
+            return `${w}x${r}${rpeTag}`;
+          }).join(', ');
+
+          const topRightStat = h.topE1
+            ? `${h.topE1} lbs e1RM${totalTimeSec > 0 ? ` • ${fmtTime(totalTimeSec)}` : ''}`
+            : (bestTimeSec > 0 ? `Best ${fmtTime(bestTimeSec)} • Tot ${fmtTime(totalTimeSec)}` : '');
 
           return `
             <div class="bg-input p-2 rounded-xl border border-sub space-y-1">
               <div class="flex justify-between items-center text-[10px]">
                 <span class="font-bold text-white">${h.date}</span>
-                <span class="text-accent font-bold">${h.topE1 ? h.topE1 + ' lbs e1RM' : ''}</span>
+                <span class="text-accent font-bold">${topRightStat}</span>
               </div>
               <div class="flex justify-between items-center text-[9px] text-slate-400">
-                <span class="truncate max-w-[170px]">${modText} • ${h.scheme}</span>
-                <span class="text-slate-300 font-mono">${setDetails || `${h.totalReps} reps`}</span>
+                <span class="truncate max-w-[155px]">${modText} • ${h.scheme}</span>
+                <span class="text-slate-300 font-mono text-right">${setDetails || (totalTimeSec > 0 ? fmtTime(totalTimeSec) : `${h.totalReps} reps`)}</span>
               </div>
             </div>
           `;

@@ -1314,26 +1314,40 @@ ${ingText}`
 
     return `
       <main class="flex-1 min-h-0 overflow-y-auto space-y-3.5 w-full pr-0.5" onclick="appActions.closeCardMenu()">
-        <!-- Header Bar -->
-        <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono w-full">
-          <span class="flex items-center gap-1.5">
-            <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
-            <span>Nutrition</span>
-          </span>
-          <div class="flex items-center space-x-1.5">
-            <div class="flex items-center space-x-1">
-              <button type="button" onclick="appActions.stepNutritionDate(-1)" class="w-6 h-6 bg-input border border-sub rounded-lg text-slate-300 hover:text-white flex items-center justify-center text-xs tactile">&lsaquo;</button>
-              <input type="date" value="${dKey}" onchange="appActions.setNutritionDate(this.value)" class="bg-input border border-sub rounded-xl px-2 py-1 text-[10px] text-white font-mono">
-              <button type="button" onclick="appActions.stepNutritionDate(1)" class="w-6 h-6 bg-input border border-sub rounded-lg text-slate-300 hover:text-white flex items-center justify-center text-xs tactile">&rsaquo;</button>
-            </div>
-            ${ui.view === 'diary' ? `
-              <button type="button" onclick="appActions.toggleNutritionCopyPanel()" class="px-2 py-1 rounded-xl border text-[10px] font-bold tactile ${ui.copyPanelOpen ? 'bg-blue-600 text-white border-blue-500' : 'bg-input border-sub text-slate-300 hover:text-white'}" title="Copy meals or a full day from any prior date">
-                ↺ Copy
+        <!-- Header Bar (Responsive 2-Row on Mobile so Date Never Clips) -->
+        <div class="border-b border-sub pb-2.5 text-xs font-bold text-white font-mono w-full space-y-2 sm:space-y-0 sm:flex sm:justify-between sm:items-center sm:gap-2">
+          <div class="flex justify-between items-center gap-2">
+            <span class="flex items-center gap-1.5 shrink-0">
+              <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+              <span>Nutrition</span>
+            </span>
+            <div class="flex items-center space-x-1.5 sm:hidden">
+              ${ui.view === 'diary' ? `
+                <button type="button" onclick="appActions.toggleNutritionCopyPanel()" class="px-2.5 py-1 rounded-xl border text-[10px] font-bold tactile whitespace-nowrap ${ui.copyPanelOpen ? 'bg-blue-600 text-white border-blue-500' : 'bg-input border-sub text-slate-300 hover:text-white'}" title="Copy meals or a full day from any prior date">
+                  ↺ Copy
+                </button>
+              ` : ''}
+              <button type="button" onclick="appActions.setNutritionView('${ui.view === 'targets' ? 'diary' : 'targets'}')" class="px-2.5 py-1 rounded-xl border text-[10px] font-bold tactile whitespace-nowrap ${ui.view === 'targets' ? 'bg-accent text-black border-accent' : 'bg-input border-sub text-slate-200 hover:border-accent'}">
+                ${ui.view === 'targets' ? '← Diary' : 'Targets'}
               </button>
-            ` : ''}
-            <button type="button" onclick="appActions.setNutritionView('${ui.view === 'targets' ? 'diary' : 'targets'}')" class="px-2.5 py-1 rounded-xl border text-[10px] font-bold tactile ${ui.view === 'targets' ? 'bg-accent text-black border-accent' : 'bg-input border-sub text-slate-200 hover:border-accent'}">
-              ${ui.view === 'targets' ? '← Diary' : 'Targets'}
-            </button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between sm:justify-end gap-1.5">
+            <div class="flex items-center space-x-1.5 flex-1 sm:flex-initial justify-center">
+              <button type="button" onclick="appActions.stepNutritionDate(-1)" class="w-7 h-7 sm:w-6 sm:h-6 bg-input border border-sub rounded-lg text-slate-300 hover:text-white flex items-center justify-center text-xs tactile shrink-0">&lsaquo;</button>
+              <input type="date" value="${dKey}" onchange="appActions.setNutritionDate(this.value)" class="flex-1 sm:flex-initial min-w-[140px] max-w-[180px] bg-input border border-sub rounded-xl px-2.5 py-1 text-[11px] sm:text-[10px] text-white font-mono text-center">
+              <button type="button" onclick="appActions.stepNutritionDate(1)" class="w-7 h-7 sm:w-6 sm:h-6 bg-input border border-sub rounded-lg text-slate-300 hover:text-white flex items-center justify-center text-xs tactile shrink-0">&rsaquo;</button>
+            </div>
+            <div class="hidden sm:flex items-center space-x-1.5 shrink-0">
+              ${ui.view === 'diary' ? `
+                <button type="button" onclick="appActions.toggleNutritionCopyPanel()" class="px-2 py-1 rounded-xl border text-[10px] font-bold tactile whitespace-nowrap ${ui.copyPanelOpen ? 'bg-blue-600 text-white border-blue-500' : 'bg-input border-sub text-slate-300 hover:text-white'}" title="Copy meals or a full day from any prior date">
+                  ↺ Copy
+                </button>
+              ` : ''}
+              <button type="button" onclick="appActions.setNutritionView('${ui.view === 'targets' ? 'diary' : 'targets'}')" class="px-2.5 py-1 rounded-xl border text-[10px] font-bold tactile whitespace-nowrap ${ui.view === 'targets' ? 'bg-accent text-black border-accent' : 'bg-input border-sub text-slate-200 hover:border-accent'}">
+                ${ui.view === 'targets' ? '← Diary' : 'Targets'}
+              </button>
+            </div>
           </div>
         </div>
 
