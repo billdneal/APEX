@@ -512,6 +512,156 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     return '';
   }
 
+  function recalculateExerciseTelemetry(exIdx, sIdx, opts = {}) {
+    const { playAlerts = false } = opts;
+    const ex = state.activeWorkout?.[exIdx];
+    if (!ex) return;
+    const s = ex.sets?.[sIdx];
+    const meta = getExMeta(ex.exercise);
+    const sessionDate = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
+    const cleanMods = sanitizeModifiers(ex.modifiers || []);
+    const variantKey = getVariantKey(ex.exercise, cleanMods);
+
+    // 1. Live Set-1 Autoregulated Anchor Re-Calibration
+    const s0 = ex.sets?.[0];
+    if (s0 && s0.done && meta.w && meta.r && Number(s0.actualWeight) > 0 && Number(s0.actualReps) > 0) {
+      const actW = Number(s0.actualWeight);
+      const actR = Number(s0.actualReps);
+      const actRpe = roundRpe(s0.actualRpe || s0.targetRpe || 8.0);
+      const liveE1 = getUnifiedE1RM(actW, actR, actRpe, ex.exercise, sessionDate);
+      const anchorE1 = Number(
+        ex.e1rm ||
+        getBaseAnchorE1rm(ex.exercise, cleanMods) ||
+        state.anchorE1rms?.[variantKey] ||
+        state.anchorE1rms?.[ex.exercise] ||
+        state.e1rms?.[variantKey] ||
+        state.e1rms?.[ex.exercise] ||
+        liveE1
+      );
+      const pctDiff = anchorE1 > 0 ? ((liveE1 - anchorE1) / anchorE1) * 100 : 0;
+      const isTopSetScheme = ['Primer Single + % Back-offs', 'Top Set + Back-off', 'Benchmark + Density Back-Off'].includes(ex.scheme);
+      const openBackoffs = (ex.sets || []).filter((x, i) => i > 0 && x && !x.done);
+      if (isTopSetScheme && openBackoffs.length > 0 && actW !== Number(s0.targetLoad)) {
+        const bp = state.schemeBlueprints?.[ex.scheme] || DEFAULT_SCHEME_BLUEPRINTS?.[ex.scheme] || {};
+        const rec = state.schemeRecipes?.[ex.scheme] || {};
+        const dropPct = ex.scheme === 'Benchmark + Density Back-Off'
+          ? (Number(rec.densityDropPct || bp.densityDropPct) || 14)
+          : (ex.scheme === 'Primer Single + % Back-offs'
+            ? (Number(rec.backoffDropPct || bp.backoffDropPct) || 12)
+            : (Number(rec.backoffDropPct || bp.backoffDropPct) || 10));
+        const scaledBackoffLoad = roundLoad(actW * (1 - (dropPct / 100)));
+        ex.liveAnchorSync = {
+          mode: 'top_set_backoff',
+          liveE1,
+          pctDiff: Math.round(pctDiff * 10) / 10,
+          dropPct,
+          scaledBackoffLoad
+        };
+      } else if (Math.abs(pctDiff) >= 2.5) {
+        ex.liveAnchorSync = {
+          mode: 'e1rm',
+          liveE1,
+          pctDiff: Math.round(pctDiff * 10) / 10
+        };
+      } else {
+        delete ex.liveAnchorSync;
+      }
+    } else if (s0 && !s0.done) {
+      delete ex.liveAnchorSync;
+    }
+
+    // 2. Session Peak e1RM & PR Ledger Reconciliation (handles both new PRs and post-log corrections)
+    if (meta.r) {
+      let sessionPeak = 0;
+      (state.activeWorkout || []).forEach(wEx => {
+        if (!wEx) return;
+        const wKey = getVariantKey(wEx.exercise, sanitizeModifiers(wEx.modifiers || []));
+        if (wKey !== variantKey) return;
+        (wEx.sets || []).forEach(wSet => {
+          if (!wSet || !wSet.done || !wSet.actualReps || !wSet.actualRpe) return;
+          const effW = getExerciseLoad(wEx.exercise, wSet.actualWeight, sessionDate);
+          if (effW <= 0) return;
+          const ach = getUnifiedE1RM(wSet.actualWeight, wSet.actualReps, roundRpe(wSet.actualRpe), wEx.exercise, sessionDate);
+          if (ach > sessionPeak) sessionPeak = ach;
+        });
+      });
+
+      const priorSessionPR = state.sessionPRs?.[variantKey];
+      const currentStored = state.e1rms[variantKey] !== undefined
+        ? state.e1rms[variantKey]
+        : (cleanMods.length ? 0 : (state.e1rms[ex.exercise] || 0));
+      const baselinePreSession = priorSessionPR ? priorSessionPR.oldVal : currentStored;
+
+      if (sessionPeak > baselinePreSession) {
+        const diff = baselinePreSession === 0 ? sessionPeak : (sessionPeak - baselinePreSession);
+        const isBrandNewPR = !priorSessionPR || sessionPeak > priorSessionPR.newVal;
+        state.e1rms[variantKey] = sessionPeak;
+        state.sessionPRs[variantKey] = { oldVal: baselinePreSession, newVal: sessionPeak, diff };
+
+        if (!Array.isArray(state.prLedger)) state.prLedger = [];
+        const existingLedgerIdx = state.prLedger.findIndex(p => p && p.date === sessionDate && p.lift === variantKey);
+        if (existingLedgerIdx >= 0) {
+          state.prLedger[existingLedgerIdx].oldVal = baselinePreSession;
+          state.prLedger[existingLedgerIdx].newVal = sessionPeak;
+          state.prLedger[existingLedgerIdx].diff = diff;
+        } else {
+          state.prLedger.unshift({
+            date: sessionDate,
+            lift: variantKey,
+            oldVal: baselinePreSession,
+            newVal: sessionPeak,
+            diff
+          });
+        }
+        if (playAlerts && isBrandNewPR) {
+          triggerHaptic([60, 40, 100]);
+          playAudioBeep(1046, 0.25);
+        }
+        if (typeof window.pushToCloud === 'function') window.pushToCloud(false);
+      } else if (priorSessionPR) {
+        // User corrected a mis-logged set downward below the pre-session PR baseline -> roll back cleanly
+        if (baselinePreSession > 0) {
+          state.e1rms[variantKey] = baselinePreSession;
+        } else {
+          delete state.e1rms[variantKey];
+        }
+        delete state.sessionPRs[variantKey];
+        if (Array.isArray(state.prLedger)) {
+          const existingLedgerIdx = state.prLedger.findIndex(p => p && p.date === sessionDate && p.lift === variantKey);
+          if (existingLedgerIdx >= 0) state.prLedger.splice(existingLedgerIdx, 1);
+        }
+        if (typeof window.pushToCloud === 'function') window.pushToCloud(false);
+      }
+    }
+
+    // 3. Re-evaluate Fatigue Overshoot Warning against latest completed set
+    const doneSets = (ex.sets || []).filter(x => x && x.done);
+    const evalSet = (s && s.done) ? s : (doneSets.length ? doneSets[doneSets.length - 1] : null);
+    const rem = (ex.sets || []).filter(x => x && !x.done).length;
+    if (evalSet && rem >= 1) {
+      const rpeOvershoot = (roundRpe(evalSet.actualRpe) >= roundRpe(evalSet.targetRpe) + 1.0);
+      const minTargetRep = parseInt(String(evalSet.targetReps || '').split('-')[0], 10);
+      const repMiss = (meta.r && !isNaN(minTargetRep) && minTargetRep > 0 && Number(evalSet.actualReps) > 0 && Number(evalSet.actualReps) < minTargetRep);
+      const readyScore = state.dayLogs?.[sessionDate]?.recovery?.score || getRollingReadiness(sessionDate, 3);
+      const lowReadiness = Number(readyScore) < 65;
+
+      if (rpeOvershoot || (lowReadiness && repMiss)) {
+        ex.fatigueWarning = {
+          lowReadiness,
+          readyScore: Number(readyScore) || 75,
+          reason: rpeOvershoot
+            ? `RPE exceeded target by ≥1.0${lowReadiness ? ` with ${readyScore}% readiness` : ''}.`
+            : `Missed target reps (${evalSet.actualReps} vs ${evalSet.targetReps}r) with ${readyScore}% readiness.`
+        };
+        if (playAlerts) playAudioBeep(440, 0.3);
+      } else {
+        ex.fatigueWarning = false;
+      }
+    } else {
+      ex.fatigueWarning = false;
+    }
+  }
+
   Object.assign(window.appActions, {
     // Equipment & Plate Inventory Controllers
     updateEquipmentSetting(category, field, val) {
@@ -1441,69 +1591,14 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       if (event?.stopPropagation) event.stopPropagation();
       const ex = state.activeWorkout[exIdx];
       const s = ex.sets[sIdx];
-      const meta = getExMeta(ex.exercise);
       s.done = !s.done;
 
-     // --- RANK 1: LIVE SET-1 AUTOREGULATED ANCHOR RE-CALIBRATION ---
-      if (sIdx === 0 && s.done && meta.w && meta.r && Number(s.actualWeight) > 0 && Number(s.actualReps) > 0) {
-        const actW = Number(s.actualWeight);
-        const actR = Number(s.actualReps);
-        const actRpe = roundRpe(s.actualRpe || s.targetRpe || 8.0);
-        const rawPct = typeof getPct === 'function' ? getPct(actR, actRpe) : (100 / (1 + actR / 30));
-        const pctDec = rawPct <= 1 ? rawPct : rawPct / 100;
-        const liveE1 = Math.round(actW / pctDec);
-
-        const cleanMods = sanitizeModifiers(ex.modifiers || []);
-        const variantKey = typeof getVariantKey === 'function' ? getVariantKey(ex.exercise, cleanMods) : ex.exercise;
-        const anchorE1 = Number(
-          ex.e1rm ||
-          (typeof getBaseAnchorE1rm === 'function' ? getBaseAnchorE1rm(ex.exercise, cleanMods) : null) ||
-          state.anchorE1rms?.[variantKey] ||
-          state.anchorE1rms?.[ex.exercise] ||
-          state.e1rms?.[variantKey] ||
-          state.e1rms?.[ex.exercise] ||
-          liveE1
-        );
-        const pctDiff = anchorE1 > 0 ? ((liveE1 - anchorE1) / anchorE1) * 100 : 0;
-
-        const isTopSetScheme = ['Primer Single + % Back-offs', 'Top Set + Back-off', 'Benchmark + Density Back-Off'].includes(ex.scheme);
-        const openBackoffs = (ex.sets || []).filter((x, i) => i > 0 && x && !x.done);
-        if (isTopSetScheme && openBackoffs.length > 0 && actW !== Number(s.targetLoad)) {
-          const bp = state.schemeBlueprints?.[ex.scheme] || DEFAULT_SCHEME_BLUEPRINTS?.[ex.scheme] || {};
-          const rec = state.schemeRecipes?.[ex.scheme] || {};
-          const dropPct = ex.scheme === 'Benchmark + Density Back-Off'
-            ? (Number(rec.densityDropPct || bp.densityDropPct) || 14)
-            : (ex.scheme === 'Primer Single + % Back-offs'
-              ? (Number(rec.backoffDropPct || bp.backoffDropPct) || 12)
-              : (Number(rec.backoffDropPct || bp.backoffDropPct) || 10));
-          const scaledBackoffLoad = roundLoad(actW * (1 - (dropPct / 100)));
-          ex.liveAnchorSync = {
-            mode: 'top_set_backoff',
-            liveE1,
-            pctDiff: Math.round(pctDiff * 10) / 10,
-            dropPct,
-            scaledBackoffLoad
-          };
-        } else if (Math.abs(pctDiff) >= 2.5) {
-          ex.liveAnchorSync = {
-            mode: 'e1rm',
-            liveE1,
-            pctDiff: Math.round(pctDiff * 10) / 10
-          };
-        } else {
-          delete ex.liveAnchorSync;
-        }
-      } else if (sIdx === 0 && !s.done) {
-        delete ex.liveAnchorSync;
-      }
-      // -------------------------------------------------------------
-
-      state.restStart = Date.now();
-      state.restStopwatchSecs = 0;
-      const rEl = document.getElementById('workout-rest-display');
-      if (rEl) rEl.innerText = '0:00';
-
       if (s.done) {
+        state.restStart = Date.now();
+        state.restStopwatchSecs = 0;
+        const rEl = document.getElementById('workout-rest-display');
+        if (rEl) rEl.innerText = '0:00';
+
         // Protocol-Driven Rest Countdown
         const bpObj = state.schemeBlueprints?.[ex.scheme] || DEFAULT_SCHEME_BLUEPRINTS?.[ex.scheme] || {};
         const protoRest = Number(s.targetTime) > 0
@@ -1519,57 +1614,9 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           s.lapRunning = false;
           releaseWakeLock();
         }
-
-        const sessionDate = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
-        const effectiveWeight = getExerciseLoad(ex.exercise, s.actualWeight, sessionDate);
-
-        if (effectiveWeight > 0 && meta.r && s.actualReps && s.actualRpe) {
-          const cleanRpe = roundRpe(s.actualRpe);
-          const ach = Math.round(effectiveWeight / (getPct(s.actualReps, cleanRpe) / 100));
-          const cleanMods = sanitizeModifiers(ex.modifiers);
-          const variantKey = getVariantKey(ex.exercise, cleanMods);
-          
-          const currentStored = state.e1rms[variantKey] !== undefined 
-            ? state.e1rms[variantKey] 
-            : (cleanMods.length ? 0 : (state.e1rms[ex.exercise] || 0));
-
-          if (ach > currentStored) {
-            const diff = currentStored === 0 ? ach : (ach - currentStored);
-            state.e1rms[variantKey] = ach;
-            state.sessionPRs[variantKey] = { oldVal: currentStored, newVal: ach, diff: diff };
-            state.prLedger.unshift({
-              date: sessionDate,
-              lift: variantKey,
-              oldVal: currentStored,
-              newVal: ach,
-              diff: diff
-            });
-            triggerHaptic([60, 40, 100]);
-            playAudioBeep(1046, 0.25);
-            window.pushToCloud(false);
-          }
-        }
-        
-        const rem = ex.sets.filter(x => !x.done).length;
-        const rpeOvershoot = (roundRpe(s.actualRpe) >= roundRpe(s.targetRpe) + 1.0);
-        const minTargetRep = parseInt(String(s.targetReps || '').split('-')[0], 10);
-        const repMiss = (meta.r && !isNaN(minTargetRep) && minTargetRep > 0 && Number(s.actualReps) > 0 && Number(s.actualReps) < minTargetRep);
-        const readyScore = state.dayLogs?.[sessionDate]?.recovery?.score || getRollingReadiness(sessionDate, 3);
-        const lowReadiness = Number(readyScore) < 65;
-
-        if (rem >= 1 && (rpeOvershoot || (lowReadiness && repMiss))) {
-          ex.fatigueWarning = {
-            lowReadiness,
-            readyScore: Number(readyScore) || 75,
-            reason: rpeOvershoot
-              ? `RPE exceeded target by ≥1.0${lowReadiness ? ` with ${readyScore}% readiness` : ''}.`
-              : `Missed target reps (${s.actualReps} vs ${s.targetReps}r) with ${readyScore}% readiness.`
-          };
-          playAudioBeep(440, 0.3);
-        } else {
-          ex.fatigueWarning = false;
-        }
       }
+
+      recalculateExerciseTelemetry(exIdx, sIdx, { playAlerts: s.done });
       persist();
       triggerCloudSync(1000);
       safeRender();
@@ -1630,10 +1677,24 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       safeRender();
     },
 
-    updateSetInput(exIdx, sIdx, field, val) { 
-      if (field === 'actualRpe' || field === 'targetRpe') val = roundRpe(val);
-      state.activeWorkout[exIdx].sets[sIdx][field] = Number(val); 
-      persist(); 
+    updateSetInput(exIdx, sIdx, field, val) {
+      const ex = state.activeWorkout?.[exIdx];
+      const s = ex?.sets?.[sIdx];
+      if (!s) return;
+      if (field === 'actualRpe' || field === 'targetRpe') {
+        val = (val === '' || val === null || val === undefined) ? '' : roundRpe(val);
+        s[field] = val === '' ? 0 : Number(val);
+      } else {
+        s[field] = Number(val);
+      }
+      if (s.done && ['actualWeight', 'actualReps', 'actualRpe', 'actualTime'].includes(field)) {
+        recalculateExerciseTelemetry(exIdx, sIdx, { playAlerts: false });
+        persist();
+        triggerCloudSync(1500);
+        safeRender();
+        return;
+      }
+      persist();
       triggerCloudSync(2500);
     },
 
