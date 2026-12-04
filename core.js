@@ -1496,7 +1496,15 @@ window.DEFAULT_SCHEME_BLUEPRINTS = DEFAULT_SCHEME_BLUEPRINTS;
         const p = JSON.parse(savedSet);
         if (p && typeof p === 'object') {
           state.settings = { ...state.settings, ...p };
-          if (p.equipment) state.equipment = { ...defaultEquipmentInventory, ...p.equipment };
+          if (p.equipment) {
+            state.equipment = {
+              ...defaultEquipmentInventory,
+              ...p.equipment,
+              dumbbells: { ...defaultEquipmentInventory.dumbbells, ...(p.equipment.dumbbells || {}) },
+              cable: { ...defaultEquipmentInventory.cable, ...(p.equipment.cable || {}) },
+              bars: { ...defaultEquipmentInventory.bars, ...(p.equipment.bars || {}) }
+            };
+          }
           if (p.customSplitBlueprints) state.customSplitBlueprints = p.customSplitBlueprints;
           if (p.schemeRecipes) state.schemeRecipes = { ...defaultSchemeRecipes, ...p.schemeRecipes };
           if (p.anchorE1rms) state.anchorE1rms = { ...state.e1rms, ...p.anchorE1rms };
@@ -3443,6 +3451,15 @@ function renderRpeMatrixTable(profile) {
           if (data.settings.mesocycleStartDate) state.mesocycleStartDate = data.settings.mesocycleStartDate;
           if (data.settings.rpeProfiles) state.rpeProfiles = expandRpeProfilesFromCloud(data.settings.rpeProfiles);
           if (data.settings.activeRpeProfileId) state.activeRpeProfileId = data.settings.activeRpeProfileId;
+          if (data.settings.equipment) {
+            state.equipment = {
+              ...defaultEquipmentInventory,
+              ...data.settings.equipment,
+              dumbbells: { ...defaultEquipmentInventory.dumbbells, ...(data.settings.equipment.dumbbells || {}) },
+              cable: { ...defaultEquipmentInventory.cable, ...(data.settings.equipment.cable || {}) },
+              bars: { ...defaultEquipmentInventory.bars, ...(data.settings.equipment.bars || {}) }
+            };
+          }
         }
         if (data.profile) state.profile = { ...state.profile, ...data.profile };
         if (data.mesocycle) state.mesocycle = data.mesocycle;

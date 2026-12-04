@@ -6314,17 +6314,24 @@ window.APEX_HARDWARE_PROFILE = {
  * Resolves hardware profile and constraints for a specific movement
  */
 function getMovementHardwareBounds(exName = '') {
+  const eq = window.apexCore?.getEquipmentConfig ? window.apexCore.getEquipmentConfig() : {};
+  const pairedMax = Number(eq.dumbbells?.pairedMax) || window.APEX_HARDWARE_PROFILE.dumbbells.maxLoad || 90;
+  const singleMax = Number(eq.dumbbells?.singleHandleMax) || 185;
+  const dbStep = Number(eq.dumbbells?.increment) || 5;
+  const cableStep = Number(eq.cable?.increment) || 2.5;
+
   const name = String(exName).toLowerCase();
-  const isDB = /\b(db|dumbbell|dumbbells)\b/.test(name);
-  const isCable = /\b(cable|pulley|pushdown|tricep extension|lat pulldown|face pull)\b/.test(name);
+  const isDB = /\b(db|dumbbell|dumbbells|hammer curl|incline curl|lateral raise|lu raise)\b/.test(name);
+  const isHeavyHandle = /\b(row|one arm|single arm|suitcase|shrug|split squat|lunge)\b/.test(name);
+  const isCable = /\b(cable|pulley|pushdown|tricep extension|lat pulldown|pull down|face pull)\b/.test(name);
   const isDip = /\b(dip|dips)\b/.test(name);
 
   return {
     isDB,
     isCable,
     isDip,
-    maxLoad: isDB ? window.APEX_HARDWARE_PROFILE.dumbbells.maxLoad : Infinity,
-    step: isDB ? 5 : (isCable ? 2.5 : 5)
+    maxLoad: isDB ? (isHeavyHandle ? Math.max(pairedMax, singleMax) : pairedMax) : Infinity,
+    step: isDB ? dbStep : (isCable ? cableStep : 5)
   };
 }
 
@@ -6370,7 +6377,7 @@ function evaluateDoubleProgression(exName, repRangeStr = '8-12', fallbackWeight 
   if (allClearedCeiling) {
     const proposedLoad = lastLoad + bounds.step;
 
-    // Hardware Cap Check: 90 lb Dumbbell Ceiling
+    // Hardware Cap Check: Dynamic Dumbbell Ceiling from Gym Inventory
     if (bounds.isDB && proposedLoad > bounds.maxLoad) {
       const expandedFloor = repFloor + 2;
       const expandedCeiling = repCeiling + 3;
@@ -6378,7 +6385,7 @@ function evaluateDoubleProgression(exName, repRangeStr = '8-12', fallbackWeight 
         load: bounds.maxLoad,
         repTarget: `${expandedFloor}-${expandedCeiling}`,
         status: 'HARDWARE_CAP_PIVOT',
-        coachingCue: `90lb DB ceiling reached. Locking at 90 lbs and shifting bracket to ${expandedFloor}-${expandedCeiling} reps (or pause/tempo density).`
+        coachingCue: `${bounds.maxLoad}lb DB ceiling reached. Locking at ${bounds.maxLoad} lbs and shifting bracket to ${expandedFloor}-${expandedCeiling} reps (or pause/tempo density).`
       };
     }
 
