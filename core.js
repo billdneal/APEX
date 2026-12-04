@@ -13,7 +13,7 @@
 
 (function() {
   try {
-    const APP_VERSION = 'v5.1.7-PWA';
+    const APP_VERSION = 'v5.0.5-PWA';
     const now = new Date();
     const TODAY_YEAR = now.getFullYear();
     const TODAY_MONTH = now.getMonth();
@@ -1745,6 +1745,8 @@ function persist() {
           const sanitizedWorkout = state.activeWorkout.map(ex => ({
             ...ex,
             densityTimerObj: null,
+            timedTimerObj: null,
+            timedRunning: false,
             sets: (ex.sets || []).map(s => ({ ...s, lapTimerObj: null }))
           }));
           localStorage.setItem('apex_activeWorkout', JSON.stringify(sanitizedWorkout));
@@ -1777,7 +1779,7 @@ function persist() {
     function hasActiveRunningTimers() {
       if (!state.activeWorkout || !state.activeWorkout.length) return false;
       return state.activeWorkout.some(ex => 
-        Boolean(ex.densityRunning) || Boolean(ex.sets && ex.sets.some(s => s.lapRunning))
+        Boolean(ex.densityRunning) || Boolean(ex.timedRunning) || Boolean(ex.sets && ex.sets.some(s => s.lapRunning))
       );
     }
 
@@ -2858,7 +2860,10 @@ function renderRpeMatrixTable(profile) {
                   sets: exObj.sets || [],
                   totalReps: exObj.totalReps || 0,
                   tonnage: exObj.tonnage || 0,
-                  topE1: topE1
+                  topE1: topE1,
+                  densityTotalSec: Number(exObj.densityTotalSec) || 0,
+                  densityElapsedSec: Number(exObj.densityElapsedSec) || 0,
+                  densitySec: Number(exObj.densitySec) || 0
                 });
               }
             }
@@ -3312,6 +3317,11 @@ function renderRpeMatrixTable(profile) {
             delete cleanEx.densityTimerObj;
             delete cleanEx.densityRunning;
             delete cleanEx.densityTargetEnd;
+            delete cleanEx.timedTimerObj;
+            delete cleanEx.timedRunning;
+            delete cleanEx.timedStart;
+            delete cleanEx.timedTargetEnd;
+            delete cleanEx.timedAccumulated;
             delete cleanEx.fatigueWarning;
             delete cleanEx.liveAnchorSync;
             if (!cleanEx.notes) delete cleanEx.notes;

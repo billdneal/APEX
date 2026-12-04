@@ -350,6 +350,8 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           scheme: normalizeSchemeName(ex.scheme),
           densityRunning: false,
           densityTimerObj: null,
+          timedRunning: false,
+          timedTimerObj: null,
           sets: (ex.sets || []).map(s => ({
             ...s,
             lapRunning: false,
@@ -1691,6 +1693,8 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           densityTotalSec: dTotalSecs,
           densityRunning: false,
           densityTimerObj: null,
+          timedRunning: false,
+          timedTimerObj: null,
           densityReps: 0,
           densityPrevReps: 0,
           densityGoalReps: Number(bpObj.repGoal || recObj.repGoal) || 35,
@@ -1792,6 +1796,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         : `Remove "${ex.exercise}" from this active workout?`;
       apexConfirm('Remove Movement', msg, () => {
         clearInterval(ex.densityTimerObj);
+        clearInterval(ex.timedTimerObj);
         (ex.sets || []).forEach(s => clearInterval(s.lapTimerObj));
         state.activeWorkout.splice(exIdx, 1);
         persist();
@@ -2096,6 +2101,148 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       safeRender();
     },
 
+    // Unified Card-Level Timer Bar for Timed Movements (Complexes, Circuits, Carries, Holds)
+    setTimedMode(exIdx, mode) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      clearInterval(ex.timedTimerObj);
+      ex.timedRunning = false;
+      ex.timedMode = (mode === 'countdown') ? 'countdown' : 'stopwatch';
+      ex.timedTargetSec = Math.max(10, Number(ex.timedTargetSec) || 60);
+      ex.timedAccumulated = 0;
+      ex.timedStart = null;
+      ex.timedTargetEnd = null;
+      ex.timedSec = (ex.timedMode === 'countdown') ? ex.timedTargetSec : 0;
+      releaseWakeLock();
+      persist();
+      safeRender();
+    },
+
+    setTimedTargetSec(exIdx, secs) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      clearInterval(ex.timedTimerObj);
+      ex.timedRunning = false;
+      const clamped = Math.min(3600, Math.max(10, Number(secs) || 60));
+      ex.timedTargetSec = clamped;
+      ex.timedMode = 'countdown';
+      ex.timedSec = clamped;
+      ex.timedTargetEnd = null;
+      releaseWakeLock();
+      persist();
+      safeRender();
+    },
+
+    toggleTimedClock(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      const mode = ex.timedMode || 'stopwatch';
+      ex.timedTargetSec = Math.max(10, Number(ex.timedTargetSec) || 60);
+      ex.timedRunning = !ex.timedRunning;
+
+      if (ex.timedRunning) {
+        requestWakeLock();
+        clearInterval(ex.timedTimerObj);
+        if (mode === 'countdown') {
+          const startRem = (Number(ex.timedSec) > 0) ? Number(ex.timedSec) : ex.timedTargetSec;
+          ex.timedSec = startRem;
+          ex.timedTargetEnd = Date.now() + (startRem * 1000);
+          ex.timedTimerObj = setInterval(() => {
+            ex.timedSec = Math.max(0, Math.ceil((ex.timedTargetEnd - Date.now()) / 1000));
+            const el = document.getElementById(`timed-clock-disp-${exIdx}`);
+            if (el) el.innerText = fmtTime(ex.timedSec);
+            if (ex.timedSec <= 0) {
+              clearInterval(ex.timedTimerObj);
+              ex.timedRunning = false;
+              releaseWakeLock();
+              playAudioBeep(659, 0.4);
+              triggerHaptic([80, 40, 80]);
+              if (typeof window.requestDeferredRender === 'function') window.requestDeferredRender();
+              else safeRender();
+            }
+          }, 1000);
+        } else {
+          ex.timedAccumulated = Number(ex.timedSec) || 0;
+          ex.timedStart = Date.now();
+          ex.timedTimerObj = setInterval(() => {
+            ex.timedSec = ex.timedAccumulated + Math.floor((Date.now() - ex.timedStart) / 1000);
+            const el = document.getElementById(`timed-clock-disp-${exIdx}`);
+            if (el) el.innerText = fmtTime(ex.timedSec);
+          }, 1000);
+        }
+      } else {
+        clearInterval(ex.timedTimerObj);
+        if (mode === 'stopwatch' && ex.timedStart) {
+          ex.timedSec = (Number(ex.timedAccumulated) || 0) + Math.floor((Date.now() - ex.timedStart) / 1000);
+          ex.timedAccumulated = ex.timedSec;
+        }
+        releaseWakeLock();
+      }
+      safeRender();
+    },
+
+    resetTimedClock(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      clearInterval(ex.timedTimerObj);
+      ex.timedRunning = false;
+      const mode = ex.timedMode || 'stopwatch';
+      ex.timedTargetSec = Math.max(10, Number(ex.timedTargetSec) || 60);
+      ex.timedSec = (mode === 'countdown') ? ex.timedTargetSec : 0;
+      ex.timedAccumulated = 0;
+      ex.timedStart = null;
+      ex.timedTargetEnd = null;
+      releaseWakeLock();
+      safeRender();
+    },
+
+    stampTimedLap(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex || !Array.isArray(ex.sets) || !ex.sets.length) return;
+
+      const mode = ex.timedMode || 'stopwatch';
+      const targetDur = Math.max(10, Number(ex.timedTargetSec) || 60);
+      let currentSec = Number(ex.timedSec) || 0;
+      if (ex.timedRunning) {
+        if (mode === 'stopwatch' && ex.timedStart) {
+          currentSec = (Number(ex.timedAccumulated) || 0) + Math.floor((Date.now() - ex.timedStart) / 1000);
+        } else if (mode === 'countdown' && ex.timedTargetEnd) {
+          currentSec = Math.max(0, Math.ceil((ex.timedTargetEnd - Date.now()) / 1000));
+        }
+      }
+
+      const elapsed = (mode === 'countdown')
+        ? ((currentSec < targetDur) ? (targetDur - currentSec) : targetDur)
+        : currentSec;
+
+      if (elapsed <= 0) {
+        showToast('Start the timer first to record a round time.');
+        return;
+      }
+
+      // Target the first unlogged set without a time yet, else first unlogged set, else last set
+      let targetIdx = ex.sets.findIndex(s => s && !s.done && !(Number(s.actualTime) > 0));
+      if (targetIdx < 0) targetIdx = ex.sets.findIndex(s => s && !s.done);
+      if (targetIdx < 0) targetIdx = ex.sets.length - 1;
+
+      ex.sets[targetIdx].actualTime = elapsed;
+
+      // Reset clock cleanly for the next round
+      clearInterval(ex.timedTimerObj);
+      ex.timedRunning = false;
+      ex.timedSec = (mode === 'countdown') ? targetDur : 0;
+      ex.timedAccumulated = 0;
+      ex.timedStart = null;
+      ex.timedTargetEnd = null;
+      releaseWakeLock();
+
+      persist();
+      triggerCloudSync(2000);
+      triggerHaptic(50);
+      showToast(`Stamped ${fmtTime(elapsed)} into S${targetIdx + 1}`);
+      safeRender();
+    },
+
     toggleCardCollapse(exIdx) { state.collapsedCards[exIdx] = !state.collapsedCards[exIdx]; safeRender(); },
     updateExerciseNotes(exIdx, val) {
       if (!state.activeWorkout || !state.activeWorkout[exIdx]) return;
@@ -2168,6 +2315,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
 
       state.activeWorkout.forEach(x => {
         clearInterval(x.densityTimerObj);
+        clearInterval(x.timedTimerObj);
         (x.sets || []).forEach(s => clearInterval(s.lapTimerObj));
       });
 
@@ -2213,19 +2361,36 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
             return sum + (effW * (s.actualReps || 0));
           }, 0);
 
+          const exMeta = getExMeta(ex.exercise);
+          const normScheme = normalizeSchemeName(ex.scheme);
+          const bpObj = state.schemeBlueprints?.[normScheme] || DEFAULT_SCHEME_BLUEPRINTS?.[normScheme] || {};
+          const isDensityEx = (normScheme === 'Density Block' || bpObj.pattern === 'density_block');
+          const dTotal = isDensityEx ? (Number(ex.densityTotalSec) || ((Number(bpObj.defaultMinutes) || 8) * 60)) : 0;
+          const dRem = isDensityEx ? Math.max(0, Number(ex.densitySec) || 0) : 0;
+          const dElapsed = isDensityEx ? ((dTotal > 0 && dRem < dTotal) ? (dTotal - dRem) : dTotal) : 0;
+
           return {
             tier: ex.tier || 'Main',
             category: ex.category || 'Logged',
             exercise: ex.exercise,
             modifiers: sanitizeModifiers(ex.modifiers),
-            scheme: normalizeSchemeName(ex.scheme),
+            scheme: normScheme,
             isGrounding: Boolean(ex.isGrounding),
             skipBackoffs: Boolean(ex.skipBackoffs),
             notes: ex.notes ? String(ex.notes).trim() : '',
             jointDiscomfort: Number(ex.jointDiscomfort) || 0,
             densityLoad: ex.densityLoad || 0,
-            densitySec: ex.densitySec || 0,
-            sets: ex.sets.map(s => ({ ...s, targetRpe: roundRpe(s.targetRpe), actualRpe: roundRpe(s.actualRpe), lapRunning: false, lapTimerObj: null })),
+            densitySec: dRem,
+            densityTotalSec: dTotal,
+            densityElapsedSec: dElapsed,
+            sets: ex.sets.map(s => ({
+              ...s,
+              actualTime: exMeta.t ? (Number(s.actualTime) || 0) : 0,
+              targetRpe: roundRpe(s.targetRpe),
+              actualRpe: roundRpe(s.actualRpe),
+              lapRunning: false,
+              lapTimerObj: null
+            })),
             totalReps,
             tonnage
           };
@@ -2450,6 +2615,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         if (Array.isArray(state.activeWorkout)) {
           state.activeWorkout.forEach(x => {
             clearInterval(x.densityTimerObj);
+            clearInterval(x.timedTimerObj);
             (x.sets || []).forEach(s => clearInterval(s.lapTimerObj));
           });
         }
@@ -2477,6 +2643,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         if (Array.isArray(state.activeWorkout)) {
           state.activeWorkout.forEach(x => {
             clearInterval(x.densityTimerObj);
+            clearInterval(x.timedTimerObj);
             (x.sets || []).forEach(s => clearInterval(s.lapTimerObj));
           });
         }
@@ -2607,6 +2774,11 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           obj.densityTotalSec = dTotalSecs;
           obj.densityRunning = false;
           obj.densityTimerObj = null;
+          obj.timedMode = 'stopwatch';
+          obj.timedSec = 0;
+          obj.timedTargetSec = 60;
+          obj.timedRunning = false;
+          obj.timedTimerObj = null;
           obj.densityReps = 0;
           state.activeWorkout.push(obj);
         } else {

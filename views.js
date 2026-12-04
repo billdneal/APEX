@@ -531,14 +531,15 @@ window.appActions.removeRpeMatrixSet = function(idx) {
   function getTimeframeCutoff(tf) {
   const now = Date.now();
   const dayMs = 86400000; // 24 hours in milliseconds
+  const key = String(tf || '3M').toUpperCase();
 
-  if (tf === '1M') return now - (30 * dayMs);
-  if (tf === '3M') return now - (90 * dayMs);
-  if (tf === '6M') return now - (180 * dayMs);
-  if (tf === '1Y') return now - (365 * dayMs);
-  if (tf === '3Y') return now - (1095 * dayMs);
-  if (tf === '5Y') return now - (1825 * dayMs);
-  if (tf === 'All') return 0;
+  if (key === '1M') return now - (30 * dayMs);
+  if (key === '3M') return now - (90 * dayMs);
+  if (key === '6M') return now - (180 * dayMs);
+  if (key === '1Y') return now - (365 * dayMs);
+  if (key === '3Y') return now - (1095 * dayMs);
+  if (key === '5Y') return now - (1825 * dayMs);
+  if (key === 'ALL') return 0;
 
   // Default fallback (3 months)
   return now - (90 * dayMs);
@@ -751,13 +752,23 @@ window.appActions.removeRpeMatrixSet = function(idx) {
           </linearGradient>
         </defs>
         <polyline fill="none" stroke="url(#apex-dual-line)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${ptsStr}" />
-        ${coords.map(c => `
-          <circle cx="${c.x}" cy="${c.y}" r="3.5" fill="var(--card-bg, #0e1524)" stroke="var(--accent-secondary, #a855f7)" stroke-width="2" class="cursor-pointer"
-            onclick="const r=this.closest('.apex-chart-wrap')?.querySelector('.apex-chart-readout'); if(r) r.innerText='${c.p.date || c.p.label}: ${c.p.val}${unit}';"
-            onmouseenter="const r=this.closest('.apex-chart-wrap')?.querySelector('.apex-chart-readout'); if(r) r.innerText='${c.p.date || c.p.label}: ${c.p.val}${unit}';">
-            <title>${c.p.date || c.p.label}: ${c.p.val}${unit}</title>
-          </circle>
-        `).join('')}
+        <line class="apex-chart-crosshair pointer-events-none" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--accent-secondary, #a855f7)" stroke-width="1" stroke-dasharray="2,2" opacity="0" />
+        <circle class="apex-chart-active-dot pointer-events-none" cx="0" cy="0" r="3.5" fill="var(--card-bg, #0e1524)" stroke="var(--accent-secondary, #a855f7)" stroke-width="2" opacity="0" />
+        ${coords.map((c, idx) => {
+          const prevX = idx > 0 ? (coords[idx - 1].x + c.x) / 2 : padL;
+          const nextX = idx < coords.length - 1 ? (c.x + coords[idx + 1].x) / 2 : (svgW - padR);
+          const hitW = Math.max(4, Math.round((nextX - prevX) * 10) / 10);
+          const hitX = Math.round(prevX * 10) / 10;
+          const labelTxt = `${c.p.date || c.p.label}: ${c.p.val}${unit}`.replace(/'/g, "\'");
+          const inspectJs = `const w=this.closest('.apex-chart-wrap'); if(w){ const r=w.querySelector('.apex-chart-readout'); if(r) r.innerText='${labelTxt}'; const d=w.querySelector('.apex-chart-active-dot'); if(d){ d.setAttribute('cx','${c.x}'); d.setAttribute('cy','${c.y}'); d.setAttribute('opacity','1'); } const l=w.querySelector('.apex-chart-crosshair'); if(l){ l.setAttribute('x1','${c.x}'); l.setAttribute('x2','${c.x}'); l.setAttribute('opacity','0.75'); } }`;
+          return `
+            <rect x="${hitX}" y="${padT}" width="${hitW}" height="${plotH}" fill="transparent" class="cursor-pointer"
+              onclick="${inspectJs}"
+              onmouseenter="${inspectJs}">
+              <title>${labelTxt}</title>
+            </rect>
+          `;
+        }).join('')}
         ${xTicks}
         </svg>
       </div>
@@ -1829,6 +1840,8 @@ function renderBottomNav() {
           const exBpObj = state.schemeBlueprints?.[ex.scheme] || DEFAULT_SCHEME_BLUEPRINTS?.[ex.scheme] || {};
           const isDensity = (ex.scheme === 'Density Block' || exBpObj.pattern === 'density_block');
           const isDensityRunning = ex.densityRunning;
+          const isTimedCard = Boolean(meta.t && !isDensity);
+          const liveTotalTimeSec = meta.t ? (ex.sets || []).reduce((sum, s) => sum + (s && (s.done || Number(s.actualTime) > 0) ? (Number(s.actualTime) || 0) : 0), 0) : 0;
 
           const sessionDateKey = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
           const completedSets = (ex.sets || []).filter(s => s && s.done);
@@ -1895,7 +1908,11 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                       <div class="w-full h-8 bg-card-sub/40 border border-sub/50 rounded-lg flex items-center justify-center font-mono text-xs font-bold text-slate-400">—</div>
                     `}
 
-                    <input type="number" step="1" inputmode="numeric" placeholder="Reps" value="${s.actualReps !== undefined && s.actualReps !== null ? s.actualReps : ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualReps', this.value)" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-white px-0.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    ${(meta.t && !meta.r) ? `
+                      <input type="number" step="1" inputmode="numeric" placeholder="sec" value="${s.actualTime || ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualTime', this.value)" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-accent px-0.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    ` : `
+                      <input type="number" step="1" inputmode="numeric" placeholder="Reps" value="${s.actualReps !== undefined && s.actualReps !== null ? s.actualReps : ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualReps', this.value)" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-white px-0.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    `}
 
                     <select onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualRpe', this.value)" style="background-image: none;" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-accent-secondary px-0.5 appearance-none cursor-pointer">
                       <option value="">RPE</option>
@@ -1951,17 +1968,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   </div>
                 ` : ''}
 
-                ${meta.t ? `
-                  <div class="pt-1.5 mt-1 border-t border-sub/50 flex items-center justify-between text-xs font-mono">
-                    <span class="text-[9px] text-slate-400 uppercase font-bold flex items-center space-x-1">
-                      <span>⏱️</span><span>Timer / Lap:</span>
-                    </span>
-                    <div class="flex items-center space-x-1.5">
-                      <button type="button" onclick="appActions.toggleSetLap(${exIdx}, ${sIdx})" class="px-2 py-0.5 rounded font-mono text-[10px] font-bold ${isLapActive ? 'bg-amber-600 text-white animate-pulse' : 'bg-card-sub border border-sub text-slate-400'}">
-                        ${isLapActive ? '⏸️' : '▶️'} <span id="lap-display-${exIdx}-${sIdx}">${fmtTime(s.actualTime || 0)}</span>
-                      </button>
-                      <input type="number" placeholder="sec" value="${s.actualTime || ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualTime', this.value)" class="w-14 h-7 text-center bg-card-sub border border-sub/50 rounded text-white text-xs font-mono">
-                      <button type="button" onclick="appActions.resetSetLap(${exIdx}, ${sIdx})" class="px-1.5 py-0.5 bg-card-sub border border-sub rounded text-slate-400 hover:text-white text-xs">↺</button>
+                ${(meta.t && meta.r) ? `
+                  <div class="pt-1 mt-1 border-t border-sub/40 flex items-center justify-between text-[10px] font-mono">
+                    <span class="text-slate-400">Round Time: <b class="${Number(s.actualTime) > 0 ? 'text-accent' : 'text-slate-500'}">${Number(s.actualTime) > 0 ? fmtTime(s.actualTime) : '—'}</b></span>
+                    <div class="flex items-center space-x-1">
+                      <input type="number" min="0" inputmode="numeric" placeholder="sec" value="${s.actualTime || ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualTime', this.value)" class="w-14 h-6 text-center bg-card-sub border border-sub/60 rounded-md text-white text-[10px] font-bold focus:outline-none focus:border-accent">
+                      <span class="text-[9px] text-slate-500">sec</span>
                     </div>
                   </div>
                 ` : ''}
@@ -2030,10 +2042,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         ? getLiftHistory(ex.exercise, false, cleanMods) 
         : (core.getLiftHistory ? core.getLiftHistory(ex.exercise, false, cleanMods) : [])) || [];
 
+      const calcExMeta = core.getExMeta ? core.getExMeta(ex.exercise) : { w: true, r: true, t: false, rpe: true };
       const recentSets = [];
       for (const h of liftHistory) {
         if (!h.sets || !h.sets.length) continue;
-        const validSets = h.sets.filter(s => s && s.done && ((Number(s.actualWeight) > 0 && Number(s.actualReps) > 0) || Number(s.actualTime) > 0));
+        const isDensityHist = h.scheme === 'Density Block';
+        const validSets = h.sets.filter(s => s && s.done && ((Number(s.actualWeight) > 0 && Number(s.actualReps) > 0) || (calcExMeta.t && Number(s.actualTime) > 0)));
         if (validSets.length) {
           const topSet = validSets.reduce((prev, cur) => {
             const cw = Number(cur.actualWeight) || 0;
@@ -2041,8 +2055,9 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             if (cw !== pw) return cw > pw ? cur : prev;
             return (Number(cur.actualTime) || 0) > (Number(prev.actualTime) || 0) ? cur : prev;
           }, validSets[0]);
-          const totalTimeSec = validSets.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0);
-          const bestTimeSec = Math.max(0, ...validSets.map(s => Number(s.actualTime) || 0));
+          const totalTimeSec = calcExMeta.t ? validSets.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0) : 0;
+          const bestTimeSec = calcExMeta.t ? Math.max(0, ...validSets.map(s => Number(s.actualTime) || 0)) : 0;
+          const densityBlockSec = isDensityHist ? (Number(h.densityTotalSec) || Number(h.densityElapsedSec) || 0) : 0;
           const computedE1 = (Number(topSet.actualWeight) > 0 && Number(topSet.actualReps) > 0)
             ? (h.topE1 || Math.round(topSet.actualWeight / ((typeof getPct === 'function' ? getPct(topSet.actualReps, topSet.actualRpe || 8) : 80) / 100)))
             : 0;
@@ -2050,9 +2065,10 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             date: h.date,
             weight: Number(topSet.actualWeight) || 0,
             reps: Number(topSet.actualReps) || 0,
-            time: Number(topSet.actualTime) || 0,
+            time: calcExMeta.t ? (Number(topSet.actualTime) || 0) : 0,
             bestTime: bestTimeSec,
             totalTime: totalTimeSec,
+            densityBlockSec,
             rpe: topSet.actualRpe || topSet.rpe || 8.0,
             e1rm: computedE1
           });
@@ -2082,9 +2098,10 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             perfLabel = `${h.weight} lbs × ${h.reps}`;
           }
 
+          const blockTag = h.densityBlockSec > 0 ? ` • ${fmtTime(h.densityBlockSec)} Block` : (h.totalTime > 0 ? ` • ${fmtTime(h.totalTime)}` : '');
           const rightMetric = h.e1rm > 0
-            ? `${h.e1rm} e1RM${h.totalTime > 0 ? ` • ${fmtTime(h.totalTime)}` : ''}`
-            : (h.totalTime > 0 ? `Total ${fmtTime(h.totalTime)}` : '');
+            ? `${h.e1rm} e1RM${blockTag}`
+            : (h.densityBlockSec > 0 ? `${fmtTime(h.densityBlockSec)} Block` : (h.totalTime > 0 ? `Total ${fmtTime(h.totalTime)}` : ''));
 
           return `
             <div class="flex items-center justify-between py-1.5 text-[10px] hover:bg-card-sub/40 transition-colors px-1 rounded-lg">
@@ -2243,7 +2260,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
           const totalCardSets = (ex.sets || []).length;
           const cardProgPct = totalCardSets > 0 ? Math.round((completedSets.length / totalCardSets) * 100) : 0;
           return `
-            <div id="active-ex-card-${exIdx}" class="bg-card-sub rounded-2xl border ${isDensity ? 'border-blue-700/80 shadow-lg' : 'border-sub'} p-3 space-y-2 relative overflow-hidden shadow-md scroll-mt-24">
+            <div id="active-ex-card-${exIdx}" class="bg-card-sub rounded-2xl border ${(isDensity || isTimedCard) ? 'border-blue-700/80 shadow-lg' : 'border-sub'} p-3 space-y-2 relative overflow-hidden shadow-md scroll-mt-24">
               <div class="absolute top-0 left-0 right-0 h-[2px] bg-input/70">
                 <div class="h-full transition-all duration-300 ${cardProgPct >= 100 ? 'bg-emerald-500' : 'bg-accent-gradient'}" style="width: ${cardProgPct}%"></div>
               </div>
@@ -2388,6 +2405,67 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                     </div>
                   ` : ''}
 
+                  ${isTimedCard ? (() => {
+                    const tMode = ex.timedMode || 'stopwatch';
+                    const tTarget = Math.max(10, Number(ex.timedTargetSec) || 60);
+                    const tSec = ex.timedSec !== undefined ? Number(ex.timedSec) : (tMode === 'countdown' ? tTarget : 0);
+                    const isTRunning = Boolean(ex.timedRunning);
+                    let nextLapIdx = (ex.sets || []).findIndex(s => s && !s.done && !(Number(s.actualTime) > 0));
+                    if (nextLapIdx < 0) nextLapIdx = (ex.sets || []).findIndex(s => s && !s.done);
+                    if (nextLapIdx < 0) nextLapIdx = Math.max(0, (ex.sets || []).length - 1);
+                    const prevTimedSec = (prevLiftHist && prevLiftHist.length)
+                      ? (prevLiftHist[0].sets || []).reduce((sum, s) => sum + (s && s.done ? (Number(s.actualTime) || 0) : 0), 0)
+                      : 0;
+                    const presets = [30, 45, 60, 90, 120, 180, 300, 600];
+                    return `
+                      <div class="bg-input/90 p-2.5 rounded-xl border border-blue-800/60 space-y-2 font-mono">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                          <div class="flex items-center space-x-2">
+                            <span class="text-[8px] uppercase bg-blue-950 text-blue-300 px-1.5 py-0.5 rounded border border-blue-700 font-bold">⏱ ${tMode === 'countdown' ? 'Countdown' : 'Timed Circuit'}</span>
+                            <div id="timed-clock-disp-${exIdx}" class="text-base font-black tracking-wider ${isTRunning ? 'text-emerald-400 animate-pulse' : 'text-accent'}">
+                              ${fmtTime(tSec)}
+                            </div>
+                          </div>
+                          <div class="flex items-center space-x-1 bg-card-sub p-0.5 rounded-lg border border-sub text-[9px]">
+                            <button type="button" onclick="appActions.setTimedMode(${exIdx}, 'stopwatch')" class="px-2 py-0.5 rounded font-bold tactile ${tMode === 'stopwatch' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Up</button>
+                            <button type="button" onclick="appActions.setTimedMode(${exIdx}, 'countdown')" class="px-2 py-0.5 rounded font-bold tactile ${tMode === 'countdown' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Down</button>
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                          ${tMode === 'countdown' ? `
+                            <div class="flex items-center space-x-1">
+                              <button type="button" onclick="appActions.setTimedTargetSec(${exIdx}, Math.max(15, ${tTarget} - 15))" class="w-6 h-6 bg-card-sub border border-sub rounded-lg text-[10px] font-bold text-slate-300 hover:text-white flex items-center justify-center tactile" title="-15s">−</button>
+                              <select onchange="appActions.setTimedTargetSec(${exIdx}, Number(this.value))" class="bg-card-sub border border-sub rounded-lg px-1.5 py-1 text-[10px] font-bold text-white focus:outline-none focus:border-accent">
+                                ${(!presets.includes(tTarget) ? [tTarget, ...presets].sort((a, b) => a - b) : presets).map(sec => `
+                                  <option value="${sec}" ${tTarget === sec ? 'selected' : ''}>${fmtTime(sec)}</option>
+                                `).join('')}
+                              </select>
+                              <button type="button" onclick="appActions.setTimedTargetSec(${exIdx}, Math.min(3600, ${tTarget} + 15))" class="w-6 h-6 bg-card-sub border border-sub rounded-lg text-[10px] font-bold text-accent hover:text-white flex items-center justify-center tactile" title="+15s">+</button>
+                            </div>
+                          ` : '<div></div>'}
+
+                          <div class="flex items-center space-x-1.5">
+                            <button type="button" onclick="appActions.toggleTimedClock(${exIdx})" class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition tactile shadow ${isTRunning ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'}">
+                              ${isTRunning ? '⏸ Pause' : '▶ Start'}
+                            </button>
+                            <button type="button" onclick="appActions.stampTimedLap(${exIdx})" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[10px] font-bold transition tactile shadow" title="Stamp elapsed time into S${nextLapIdx + 1} and reset">
+                              Lap → S${nextLapIdx + 1}
+                            </button>
+                            <button type="button" onclick="appActions.resetTimedClock(${exIdx})" class="px-2 py-1 bg-card-sub border border-sub rounded-lg text-[10px] font-bold text-slate-300 hover:text-white tactile" title="Reset clock">
+                              ↺
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-1.5 border-t border-blue-900/50 text-[9.5px]">
+                          <span class="text-slate-400">Total Time: <b class="${liveTotalTimeSec > 0 ? 'text-white' : 'text-slate-500'}">${liveTotalTimeSec > 0 ? fmtTime(liveTotalTimeSec) : '0:00'}</b></span>
+                          <span class="text-accent font-semibold">${prevTimedSec > 0 ? `Last Session: ${fmtTime(prevTimedSec)}` : 'Stamp rounds with Lap'}</span>
+                        </div>
+                      </div>
+                    `;
+                  })() : ''}
+
                   <div class="space-y-1.5">
                     <div class="grid grid-cols-[44px_minmax(0,1fr)_136px_38px] sm:grid-cols-[50px_minmax(0,1fr)_172px_46px] gap-1.5 px-2 text-[9px] sm:text-[10px] font-mono text-slate-400 font-bold items-end pb-0.5">
       <div class="pl-[18px] text-center pb-0.5">SET</div>
@@ -2396,11 +2474,11 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
       <!-- Stacked Actual + Sub-columns -->
       <div class="flex flex-col items-center">
         <span class="text-[7.5px] uppercase tracking-widest text-slate-500 font-semibold mb-0.5">
-          ${meta.t ? 'LOAD' : 'ACTUAL'}
+          ACTUAL
         </span>
         <div class="w-full grid grid-cols-[1.15fr_0.85fr_1fr] gap-1 text-center text-[9px] sm:text-[10px] text-slate-400">
           <span>LBS</span>
-          <span>REPS</span>
+          <span>${(meta.t && !meta.r) ? 'SEC' : 'REPS'}</span>
           <span>RPE</span>
         </div>
       </div>
@@ -2864,11 +2942,13 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
           const exName = ex.exercise || ex.name || 'Exercise';
           const exMeta = core.getExMeta ? core.getExMeta(exName) : { w: true, r: true, t: false, rpe: true };
           const cleanMods = sanitizeModifiers(ex.modifiers || []);
-          const totalTimeSec = (ex.sets || []).reduce((sum, s) => sum + (s && s.done ? (Number(s.actualTime) || 0) : 0), 0);
+          const isDensityRec = ex.scheme === 'Density Block';
+          const densityBlockSec = isDensityRec ? (Number(ex.densityTotalSec) || Number(ex.densityElapsedSec) || 0) : 0;
+          const totalTimeSec = exMeta.t ? (ex.sets || []).reduce((sum, s) => sum + (s && s.done ? (Number(s.actualTime) || 0) : 0), 0) : 0;
           const setDetails = (ex.sets || []).map((s, idx) => {
             const rawW = Number(s.actualWeight ?? s.weight ?? s.targetWeight ?? 0) || 0;
             const rawR = Number(s.actualReps ?? s.reps ?? s.targetReps ?? 0) || 0;
-            const rawT = Number(s.actualTime) || 0;
+            const rawT = exMeta.t ? (Number(s.actualTime) || 0) : 0;
             const rawRpe = s.actualRpe ?? s.rpe ?? s.targetRpe ?? 8;
             const effectiveW = getExerciseLoad(exName, rawW, dKey);
             const cleanRpe = roundRpe(rawRpe);
@@ -2886,7 +2966,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <div class="bg-card-sub p-3 rounded-2xl border border-sub space-y-1.5 font-mono text-xs shadow-sm">
                     <div class="flex justify-between items-start">
                       <div>
-                        <span class="text-[9px] text-accent uppercase font-bold">${ex.tier || 'Main'} • ${ex.scheme || 'Straight Sets'}</span>
+                        <span class="text-[9px] text-accent uppercase font-bold">${ex.tier || 'Main'} • ${ex.scheme || 'Straight Sets'}${densityBlockSec > 0 ? ` (${fmtTime(densityBlockSec)} Block)` : ''}</span>
                         <h4 class="text-xs font-bold text-white">${ex.exercise}</h4>
                       </div>
                       ${(() => {
@@ -2902,7 +2982,10 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                           : 0;
                         const normVol = avgInt > 0 ? Math.round(nl * (avgInt / 100)) : 0;
                         const volNum = Math.round(ex.tonnage || 0);
-                        return `<div class="text-right font-mono"><div class="text-[9px] text-slate-300 font-bold">${volNum > 0 ? volNum.toLocaleString() + ' lbs vol' : (totalTimeSec > 0 ? 'Total ' + fmtTime(totalTimeSec) : '0 lbs vol')}</div>${totalTimeSec > 0 && volNum > 0 ? `<div class="text-[8.5px] text-accent">Time: ${fmtTime(totalTimeSec)}</div>` : ''}${avgInt > 0 ? `<div class="text-[8.5px] text-slate-400">Avg ${avgInt}% • NV ${normVol}</div>` : ''}</div>`;
+                        const timeLine = densityBlockSec > 0
+                          ? `<div class="text-[8.5px] text-accent">${fmtTime(densityBlockSec)} Density Block</div>`
+                          : (totalTimeSec > 0 && volNum > 0 ? `<div class="text-[8.5px] text-accent">Time: ${fmtTime(totalTimeSec)}</div>` : '');
+                        return `<div class="text-right font-mono"><div class="text-[9px] text-slate-300 font-bold">${volNum > 0 ? volNum.toLocaleString() + ' lbs vol' : (totalTimeSec > 0 ? 'Total ' + fmtTime(totalTimeSec) : '0 lbs vol')}</div>${timeLine}${avgInt > 0 ? `<div class="text-[8.5px] text-slate-400">Avg ${avgInt}% • NV ${normVol}</div>` : ''}</div>`;
                       })()}
                     </div>
                     ${cleanMods.length ? `
@@ -4395,12 +4478,15 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <span class="text-[10px] text-accent font-bold uppercase">Completed Performance Sessions (${filteredLiftHistory.length})</span>
                   <div class="space-y-1 max-h-48 overflow-y-auto pr-1">
                     ${filteredLiftHistory.length ? filteredLiftHistory.slice().reverse().map(h => {
+                      const anaExMeta = core.getExMeta ? core.getExMeta(baseName) : { w: true, r: true, t: false, rpe: true };
                       const doneS = (h.sets || []).filter(s => s && s.done);
-                      const totT = doneS.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0);
+                      const isDensityH = h.scheme === 'Density Block';
+                      const dBlockSec = isDensityH ? (Number(h.densityTotalSec) || Number(h.densityElapsedSec) || 0) : 0;
+                      const totT = anaExMeta.t ? doneS.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0) : 0;
                       const setDetails = doneS.map(s => {
                         const w = Number(s.actualWeight) || 0;
                         const r = Number(s.actualReps) || 0;
-                        const t = Number(s.actualTime) || 0;
+                        const t = anaExMeta.t ? (Number(s.actualTime) || 0) : 0;
                         if (t > 0) {
                           if (w > 0 && r > 0) return `${w}lbs×${r}r (${fmtTime(t)})`;
                           if (w > 0) return `${w}lbs×${fmtTime(t)}`;
@@ -4413,7 +4499,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                         <div class="bg-input p-2 rounded-xl border border-sub flex justify-between items-center text-[10px]">
                           <div>
                             <span class="font-bold text-white">${h.date}</span>
-                            <span class="text-slate-400 ml-1">(${h.scheme})</span>
+                            <span class="text-slate-400 ml-1">(${h.scheme}${dBlockSec > 0 ? ` • ${fmtTime(dBlockSec)}` : ''})</span>
                             <div class="text-[9px] text-slate-400 mt-0.5">${setDetails || `${h.totalReps} total reps`}</div>
                           </div>
                           <div class="text-right">
@@ -5178,12 +5264,14 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         const historyHtml = history.length ? history.map(h => {
           const modText = h.modifiers && h.modifiers.length ? `[${h.modifiers.join(', ')}]` : 'Standard';
           const doneSets = (h.sets || []).filter(s => s && s.done);
-          const totalTimeSec = doneSets.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0);
-          const bestTimeSec = Math.max(0, ...doneSets.map(s => Number(s.actualTime) || 0));
+          const isDensityP = h.scheme === 'Density Block';
+          const dBlockSec = isDensityP ? (Number(h.densityTotalSec) || Number(h.densityElapsedSec) || 0) : 0;
+          const totalTimeSec = plannerExMeta.t ? doneSets.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0) : 0;
+          const bestTimeSec = plannerExMeta.t ? Math.max(0, ...doneSets.map(s => Number(s.actualTime) || 0)) : 0;
           const setDetails = doneSets.map(s => {
             const w = Number(s.actualWeight) || 0;
             const r = Number(s.actualReps) || 0;
-            const t = Number(s.actualTime) || 0;
+            const t = plannerExMeta.t ? (Number(s.actualTime) || 0) : 0;
             const rpeTag = (s.actualRpe || s.rpe) ? `@${s.actualRpe || s.rpe}` : '';
             if (t > 0 || plannerExMeta.t) {
               const tStr = t > 0 ? fmtTime(t) : '';
@@ -5195,9 +5283,10 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             return `${w}x${r}${rpeTag}`;
           }).join(', ');
 
+          const blockTag = dBlockSec > 0 ? ` • ${fmtTime(dBlockSec)} Block` : (totalTimeSec > 0 ? ` • ${fmtTime(totalTimeSec)}` : '');
           const topRightStat = h.topE1
-            ? `${h.topE1} lbs e1RM${totalTimeSec > 0 ? ` • ${fmtTime(totalTimeSec)}` : ''}`
-            : (bestTimeSec > 0 ? `Best ${fmtTime(bestTimeSec)} • Tot ${fmtTime(totalTimeSec)}` : '');
+            ? `${h.topE1} lbs e1RM${blockTag}`
+            : (dBlockSec > 0 ? `${fmtTime(dBlockSec)} Block` : (bestTimeSec > 0 ? `Best ${fmtTime(bestTimeSec)} • Tot ${fmtTime(totalTimeSec)}` : ''));
 
           return `
             <div class="bg-input p-2 rounded-xl border border-sub space-y-1">
