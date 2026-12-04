@@ -469,13 +469,42 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     });
   }
 
+  function applyLinkedSplitForBlock(block) {
+    if (!block || !block.linkedSplitSchedule) return false;
+    const sched = state.savedSplitSchedules?.[block.linkedSplitSchedule];
+    if (sched && typeof sched === 'object') {
+      state.weekdaySplit = { ...sched };
+      return true;
+    }
+    return false;
+  }
+
   function rebuildStagedSlotSets(slots, targetDateKey, phaseOverride = null, recoveryMode = null) {
     const r = getRollingReadiness(targetDateKey, 3);
     const readyBand = getReadinessBand(r);
     const activeRecovery = recoveryMode !== undefined ? recoveryMode : (state.stagingContext?.recoveryMode || null);
+    const pos = getMesocyclePosition(targetDateKey);
+    const effectivePhase = phaseOverride || pos.phase;
+    const dupOverride = state.stagingContext?.dupOverride || 'auto';
+
     return (slots || []).map(s => {
       const cleanMods = sanitizeModifiers(s.modifiers);
-      const normScheme = normalizeSchemeName(s.scheme);
+      let normScheme = normalizeSchemeName(s.scheme);
+      let adaptiveDup = null;
+
+      if (effectivePhase === 'DUP' && typeof window.apexCore?.resolveAdaptiveDupForMovement === 'function') {
+        adaptiveDup = window.apexCore.resolveAdaptiveDupForMovement(
+          s.exercise,
+          s.tier || 'Main',
+          cleanMods,
+          targetDateKey,
+          dupOverride
+        );
+        if (adaptiveDup && adaptiveDup.scheme) {
+          normScheme = normalizeSchemeName(adaptiveDup.scheme);
+        }
+      }
+
       const anchorE1 = getBaseAnchorE1rm(s.exercise, cleanMods);
       const opts = {
         dateKey: targetDateKey,
@@ -483,6 +512,11 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         skipBackoffs: Boolean(s.skipBackoffs)
       };
       if (phaseOverride) opts.phase = phaseOverride;
+      if (adaptiveDup) {
+        opts.adaptiveDup = adaptiveDup;
+        opts.dupOverride = dupOverride;
+      }
+
       let builtSets = dispatchBuildSets(normScheme, anchorE1, readyBand.factor, s.tier || 'Main', s.exercise, cleanMods, opts);
       if (activeRecovery) {
         builtSets = applyRecoverySetsTransform(builtSets, activeRecovery);
@@ -493,6 +527,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         category: s.category || 'Logged',
         modifiers: cleanMods,
         scheme: normScheme,
+        adaptiveDup: adaptiveDup || null,
         isGrounding: Boolean(s.isGrounding),
         skipBackoffs: Boolean(s.skipBackoffs),
         sets: builtSets
@@ -1173,6 +1208,16 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       safeRender();
     },
 
+    setStagingDupOverride(mode) {
+      const k = formatIsoDate(state.year, state.month, state.selectedDay);
+      if (!state.stagingContext) state.stagingContext = { mode: 'plan', phaseOverride: null, splitOverride: null, isDetour: false, dupOverride: 'auto' };
+      state.stagingContext.dupOverride = mode || 'auto';
+      state.stagedSlots = rebuildStagedSlotSets(state.stagedSlots, k, state.stagingContext.phaseOverride || null, state.stagingContext.recoveryMode || null);
+      persist();
+      showToast(mode === 'auto' ? 'Adaptive DUP: Auto Telemetry Routing' : `Adaptive DUP Override: ${mode.toUpperCase()}`);
+      safeRender();
+    },
+
     saveCurrentStagedBlueprint() {
       const k = formatIsoDate(state.year, state.month, state.selectedDay);
       if (!state.savedStaged) state.savedStaged = {};
@@ -1390,6 +1435,9 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     // Block Transition Wizard Controllers
     openBlockWizard() {
       const analysis = analyzeBlockTransition(formatIsoDate(state.year, state.month, state.selectedDay));
+      if (analysis) {
+        analysis.insertBridgeType = (analysis.nextPhase === 'Deload' || analysis.avgReadiness < 65) ? 'Deload' : 'none';
+      }
       state.wizardModal = {
         open: true,
         data: analysis
@@ -1409,11 +1457,44 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       safeRender();
     },
 
+    setWizardBridgeType(bridgeType) {
+      if (!state.wizardModal?.data) return;
+      state.wizardModal.data.insertBridgeType = bridgeType || 'none';
+      safeRender();
+    },
+
     commitBlockWizard() {
       if (!state.wizardModal?.data) return;
       const { data } = state.wizardModal;
 
-      // 1. Blend Tested Lifts into Anchor e1RMs
+      // 1. Archive Completed Block Snapshot into state.blockHistory
+      const curBlock = (state.mesocycle && state.mesocycle[state.activeBlockIdx]) || { phase: data.currentPhase, weeks: data.currentWeeks };
+      const appliedDeltas = {};
+      (data.recommendations || []).forEach(rec => {
+        if (rec && rec.applied !== false && Number(rec.delta) !== 0) {
+          appliedDeltas[rec.muscle] = Number(rec.delta);
+        }
+      });
+
+      if (!Array.isArray(state.blockHistory)) state.blockHistory = [];
+      state.blockHistory.unshift({
+        id: 'blk_' + Date.now(),
+        completedDate: core.getTodayDateString ? core.getTodayDateString() : formatIsoDate(state.year, state.month, state.selectedDay),
+        phase: curBlock.phase || data.currentPhase,
+        weeks: Number(curBlock.weeks) || data.currentWeeks || 3,
+        avgReadiness: data.avgReadiness,
+        avgFosterLoad: data.avgFosterLoad,
+        startBw: data.startBw,
+        endBw: data.endBw,
+        bwVelocity: data.bwVelocity,
+        notes: curBlock.notes || '',
+        appliedDeltas
+      });
+
+      // 2. Apply Checked Volume Deltas into Live Engine Adjustments
+      state.blockVolumeAdjustments = { ...appliedDeltas };
+
+      // 3. Blend Tested Lifts into Anchor e1RMs
       const blending = data.suggestedBlending || state.settings.e1rmBlending || 'moderate';
       Object.keys(state.e1rms || {}).forEach(vKey => {
         const tested = state.e1rms[vKey];
@@ -1421,20 +1502,42 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         state.anchorE1rms[vKey] = blendE1rmValues(priorAnchor, tested, blending);
       });
 
-      // 2. Advance to Next Mesocycle Block
+      // 4. Advance to Next Block (Optionally Inserting a 1-Week Deload or Pivot / Washout)
+      let launchedLabel = data.nextPhase;
       if (state.mesocycle && state.mesocycle.length) {
-        state.activeBlockIdx = (state.activeBlockIdx + 1) % state.mesocycle.length;
-        state.activeWeek = 1;
+        const bridgeType = data.insertBridgeType || 'none';
+        if (bridgeType === 'Deload' || bridgeType === 'Pivot / Washout') {
+          const insertIdx = Math.min(state.mesocycle.length, (Number(state.activeBlockIdx) || 0) + 1);
+          state.mesocycle.splice(insertIdx, 0, {
+            id: Date.now(),
+            phase: bridgeType,
+            weeks: 1,
+            progressionMode: 'load',
+            rpeCap: bridgeType === 'Deload' ? 6.5 : 7.5,
+            notes: `Auto-inserted 1-week ${bridgeType} bridge`
+          });
+          state.activeBlockIdx = insertIdx;
+          state.activeWeek = 1;
+          launchedLabel = `${bridgeType} (1-Wk Bridge)`;
+        } else {
+          state.activeBlockIdx = (state.activeBlockIdx + 1) % state.mesocycle.length;
+          state.activeWeek = 1;
+          const nextBlk = state.mesocycle[state.activeBlockIdx];
+          if (nextBlk) {
+            launchedLabel = nextBlk.phase;
+            applyLinkedSplitForBlock(nextBlk);
+          }
+        }
       }
 
-      // 3. Clear Staged Drafts to Force Clean Regeneration
+      // 5. Clear Staged Drafts to Force Clean Regeneration
       state.savedStaged = {};
       state.stagedSlots = [];
 
       persist();
       window.pushToCloud(false);
       triggerHaptic([100, 50, 100]);
-      showToast(`🚀 Block Transition Committed: Launched ${data.nextPhase}!`);
+      showToast(`🚀 Block Transition Committed: Launched ${launchedLabel}!`);
       state.wizardModal = { open: false, data: null };
       state.screen = 'blocks';
       safeRender();
@@ -2551,8 +2654,19 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
   },
 
     // Mesocycle & Blueprint Architecture
-    setActiveBlock(idx) { state.activeBlockIdx = Number(idx) || 0; state.activeWeek = 1; persist(); window.pushToCloud(false); safeRender(); },
-    setActiveMacroBlock(idx) { state.activeBlockIdx = Number(idx) || 0; state.activeWeek = 1; persist(); window.pushToCloud(false); safeRender(); },
+    setActiveBlock(idx) {
+      state.activeBlockIdx = Number(idx) || 0;
+      state.activeWeek = 1;
+      const blk = state.mesocycle?.[state.activeBlockIdx];
+      const swapped = applyLinkedSplitForBlock(blk);
+      persist();
+      window.pushToCloud(false);
+      if (swapped) showToast(`Activated ${blk.phase} & switched to "${blk.linkedSplitSchedule}" split`);
+      safeRender();
+    },
+    setActiveMacroBlock(idx) {
+      window.appActions.setActiveBlock(idx);
+    },
     setActiveWeek(w) { state.activeWeek = Math.max(1, Number(w) || 1); persist(); window.pushToCloud(false); safeRender(); },
     stepMesocycleWeek(delta) {
       if (!state.mesocycle || !state.mesocycle.length) return;
@@ -2565,7 +2679,9 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       } else if (nextW > maxW && curIdx < state.mesocycle.length - 1) {
         state.activeBlockIdx = curIdx + 1;
         state.activeWeek = 1;
-        showToast(`Advanced to Block ${state.activeBlockIdx + 1}: ${state.mesocycle[state.activeBlockIdx].phase} (Week 1)`);
+        const nextBlk = state.mesocycle[state.activeBlockIdx];
+        const swapped = applyLinkedSplitForBlock(nextBlk);
+        showToast(`Advanced to Block ${state.activeBlockIdx + 1}: ${nextBlk.phase} (Week 1)${swapped ? ` • Split: ${nextBlk.linkedSplitSchedule}` : ''}`);
       } else if (nextW < 1 && curIdx > 0) {
         state.activeBlockIdx = curIdx - 1;
         state.activeWeek = Math.max(1, Number(state.mesocycle[state.activeBlockIdx]?.weeks) || 3);
@@ -2574,7 +2690,99 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       window.pushToCloud(false);
       safeRender();
     },
-    addMacroBlock() { state.mesocycle.push({ id: Date.now(), phase: state.newBlockPhase, weeks: Number(state.newBlockWeeks), progressionMode: (['Accumulation', 'Hypertrophy', 'Deload', 'Resensitization'].includes(state.newBlockPhase) ? 'load' : 'intensity') }); syncMesocycleProgression(); persist(); window.pushToCloud(false); safeRender(); },
+    addMacroBlock() {
+      const ph = state.newBlockPhase || 'Hypertrophy';
+      const defaultCap = ph === 'Deload' ? 6.5 : (ph === 'Pivot / Washout' ? 7.5 : (ph === 'Maintenance' ? 8.0 : 0));
+      state.mesocycle.push({
+        id: Date.now(),
+        phase: ph,
+        weeks: Number(state.newBlockWeeks) || 3,
+        progressionMode: (['Accumulation', 'Hypertrophy', 'Deload', 'Resensitization', 'Pivot / Washout', 'Maintenance'].includes(ph) ? 'load' : 'intensity'),
+        rpeCap: defaultCap,
+        notes: '',
+        priorityMuscles: [],
+        linkedSplitSchedule: ''
+      });
+      syncMesocycleProgression();
+      persist();
+      window.pushToCloud(false);
+      safeRender();
+    },
+
+    updateBlockMeta(idx, field, val) {
+      if (!state.mesocycle || !state.mesocycle[idx]) return;
+      if (field === 'rpeCap') {
+        state.mesocycle[idx].rpeCap = Number(val) > 0 ? roundRpe(val) : 0;
+      } else {
+        state.mesocycle[idx][field] = String(val || '');
+      }
+      if (field === 'linkedSplitSchedule' && idx === state.activeBlockIdx && val) {
+        applyLinkedSplitForBlock(state.mesocycle[idx]);
+      }
+      persist();
+      triggerCloudSync(2000);
+      if (field !== 'notes') safeRender();
+    },
+
+    toggleBlockPriorityMuscle(idx, muscle) {
+      if (!state.mesocycle || !state.mesocycle[idx]) return;
+      const blk = state.mesocycle[idx];
+      if (!Array.isArray(blk.priorityMuscles)) blk.priorityMuscles = [];
+      const existing = blk.priorityMuscles.indexOf(muscle);
+      if (existing >= 0) {
+        blk.priorityMuscles.splice(existing, 1);
+      } else {
+        if (blk.priorityMuscles.length >= 2) blk.priorityMuscles.shift();
+        blk.priorityMuscles.push(muscle);
+      }
+      persist();
+      triggerCloudSync(2000);
+      safeRender();
+    },
+
+    saveCurrentWeekdaySplitSchedule(nameInput) {
+      const name = String(nameInput || '').trim();
+      if (!name) {
+        showToast('Enter a name for this weekly split schedule.');
+        return;
+      }
+      if (!state.savedSplitSchedules || typeof state.savedSplitSchedules !== 'object') state.savedSplitSchedules = {};
+      state.savedSplitSchedules[name] = { ...(state.weekdaySplit || {}) };
+      persist();
+      window.pushToCloud(false);
+      showToast(`Saved weekly split schedule "${name}"`);
+      safeRender();
+    },
+
+    applySavedSplitSchedule(name) {
+      const sched = state.savedSplitSchedules?.[name];
+      if (!sched) return;
+      state.weekdaySplit = { ...sched };
+      persist();
+      window.pushToCloud(false);
+      showToast(`Loaded weekly split "${name}"`);
+      safeRender();
+    },
+
+    deleteSavedSplitSchedule(name) {
+      if (!state.savedSplitSchedules?.[name]) return;
+      apexConfirm('Delete Saved Schedule', `Delete saved weekly split schedule "${name}"?`, () => {
+        delete state.savedSplitSchedules[name];
+        (state.mesocycle || []).forEach(b => {
+          if (b && b.linkedSplitSchedule === name) b.linkedSplitSchedule = '';
+        });
+        persist();
+        window.pushToCloud(false);
+      });
+    },
+
+    deleteBlockHistoryEntry(entryId) {
+      if (!Array.isArray(state.blockHistory)) return;
+      state.blockHistory = state.blockHistory.filter(h => h && h.id !== entryId);
+      persist();
+      triggerCloudSync(2000);
+      safeRender();
+    },
     
     deleteMacroBlock(idx) {
       if (state.mesocycle.length <= 1) return;

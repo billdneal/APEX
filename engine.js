@@ -150,6 +150,189 @@
     // ========================================================================
     // UNIFIED 31-SCHEME TARGET DERIVATION ENGINE (NEUTRAL NOMENCLATURE)
     // ========================================================================
+    // ========================================================================
+    // ADAPTIVE DUP ENGINE (Per-Movement Telemetry-Driven Stimulus & Scheme)
+    // ========================================================================
+    function getPrimaryMuscleForEx(exName = '') {
+      const mMap = window.apexCore?.exerciseMuscleMap || {};
+      const entry = mMap[exName];
+      if (!entry) return null;
+      let bestM = null, bestW = 0;
+      Object.entries(entry).forEach(([m, w]) => {
+        if (w > bestW) { bestW = w; bestM = m; }
+      });
+      return bestM;
+    }
+
+    function getLatestDomainSoreness(domainKey, targetDateKey = null) {
+      if (!state.dayLogs) return 4;
+      const dates = Object.keys(state.dayLogs).sort().reverse();
+      const targetStr = targetDateKey || getCurKey();
+      for (const dKey of dates) {
+        if (targetStr && dKey > targetStr) continue;
+        const m = state.dayLogs[dKey]?.recovery?.metrics;
+        if (m) {
+          if (domainKey === 'avg') {
+            return Math.round((((Number(m.pushSoreness) || 4) + (Number(m.pullSoreness) || 4) + (Number(m.legSoreness) || 4)) / 3) * 10) / 10;
+          }
+          if (m[domainKey] !== undefined) return Number(m[domainKey]) || 4;
+        }
+      }
+      return 4;
+    }
+
+    function getWeeklyDomainStimuli(domainKey, targetDateKey = null) {
+      const counts = { Force: 0, Hypertrophy: 0, Speed: 0 };
+      try {
+        const refKey = targetDateKey || getCurKey();
+        const [y, m, d] = refKey.split('-').map(Number);
+        const refDate = new Date(y, (m || 1) - 1, d || 1);
+        refDate.setHours(0, 0, 0, 0);
+        const dow = refDate.getDay();
+        const diffToMon = (dow === 0 ? -6 : 1) - dow;
+        const monDate = new Date(refDate);
+        monDate.setDate(refDate.getDate() + diffToMon);
+
+        const cursor = new Date(monDate);
+        while (cursor < refDate) {
+          const ck = window.apexCore?.formatIsoDate
+            ? window.apexCore.formatIsoDate(cursor.getFullYear(), cursor.getMonth(), cursor.getDate())
+            : '';
+          const wk = state.dayLogs?.[ck]?.workout;
+          if (wk && wk.done && !wk.isDeload && !wk.isRecovery && Array.isArray(wk.exercises)) {
+            wk.exercises.forEach(exObj => {
+              if (!exObj || !exObj.exercise) return;
+              const dom = getMovementSorenessDomain(exObj.exercise, exObj.category || '');
+              if (domainKey !== 'avg' && dom !== domainKey) return;
+              const doneSets = (exObj.sets || []).filter(s => s && s.done && Number(s.actualReps) > 0);
+              if (!doneSets.length) return;
+              const avgReps = doneSets.reduce((a, s) => a + Number(s.actualReps), 0) / doneSets.length;
+              const sch = String(exObj.scheme || '');
+              if (/Dynamic Effort|Inverted Juggernaut/i.test(sch)) counts.Speed += 1;
+              else if (avgReps <= 5.5) counts.Force += 1;
+              else counts.Hypertrophy += 1;
+            });
+          }
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      } catch (e) {}
+      return counts;
+    }
+
+    function resolveAdaptiveDupForMovement(exName, tier = 'Main', mods = [], targetDateKey = null, dupOverride = null) {
+      const refKey = targetDateKey || state.activeWorkoutDateKey || getCurKey();
+      const ready = getRollingReadiness(refKey, 3);
+      const domain = getMovementSorenessDomain(exName, '');
+      const domLabel = domain === 'legSoreness' ? 'Legs' : (domain === 'pushSoreness' ? 'Push' : (domain === 'pullSoreness' ? 'Pull' : 'Body'));
+      const domSoreness = getLatestDomainSoreness(domain, refKey);
+      const acwr = computeAcwrMetrics();
+      const acwrVal = acwr?.ready ? acwr.ratio : 1.0;
+      const calMod = getCalorieAwareVolumeMultiplier();
+      const isDeficit = calMod?.state === 'Deficit';
+
+      // Check last logged joint discomfort on this movement
+      const hist = getLiftHistory(exName, true, mods, false) || [];
+      const lastJoint = hist.length ? (Number(hist[0]?.jointDiscomfort) || 0) : 0;
+
+      // Weekly anti-repetition tracking
+      const wkStim = getWeeklyDomainStimuli(domain, refKey);
+
+      let stimulus = 'Hypertrophy';
+      let reasonParts = [`${ready}% Ready`, `${domLabel} ${domSoreness}/5`];
+      if (acwr?.ready) reasonParts.push(`ACWR ${acwrVal.toFixed(2)}x`);
+
+      if (dupOverride && dupOverride !== 'auto') {
+        stimulus = dupOverride === 'force' ? 'Force' : (dupOverride === 'speed' ? 'Speed' : 'Hypertrophy');
+        reasonParts = ['Manual Override', ...reasonParts.slice(0, 2)];
+      } else if (lastJoint >= 2) {
+        stimulus = 'Joint-Safe';
+        reasonParts = [`Prev Joint ${lastJoint}/3`, `${domLabel} ${domSoreness}/5`];
+      } else if (ready < 65 || acwrVal > 1.30 || domSoreness <= 2) {
+        stimulus = 'Speed';
+        if (domSoreness <= 2) reasonParts.push('Localized DOMS');
+        else if (acwrVal > 1.30) reasonParts.push('ACWR Guardrail');
+      } else if (ready >= 82 && domSoreness >= 4 && acwrVal <= 1.25 && wkStim.Force === 0) {
+        stimulus = 'Force';
+      } else if (wkStim.Force > 0 && wkStim.Hypertrophy === 0) {
+        stimulus = 'Hypertrophy';
+        reasonParts.push('Anti-Repeat Rotation');
+      } else if (wkStim.Force > 0 && wkStim.Hypertrophy > 0 && wkStim.Speed === 0) {
+        stimulus = 'Speed';
+        reasonParts.push('Weekly Wave Balance');
+      } else {
+        stimulus = 'Hypertrophy';
+      }
+
+      if (isDeficit) reasonParts.push('Deficit High-SFR');
+
+      // Per-Movement & Per-Tier Scheme + Rep Range Matrix
+      let scheme = 'Straight Sets';
+      let minRep = 6;
+      let maxRep = 8;
+      let rpeCap = 8.5;
+      let badge = 'bg-blue-500/20 text-blue-300 border-blue-500/50';
+
+      if (stimulus === 'Joint-Safe') {
+        badge = 'bg-rose-500/20 text-rose-300 border-rose-500/60';
+        rpeCap = 7.5;
+        if (tier === 'Main') { scheme = 'Straight Sets'; minRep = 8; maxRep = 12; }
+        else if (tier === 'Secondary') { scheme = 'Density Block'; minRep = 10; maxRep = 12; }
+        else { scheme = 'Density Block'; minRep = 12; maxRep = 15; }
+      } else if (stimulus === 'Force') {
+        badge = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/60';
+        rpeCap = 9.0;
+        if (tier === 'Main') {
+          scheme = isDeficit ? 'Top Set + Back-off' : 'Primer Single + % Back-offs';
+          minRep = 3; maxRep = 5;
+        } else if (tier === 'Secondary') {
+          scheme = 'Reverse Pyramid';
+          minRep = 5; maxRep = 7;
+        } else {
+          scheme = 'Double Progression';
+          minRep = 8; maxRep = 10;
+        }
+      } else if (stimulus === 'Speed') {
+        badge = 'bg-teal-500/20 text-teal-300 border-teal-500/60';
+        rpeCap = 7.5;
+        if (tier === 'Main') {
+          scheme = (acwrVal <= 1.15 && !isDeficit) ? 'Inverted Juggernaut' : 'Dynamic Effort (Speed Waves)';
+          minRep = 3; maxRep = 5;
+        } else if (tier === 'Secondary') {
+          scheme = 'Density Block';
+          minRep = 8; maxRep = 12;
+        } else {
+          scheme = 'Myo-reps';
+          minRep = 12; maxRep = 15;
+          rpeCap = 8.5;
+        }
+      } else {
+        // Hypertrophy / Volume
+        badge = 'bg-indigo-500/20 text-indigo-300 border-indigo-500/60';
+        rpeCap = 8.5;
+        if (tier === 'Main') {
+          scheme = isDeficit ? 'Repeat to RPE Cap' : 'Reverse Pyramid';
+          minRep = 6; maxRep = 8;
+        } else if (tier === 'Secondary') {
+          scheme = 'Double Progression';
+          minRep = 8; maxRep = 10;
+        } else {
+          scheme = isDeficit ? 'Myo-reps' : 'Double Progression';
+          minRep = 10; maxRep = 15;
+          rpeCap = 9.0;
+        }
+      }
+
+      return {
+        stimulus,
+        scheme,
+        minRep,
+        maxRep,
+        rpeCap,
+        badge,
+        reason: `${stimulus}: ${reasonParts.join(' • ')}`
+      };
+    }
+
     function _rawBuildSets(scheme, e1rm, factor = 1.0, tier = 'Main', exName = '', mods = [], opts = {}) {
       const isGrounding = Boolean(opts && opts.isGrounding);
       const skipBackoffs = Boolean(opts && opts.skipBackoffs);
@@ -196,10 +379,23 @@
       let rpeCap = isGrounding ? 10.0 : roundRpe(readyBand.rpeCap);
       let setReduction = (tier === 'Assistance' || ready < 50) ? readyBand.setReduction : 0;
 
+      // Per-block RPE cap guardrail (if configured on active block)
+      if (curBlock && Number(curBlock.rpeCap) > 0 && !isGrounding) {
+        rpeCap = Math.min(rpeCap, roundRpe(curBlock.rpeCap));
+      }
+
       if (phase === 'Deload') {
-        fatigueMod = 0.85 * callerFactor; 
-        rpeCap = 6.5; 
+        fatigueMod = 0.85 * callerFactor;
+        rpeCap = Math.min(rpeCap, 6.5);
         setReduction = 1;
+      } else if (phase === 'Pivot / Washout') {
+        fatigueMod = 0.92 * callerFactor;
+        rpeCap = Math.min(rpeCap, 7.5);
+        setReduction = Math.max(setReduction, 1);
+      } else if (phase === 'Maintenance') {
+        // Keep load intensity intact, trim set volume ~50% below
+        fatigueMod = 1.0 * callerFactor;
+        rpeCap = Math.min(rpeCap, 8.0);
       }
 
       const skillMod = skill === 'Beginner' ? 0.95 : (skill === 'Intermediate' ? 0.98 : 1.0);
@@ -254,10 +450,30 @@
     // Working Set Volume Sizing Matrix
     let baseWorkingSets = Number(recipe.baseSets || recipe.setsCount) || 3;
     
-    // Keep live working sets 1-for-1 with Protocol Builder baseSets (only taper on Deload or low readiness)
+    // Keep live working sets 1-for-1 with Protocol Builder baseSets (apply phase, Specialization, & Wizard volume adjustments)
     if (!opts.isPreview) {
+      const primaryMuscle = getPrimaryMuscleForEx(exName);
+
+      // Apply Block Transition Wizard checked volume deltas
+      if (primaryMuscle && state.blockVolumeAdjustments && state.blockVolumeAdjustments[primaryMuscle] && !['Deload', 'Maintenance', 'Pivot / Washout'].includes(phase)) {
+        const wDelta = Math.max(-2, Math.min(2, Number(state.blockVolumeAdjustments[primaryMuscle]) || 0));
+        baseWorkingSets = Math.max(2, baseWorkingSets + wDelta);
+      }
+
+      // Specialization block: +1 set to priority muscles, non-priority drops to MV
+      if (phase === 'Specialization' && Array.isArray(curBlock?.priorityMuscles) && curBlock.priorityMuscles.length > 0 && primaryMuscle) {
+        if (curBlock.priorityMuscles.includes(primaryMuscle)) {
+          baseWorkingSets = Math.min(6, baseWorkingSets + 1);
+        } else {
+          baseWorkingSets = Math.max(2, baseWorkingSets - 1);
+        }
+      }
+
       if (phase === 'Deload') baseWorkingSets = Math.max(2, Math.floor(baseWorkingSets * 0.6));
-      if (setReduction > 0) baseWorkingSets = Math.max(2, baseWorkingSets - setReduction);
+      else if (phase === 'Maintenance') baseWorkingSets = Math.max(1, Math.round(baseWorkingSets * 0.5));
+      else if (phase === 'Pivot / Washout') baseWorkingSets = Math.max(2, baseWorkingSets - 1);
+
+      if (setReduction > 0 && phase !== 'Maintenance') baseWorkingSets = Math.max(2, baseWorkingSets - setReduction);
     }
 
     let setArray = [];
@@ -319,12 +535,15 @@
       (state.exerciseRepOverrides[exName] && state.exerciseRepOverrides[exName]['All'] !== undefined)
     );
 
-    // Only adjust reps for DUP if NOT locked by a scheme recipe definition
-    if (!hasRecipeRepLock) {
-      if (phase === 'DUP' && !hasSpecificOverride && tier !== 'Assistance') {
-        if (dow === 1 || dow === 5) { minRep = 3; maxRep = 5; }
-        else if (dow === 3) { minRep = 8; maxRep = 12; }
-        else { minRep = 5; maxRep = 7; }
+    // Adaptive DUP per-movement rep range & RPE cap resolution
+    if (phase === 'DUP' && !hasRecipeRepLock && !hasSpecificOverride) {
+      const dupPlan = opts.adaptiveDup || resolveAdaptiveDupForMovement(exName, tier, mods, targetDateKey, opts.dupOverride || null);
+      if (dupPlan) {
+        minRep = dupPlan.minRep;
+        maxRep = dupPlan.maxRep;
+        if (!isGrounding && dupPlan.rpeCap) {
+          rpeCap = Math.min(rpeCap, roundRpe(dupPlan.rpeCap));
+        }
       }
     }
 
@@ -2023,6 +2242,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
     window.apexCore.computeIntensityAndNormalizedVolume = computeIntensityAndNormalizedVolume;
     window.apexCore.computeBlockMomentumSignal = computeBlockMomentumSignal;
     window.apexCore.getGhostPacerForLift = getGhostPacerForLift;
+    window.apexCore.resolveAdaptiveDupForMovement = resolveAdaptiveDupForMovement;
 
     window.apexCore.buildSets = buildSets;
     window.apexCore.getActiveBlock = getActiveBlock;

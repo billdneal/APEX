@@ -2591,6 +2591,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 ${cleanMods.map(m => `<span class="text-[8px] font-mono bg-input px-2 py-0.5 rounded-md text-accent border border-sub">${m}</span>`).join('')}
               </div>
             ` : ''}
+            ${slot.adaptiveDup ? `
+              <div class="px-2 py-1 rounded-xl border text-[9px] font-mono font-bold flex items-center justify-between gap-1.5 ${slot.adaptiveDup.badge || 'bg-blue-500/20 text-blue-300 border-blue-500/50'}">
+                <span class="truncate">✦ ${slot.adaptiveDup.reason}</span>
+                <span class="shrink-0 opacity-90">${slot.adaptiveDup.minRep}-${slot.adaptiveDup.maxRep}r</span>
+              </div>
+            ` : ''}
 
             ${slot.tier === 'Main' ? `
               <div class="flex items-center space-x-1.5 pt-0.5 font-mono">
@@ -2671,6 +2677,24 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                     <button type="button" onclick="appActions.setStagingRecoveryMode('sets_load')" class="px-2 py-1 rounded-lg border text-[9.5px] font-bold tactile ${stagingCtx.recoveryMode === 'sets_load' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-input text-slate-300 border-sub hover:text-white'}">½ Sets &amp; Load</button>
                   </div>
                 </div>
+                ${curPhase === 'DUP' ? (() => {
+                  const dupOv = stagingCtx.dupOverride || 'auto';
+                  return `
+                    <div class="pt-1.5 border-t border-sub/50 flex flex-wrap items-center justify-between gap-1.5">
+                      <span class="text-[8.5px] text-accent uppercase font-bold">✦ Adaptive DUP Mode</span>
+                      <div class="flex items-center space-x-1">
+                        ${[
+                          { id: 'auto', lbl: 'Auto (Per-Lift)' },
+                          { id: 'force', lbl: 'Force' },
+                          { id: 'hypertrophy', lbl: 'Hyp' },
+                          { id: 'speed', lbl: 'Speed' }
+                        ].map(opt => `
+                          <button type="button" onclick="appActions.setStagingDupOverride('${opt.id}')" class="px-2 py-1 rounded-lg border text-[9.5px] font-bold tactile ${dupOv === opt.id ? 'bg-blue-600 text-white border-blue-500 shadow' : 'bg-input text-slate-300 border-sub hover:text-white'}">${opt.lbl}</button>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                })() : ''}
               </div>
             <div class="bg-card-sub p-3 rounded-2xl border ${isOverCeiling ? 'border-rose-500/80' : 'border-sub'} font-mono space-y-1.5 shadow-sm">
       <div class="flex justify-between items-center text-xs">
@@ -2945,9 +2969,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   </div>
                   ${isActive ? `<span class="text-[9px] px-2 py-0.5 rounded-md bg-blue-600 text-white font-bold uppercase tracking-wider">Active</span>` : `<button type="button" onclick="appActions.setActiveMacroBlock(${idx})" class="text-[9px] px-2 py-0.5 rounded-md bg-blue-950/60 text-blue-300 border border-blue-800 hover:bg-blue-900 tactile">Set Active</button>`}
                 </div>
-              <!-- Per-Block Progression Mode Toggle -->
-              <div class="flex items-center justify-between pt-2 border-t border-sub/50 text-[10px] font-mono">
-                <span class="text-slate-400">Progression:</span>
+              <!-- Per-Block Progression Mode & RPE Cap -->
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-sub/50 text-[10px] font-mono">
                 <div class="flex items-center space-x-1 bg-input p-0.5 rounded-lg border border-sub">
                   <button type="button" 
                     onclick="appActions.setBlockProgressionMode(${idx}, 'intensity')" 
@@ -2960,7 +2983,43 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                     ${ic('trendUp','w-3 h-3 mr-0.5')}Load
                   </button>
                 </div>
+                <div class="flex items-center space-x-1">
+                  <span class="text-[9px] text-slate-400">RPE Cap:</span>
+                  <select onchange="appActions.updateBlockMeta(${idx}, 'rpeCap', this.value)" class="bg-input border border-sub rounded-lg px-1.5 py-0.5 text-[9.5px] font-bold text-accent focus:outline-none">
+                    <option value="0" ${!b.rpeCap ? 'selected' : ''}>Auto</option>
+                    ${[7.0, 7.5, 8.0, 8.5, 9.0, 9.5].map(r => `<option value="${r}" ${Number(b.rpeCap) === r ? 'selected' : ''}>@${r.toFixed(1)}</option>`).join('')}
+                  </select>
+                </div>
               </div>
+
+              <!-- Linked Weekly Split Schedule & Goal Note -->
+              <div class="space-y-1.5 pt-1">
+                ${Object.keys(state.savedSplitSchedules || {}).length > 0 ? `
+                  <div class="flex items-center justify-between gap-1.5 text-[9.5px]">
+                    <span class="text-slate-400 shrink-0">Linked Split:</span>
+                    <select onchange="appActions.updateBlockMeta(${idx}, 'linkedSplitSchedule', this.value)" class="flex-1 bg-input border border-sub rounded-lg px-2 py-0.5 text-[9.5px] font-bold text-slate-200 focus:outline-none truncate">
+                      <option value="" ${!b.linkedSplitSchedule ? 'selected' : ''}>Keep Current Week</option>
+                      ${Object.keys(state.savedSplitSchedules || {}).map(sName => `<option value="${String(sName).replace(/"/g, '&quot;')}" ${b.linkedSplitSchedule === sName ? 'selected' : ''}>${sName}</option>`).join('')}
+                    </select>
+                  </div>
+                ` : ''}
+                <input type="text" placeholder="Block goal / focus note (e.g. push upper back, protect lumbar)..."
+                  value="${String(b.notes || '').replace(/"/g, '&quot;')}"
+                  onchange="appActions.updateBlockMeta(${idx}, 'notes', this.value)"
+                  class="w-full bg-input/70 border border-sub/70 rounded-lg px-2 py-1 text-[9.5px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-accent" />
+              </div>
+
+              ${b.phase === 'Specialization' ? `
+                <div class="pt-1.5 border-t border-sub/40 space-y-1">
+                  <div class="text-[8.5px] text-accent uppercase font-bold">Priority Muscles (Pick up to 2 → +1 Set; Others → MV)</div>
+                  <div class="flex flex-wrap gap-1">
+                    ${(muscleGroupTaxonomy || []).map(m => {
+                      const sel = Array.isArray(b.priorityMuscles) && b.priorityMuscles.includes(m);
+                      return `<button type="button" onclick="appActions.toggleBlockPriorityMuscle(${idx}, '${m}')" class="px-1.5 py-0.5 rounded-md border text-[8.5px] font-bold tactile ${sel ? 'bg-blue-600 text-white border-blue-400 shadow' : 'bg-input text-slate-400 border-sub hover:text-white'}">${m}</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : ''}
             </div>
           `;
         }).join('');
@@ -2987,6 +3046,36 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
               </button>
             </div>
 
+            <!-- Interactive Macrocycle Timeline Strip -->
+            ${(() => {
+              const blocks = state.mesocycle || [];
+              const totalMacroWeeks = Math.max(1, blocks.reduce((sum, b) => sum + (Number(b.weeks) || 1), 0));
+              return `
+                <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 font-mono text-xs shadow-md">
+                  <div class="flex justify-between items-center">
+                    <span class="text-[10px] text-accent font-bold uppercase">Macrocycle Timeline (${totalMacroWeeks} Weeks Total)</span>
+                    <span class="text-[9px] text-slate-400">Tap any block to jump</span>
+                  </div>
+                  <div class="flex gap-1.5 w-full overflow-x-auto pb-0.5">
+                    ${blocks.map((b, idx) => {
+                      const isAct = idx === state.activeBlockIdx;
+                      const isDone = idx < state.activeBlockIdx;
+                      const wks = Math.max(1, Number(b.weeks) || 1);
+                      const pct = Math.max(12, Math.round((wks / totalMacroWeeks) * 100));
+                      const shortPhase = b.phase === 'Realization / Peaking' ? 'Peaking' : (b.phase === 'Pivot / Washout' ? 'Pivot' : (b.phase === 'DUP' ? 'Adaptive DUP' : b.phase));
+                      return `
+                        <button type="button" onclick="appActions.setActiveMacroBlock(${idx})" style="flex: ${wks} 1 ${pct}%;"
+                          class="min-w-[78px] p-2 rounded-xl border text-left transition tactile ${isAct ? 'bg-blue-600 text-white border-blue-400 shadow-md' : (isDone ? 'bg-emerald-950/40 border-emerald-700/60 text-emerald-300' : 'bg-input border-sub text-slate-300 hover:border-slate-500')}">
+                          <div class="text-[9.5px] font-bold truncate">${shortPhase}</div>
+                          <div class="text-[8.5px] opacity-80 mt-0.5">${isAct ? `W${state.activeWeek}/${wks} ●` : `${wks}w${isDone ? ' ✓' : ''}`}</div>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            })()}
+
             <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
               <div class="flex flex-wrap justify-between items-center gap-2">
                 <div>
@@ -2995,7 +3084,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 </div>
                 <div class="bg-input px-3 py-1.5 rounded-xl border border-sub text-center shrink-0">
                   <div class="text-[8px] text-slate-400 uppercase">Active State</div>
-                  <div class="text-xs font-black text-accent">Block ${(state.activeBlockIdx || 0) + 1}: ${currentRealTimePos.phase} • Week ${state.activeWeek} of ${curWeeks}</div>
+                  <div class="text-xs font-black text-accent">Block ${(state.activeBlockIdx || 0) + 1}: ${currentRealTimePos.phase === 'DUP' ? 'Adaptive DUP' : currentRealTimePos.phase} • Week ${state.activeWeek} of ${curWeeks}</div>
                 </div>
               </div>
               <div class="grid grid-cols-3 gap-2 pt-1">
@@ -3012,9 +3101,26 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 font-mono text-xs w-full">
-              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2">
+              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5">
                 <div class="text-[10px] text-accent font-bold uppercase border-b border-sub/50 pb-1">Weekday Split Assignments</div>
                 <div class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">${splitMatrixHtml}</div>
+                <div class="pt-2 border-t border-sub/50 space-y-1.5">
+                  <div class="text-[9px] text-slate-400 uppercase font-bold">Saved Weekly Schedules (Bindable to Blocks)</div>
+                  <div class="flex gap-1.5">
+                    <input type="text" id="new-split-sched-name" placeholder="e.g. Hypertrophy 3+2 or Pivot Week..." class="flex-1 bg-input border border-sub rounded-xl px-2.5 py-1 text-[10px] text-white focus:outline-none">
+                    <button type="button" onclick="appActions.saveCurrentWeekdaySplitSchedule(document.getElementById('new-split-sched-name').value)" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[10px] font-bold tactile shrink-0">Save Week</button>
+                  </div>
+                  ${Object.keys(state.savedSplitSchedules || {}).length > 0 ? `
+                    <div class="flex flex-wrap gap-1 pt-0.5">
+                      ${Object.keys(state.savedSplitSchedules || {}).map(sName => `
+                        <span class="inline-flex items-center bg-input border border-sub rounded-lg px-2 py-0.5 text-[9.5px] text-slate-200 gap-1.5">
+                          <button type="button" onclick="appActions.applySavedSplitSchedule('${String(sName).replace(/'/g, "\'")}')" class="hover:text-accent font-bold">${sName}</button>
+                          <button type="button" onclick="appActions.deleteSavedSplitSchedule('${String(sName).replace(/'/g, "\'")}')" class="text-slate-500 hover:text-rose-400">×</button>
+                        </span>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
               </div>
 
               <div class="space-y-3">
@@ -3031,13 +3137,13 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   </div>
                 </div>
 
-                <div class="space-y-2 max-h-44 overflow-y-auto pr-1">${blockCards}</div>
+                <div class="space-y-2 max-h-72 overflow-y-auto pr-1">${blockCards}</div>
 
                 <div class="p-3 bg-card-sub rounded-2xl border border-sub space-y-2">
                   <div class="text-[10px] text-accent font-bold uppercase">+ Add Phase</div>
                   <div class="grid grid-cols-12 gap-1.5">
                     <select onchange="state.newBlockPhase = this.value" class="col-span-6 bg-input border border-sub rounded-xl p-1.5 text-white text-xs focus:outline-none">
-                      ${availablePhases.map(p => `<option value="${p}" ${state.newBlockPhase === p ? 'selected' : ''}>${p}</option>`).join('')}
+                      ${availablePhases.map(p => `<option value="${p}" ${state.newBlockPhase === p ? 'selected' : ''}>${p === 'DUP' ? 'Adaptive DUP' : p}</option>`).join('')}
                     </select>
                     <select onchange="state.newBlockWeeks = Number(this.value)" class="col-span-4 bg-input border border-sub rounded-xl p-1.5 text-white text-xs focus:outline-none">
                       ${[1, 2, 3, 4, 5, 6].map(w => `<option value="${w}" ${state.newBlockWeeks === w ? 'selected' : ''}>${w} Wks</option>`).join('')}
@@ -3047,6 +3153,33 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 </div>
               </div>
             </div>
+
+            <!-- Completed Block Archive -->
+            ${(Array.isArray(state.blockHistory) && state.blockHistory.length > 0) ? `
+              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 font-mono text-xs shadow-md">
+                <div class="flex justify-between items-center border-b border-sub/50 pb-1.5">
+                  <span class="text-[10px] text-accent font-bold uppercase">Completed Block Archive (${state.blockHistory.length})</span>
+                  <span class="text-[9px] text-slate-400">Saved on Wizard Commit</span>
+                </div>
+                <div class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                  ${state.blockHistory.map(h => `
+                    <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-start gap-2 text-[10px]">
+                      <div class="min-w-0 flex-1 space-y-0.5">
+                        <div class="flex items-center gap-1.5">
+                          <span class="font-bold text-white">${h.phase === 'DUP' ? 'Adaptive DUP' : h.phase}</span>
+                          <span class="text-[9px] text-slate-400">(${h.weeks}w • Ended ${h.completedDate})</span>
+                        </div>
+                        <div class="text-[9px] text-slate-400">
+                          Ready: <b class="text-slate-200">${h.avgReadiness}%</b> • Load: <b class="text-pink-300">${h.avgFosterLoad} AU</b> • BW: <b class="${h.bwVelocity >= 0 ? 'text-teal-300' : 'text-amber-300'}">${h.bwVelocity > 0 ? '+' : ''}${h.bwVelocity} lbs/wk</b>
+                        </div>
+                        ${h.notes ? `<div class="text-[9px] text-slate-400 italic truncate">${h.notes}</div>` : ''}
+                      </div>
+                      <button type="button" onclick="appActions.deleteBlockHistoryEntry('${h.id}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
           </main>
         `;
       }
@@ -4856,16 +4989,33 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 ${recRows}
               </div>
 
-              <div class="p-3 bg-input rounded-2xl border border-sub flex justify-between items-center">
-                <div>
-                  <div class="text-[10px] font-bold text-slate-200 uppercase">Suggested Anchor Blending</div>
-                  <div class="text-[9px] text-slate-400">Re-seeds starting e1RMs for next mesocycle</div>
+              <div class="p-3 bg-input rounded-2xl border border-sub space-y-2">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                  <div>
+                    <div class="text-[10px] font-bold text-slate-200 uppercase">Suggested Anchor Blending</div>
+                    <div class="text-[9px] text-slate-400">Re-seeds starting e1RMs &amp; applies checked volume deltas</div>
+                  </div>
+                  <select onchange="state.wizardModal.data.suggestedBlending = this.value" class="bg-card-sub border border-sub rounded-xl px-2.5 py-1 text-accent font-bold text-xs focus:outline-none">
+                    <option value="conservative" ${d.suggestedBlending === 'conservative' ? 'selected' : ''}>Conservative (20% New / 80% Prior)</option>
+                    <option value="moderate" ${d.suggestedBlending === 'moderate' ? 'selected' : ''}>Moderate (40% New / 60% Prior)</option>
+                    <option value="aggressive" ${d.suggestedBlending === 'aggressive' ? 'selected' : ''}>Aggressive (60% New / 40% Prior)</option>
+                  </select>
                 </div>
-                <select onchange="state.wizardModal.data.suggestedBlending = this.value" class="bg-card-sub border border-sub rounded-xl px-2.5 py-1 text-accent font-bold text-xs focus:outline-none">
-                  <option value="conservative" ${d.suggestedBlending === 'conservative' ? 'selected' : ''}>Conservative (20% New / 80% Prior)</option>
-                  <option value="moderate" ${d.suggestedBlending === 'moderate' ? 'selected' : ''}>Moderate (40% New / 60% Prior)</option>
-                  <option value="aggressive" ${d.suggestedBlending === 'aggressive' ? 'selected' : ''}>Aggressive (60% New / 40% Prior)</option>
-                </select>
+                <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-sub/50">
+                  <div>
+                    <div class="text-[10px] font-bold text-slate-200 uppercase">Insert 1-Week Bridge Before Next Block</div>
+                    <div class="text-[9px] text-slate-400">Inserts a recovery or variation washout week before advancing</div>
+                  </div>
+                  <div class="flex items-center space-x-1">
+                    ${[
+                      { k: 'none', lbl: 'None' },
+                      { k: 'Deload', lbl: '1w Deload' },
+                      { k: 'Pivot / Washout', lbl: '1w Pivot' }
+                    ].map(opt => `
+                      <button type="button" onclick="appActions.setWizardBridgeType('${opt.k}')" class="px-2 py-1 rounded-lg border text-[9.5px] font-bold tactile ${(d.insertBridgeType || 'none') === opt.k ? 'bg-blue-600 text-white border-blue-400 shadow' : 'bg-card-sub text-slate-300 border-sub hover:text-white'}">${opt.lbl}</button>
+                    `).join('')}
+                  </div>
+                </div>
               </div>
 
               <div class="grid grid-cols-2 gap-2 pt-1 border-t border-sub/60">

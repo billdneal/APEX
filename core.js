@@ -26,7 +26,8 @@
 
     const availablePhases = [
       'Accumulation','Hypertrophy','Intensification','Powerbuilding',
-      'Strength','Realization / Peaking','Resensitization','DUP','Deload','GPP'
+      'Strength','Realization / Peaking','Resensitization','Specialization',
+      'DUP','Pivot / Washout','Maintenance','Deload','GPP'
     ];
     
     const availableThemes = ['Onyx', 'Graphite', 'Midnight', 'Abyss', 'Slate', 'Vapor', 'Espresso'];
@@ -100,7 +101,10 @@
       'Strength': 'Maximal neuromuscular recruitment and neural drive (2-5 reps) prioritizing bar velocity and motor unit firing rate.',
       'Realization / Peaking': 'Tapering fatigue to express peak 1RM capability (1-3 reps) with heavy singles and autoregulated anchor AMRAPs.',
       'Resensitization': 'Low-volume, submaximal reset block (6-10 reps) to clear systemic fatigue and restore anabolic sensitivity.',
-      'DUP': 'Daily Undulating Periodization alternating strength, power, and hypertrophy focus within each training week.',
+      'Specialization': 'Priority focus block pushing 1-2 target muscle groups from MAV toward MRV while dropping non-priority muscles to MV so systemic fatigue stays capped.',
+      'DUP': 'Adaptive Daily Undulating Periodization that dynamically assigns Force, Hypertrophy, Speed/High-SFR, or Joint-Safe schemes per movement using readiness, soreness, ACWR, and joint flags.',
+      'Pivot / Washout': '1-2 week low-specificity washout using joint-friendly variations at moderate reps (8-12r, RPE <=7.5) to clear staleness and tendon irritation before a new block.',
+      'Maintenance': 'Minimum-effective-dose block for travel, busy schedules, or aggressive cuts—cuts set volume ~50% while preserving top-set load intensity.',
       'Deload': 'Active recovery block cutting volume by 40-50% and capping RPE at 6.5 to facilitate supercompensation.',
       'GPP': 'General Physical Preparedness incorporating complexes, core stability, sled medleys, and aerobic base capacity.'
     };
@@ -148,8 +152,11 @@
       'Hypertrophy':           { Main: { min: 6, max: 8 },  Secondary: { min: 8, max: 10 }, Assistance: { min: 10, max: 15 } },
       'Accumulation':          { Main: { min: 8, max: 10 }, Secondary: { min: 10, max: 12 }, Assistance: { min: 12, max: 15 } },
       'Resensitization':       { Main: { min: 5, max: 7 },  Secondary: { min: 7, max: 9 },  Assistance: { min: 10, max: 12 } },
+      'Specialization':        { Main: { min: 6, max: 10 }, Secondary: { min: 8, max: 12 }, Assistance: { min: 10, max: 15 } },
+      'DUP':                   { Main: { min: 3, max: 8 },  Secondary: { min: 6, max: 12 }, Assistance: { min: 10, max: 15 } },
+      'Pivot / Washout':       { Main: { min: 6, max: 10 }, Secondary: { min: 8, max: 12 }, Assistance: { min: 12, max: 15 } },
+      'Maintenance':           { Main: { min: 4, max: 6 },  Secondary: { min: 6, max: 8 },  Assistance: { min: 8, max: 12 } },
       'Deload':                { Main: { min: 4, max: 6 },  Secondary: { min: 6, max: 8 },  Assistance: { min: 8, max: 10 } },
-      'DUP':                   { Main: { min: 3, max: 6 },  Secondary: { min: 6, max: 10 }, Assistance: { min: 10, max: 12 } },
       'GPP':                   { Main: { min: 8, max: 12 }, Secondary: { min: 10, max: 14 }, Assistance: { min: 12, max: 20 } }
     };
 
@@ -747,6 +754,9 @@ const defaultEquipmentInventory = {
       ],
       activeBlockIdx: 0,
       activeWeek: 1,
+      blockHistory: [],
+      savedSplitSchedules: {},
+      blockVolumeAdjustments: {},
       newBlockPhase: 'Accumulation',
       newBlockWeeks: 3,
       weekdaySplit: {
@@ -1509,6 +1519,9 @@ window.DEFAULT_SCHEME_BLUEPRINTS = DEFAULT_SCHEME_BLUEPRINTS;
           if (p.schemeRecipes) state.schemeRecipes = { ...defaultSchemeRecipes, ...p.schemeRecipes };
           if (p.anchorE1rms) state.anchorE1rms = { ...state.e1rms, ...p.anchorE1rms };
           if (p.oneRmFormula) state.settings.oneRmFormula = p.oneRmFormula;
+          if (Array.isArray(p.blockHistory)) state.blockHistory = p.blockHistory;
+          if (p.savedSplitSchedules && typeof p.savedSplitSchedules === 'object') state.savedSplitSchedules = p.savedSplitSchedules;
+          if (p.blockVolumeAdjustments && typeof p.blockVolumeAdjustments === 'object') state.blockVolumeAdjustments = p.blockVolumeAdjustments;
         }
       }
       const savedProf = localStorage.getItem('apex_profile');
@@ -1517,6 +1530,12 @@ window.DEFAULT_SCHEME_BLUEPRINTS = DEFAULT_SCHEME_BLUEPRINTS;
       if (savedStart) state.mesocycleStartDate = normalizeDateKey(savedStart);
       const savedMacro = localStorage.getItem('apex_mesocycle');
       if (savedMacro) { const p = JSON.parse(savedMacro); if (Array.isArray(p) && p.length > 0) state.mesocycle = p; }
+      const savedBlockHist = localStorage.getItem('apex_blockHistory');
+      if (savedBlockHist) { const p = JSON.parse(savedBlockHist); if (Array.isArray(p)) state.blockHistory = p; }
+      const savedScheds = localStorage.getItem('apex_savedSplitSchedules');
+      if (savedScheds) { const p = JSON.parse(savedScheds); if (p && typeof p === 'object') state.savedSplitSchedules = p; }
+      const savedVolAdj = localStorage.getItem('apex_blockVolumeAdjustments');
+      if (savedVolAdj) { const p = JSON.parse(savedVolAdj); if (p && typeof p === 'object') state.blockVolumeAdjustments = p; }
       const savedBlockIdx = localStorage.getItem('apex_activeBlockIdx');
       if (savedBlockIdx !== null && savedBlockIdx !== undefined && !isNaN(Number(savedBlockIdx))) {
         state.activeBlockIdx = Math.max(0, Number(savedBlockIdx));
@@ -1691,8 +1710,14 @@ function persist() {
     state.settings.mesocycleStartDate = state.mesocycleStartDate;
     state.settings.activeBlockIdx = state.activeBlockIdx;
     state.settings.activeWeek = state.activeWeek;
+    state.settings.blockHistory = state.blockHistory || [];
+    state.settings.savedSplitSchedules = state.savedSplitSchedules || {};
+    state.settings.blockVolumeAdjustments = state.blockVolumeAdjustments || {};
     localStorage.setItem('apex_activeBlockIdx', String(state.activeBlockIdx || 0));
     localStorage.setItem('apex_activeWeek', String(state.activeWeek || 1));
+    localStorage.setItem('apex_blockHistory', JSON.stringify(state.blockHistory || []));
+    localStorage.setItem('apex_savedSplitSchedules', JSON.stringify(state.savedSplitSchedules || {}));
+    localStorage.setItem('apex_blockVolumeAdjustments', JSON.stringify(state.blockVolumeAdjustments || {}));
     state.settings.rpeProfiles = state.rpeProfiles;
     state.settings.activeRpeProfileId = state.activeRpeProfileId;
     state.settings.equipment = state.equipment;
@@ -3451,6 +3476,9 @@ function renderRpeMatrixTable(profile) {
           if (data.settings.mesocycleStartDate) state.mesocycleStartDate = data.settings.mesocycleStartDate;
           if (data.settings.rpeProfiles) state.rpeProfiles = expandRpeProfilesFromCloud(data.settings.rpeProfiles);
           if (data.settings.activeRpeProfileId) state.activeRpeProfileId = data.settings.activeRpeProfileId;
+          if (Array.isArray(data.settings.blockHistory)) state.blockHistory = data.settings.blockHistory;
+          if (data.settings.savedSplitSchedules && typeof data.settings.savedSplitSchedules === 'object') state.savedSplitSchedules = { ...(state.savedSplitSchedules || {}), ...data.settings.savedSplitSchedules };
+          if (data.settings.blockVolumeAdjustments && typeof data.settings.blockVolumeAdjustments === 'object') state.blockVolumeAdjustments = data.settings.blockVolumeAdjustments;
           if (data.settings.equipment) {
             state.equipment = {
               ...defaultEquipmentInventory,
@@ -3623,6 +3651,7 @@ function renderRpeMatrixTable(profile) {
       defaultPhaseRepMatrix,
       defaultSchemeRecipes,
       muscleGroupTaxonomy,
+      exerciseMuscleMap,
       landmarkThresholds,
       metricDescs,
       programPresets,
