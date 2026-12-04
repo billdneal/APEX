@@ -666,6 +666,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
 
     return totals;
   }
+  if (window.apexCore) window.apexCore.getCalendarMicrocycleVolume = getCalendarMicrocycleVolume;
 
   function renderRichChartSvg(dataPoints, unit = 'lbs', strokeColor = null) {
   strokeColor = 'var(--accent-primary, var(--accent, ' + (state.settings?.customAccent || '#ff4d00') + '))';
@@ -4414,7 +4415,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <div class="bg-input p-2.5 rounded-2xl border ${activeFormula === 'apex' ? 'border-accent ring-1 ring-accent' : 'border-sub'} flex flex-col justify-between space-y-1.5">
                     <div>
                       <div class="text-[9px] text-slate-400 font-bold uppercase">APEX RPE Engine</div>
-                      <div class="text-sm font-black text-accent mt-0.5">${apexCalc} lbs</div>
+                      <div id="calc-1rm-apex" class="text-sm font-black text-accent mt-0.5">${apexCalc} lbs</div>
                     </div>
                     <button type="button" onclick="appActions.setOneRmFormula('apex')" class="py-1 rounded-lg text-[9px] font-bold tactile ${activeFormula === 'apex' ? 'bg-accent text-black' : 'bg-card-sub text-slate-300 border border-sub'}">
                       ${activeFormula === 'apex' ? '✓ Active' : 'Select'}
@@ -4424,7 +4425,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <div class="bg-input p-2.5 rounded-2xl border ${activeFormula === 'epley' ? 'border-blue-400 ring-1 ring-blue-400' : 'border-sub'} flex flex-col justify-between space-y-1.5">
                     <div>
                       <div class="text-[9px] text-slate-400 font-bold uppercase">Epley Formula</div>
-                      <div class="text-sm font-bold text-white mt-0.5">${epley} lbs</div>
+                      <div id="calc-1rm-epley" class="text-sm font-bold text-white mt-0.5">${epley} lbs</div>
                     </div>
                     <button type="button" onclick="appActions.setOneRmFormula('epley')" class="py-1 rounded-lg text-[9px] font-bold tactile ${activeFormula === 'epley' ? 'bg-blue-600 text-white' : 'bg-card-sub text-slate-300 border border-sub'}">
                       ${activeFormula === 'epley' ? '✓ Active' : 'Select'}
@@ -4434,7 +4435,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <div class="bg-input p-2.5 rounded-2xl border ${activeFormula === 'brzycki' ? 'border-indigo-400 ring-1 ring-indigo-400' : 'border-sub'} flex flex-col justify-between space-y-1.5">
                     <div>
                       <div class="text-[9px] text-slate-400 font-bold uppercase">Brzycki Formula</div>
-                      <div class="text-sm font-bold text-white mt-0.5">${brzycki} lbs</div>
+                      <div id="calc-1rm-brzycki" class="text-sm font-bold text-white mt-0.5">${brzycki} lbs</div>
                     </div>
                     <button type="button" onclick="appActions.setOneRmFormula('brzycki')" class="py-1 rounded-lg text-[9px] font-bold tactile ${activeFormula === 'brzycki' ? 'bg-indigo-600 text-white' : 'bg-card-sub text-slate-300 border border-sub'}">
                       ${activeFormula === 'brzycki' ? '✓ Active' : 'Select'}
@@ -4444,7 +4445,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <div class="bg-input p-2.5 rounded-2xl border ${activeFormula === 'wathan' ? 'border-emerald-400 ring-1 ring-emerald-400' : 'border-sub'} flex flex-col justify-between space-y-1.5">
                     <div>
                       <div class="text-[9px] text-slate-400 font-bold uppercase">Wathan Curve</div>
-                      <div class="text-sm font-bold text-white mt-0.5">${wathan} lbs</div>
+                      <div id="calc-1rm-wathan" class="text-sm font-bold text-white mt-0.5">${wathan} lbs</div>
                     </div>
                     <button type="button" onclick="appActions.setOneRmFormula('wathan')" class="py-1 rounded-lg text-[9px] font-bold tactile ${activeFormula === 'wathan' ? 'bg-emerald-600 text-white' : 'bg-card-sub text-slate-300 border border-sub'}">
                       ${activeFormula === 'wathan' ? '✓ Active' : 'Select'}
@@ -4454,7 +4455,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <div class="bg-input p-2.5 rounded-2xl border ${activeFormula === 'lombardi' ? 'border-pink-400 ring-1 ring-pink-400' : 'border-sub'} flex flex-col justify-between space-y-1.5">
                     <div>
                       <div class="text-[9px] text-slate-400 font-bold uppercase">Lombardi Power</div>
-                      <div class="text-sm font-bold text-white mt-0.5">${lombardi} lbs</div>
+                      <div id="calc-1rm-lombardi" class="text-sm font-bold text-white mt-0.5">${lombardi} lbs</div>
                     </div>
                     <button type="button" onclick="appActions.setOneRmFormula('lombardi')" class="py-1 rounded-lg text-[9px] font-bold tactile ${activeFormula === 'lombardi' ? 'bg-pink-600 text-white' : 'bg-card-sub text-slate-300 border border-sub'}">
                       ${activeFormula === 'lombardi' ? '✓ Active' : 'Select'}
@@ -5092,7 +5093,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             <span class="text-slate-400 uppercase tracking-wider">
               Planner e1RM: <strong class="text-accent">${baseE1rm > 0 ? baseE1rm + ' lbs' : 'None'}</strong>
             </span>
-            <span class="text-xs font-bold text-amber-300">
+            <span id="planner-calc-result" class="text-xs font-bold text-amber-300">
               Result: <span class="text-white text-sm font-bold">${calculatedLoad} lbs</span> @ ${effectivePct.toFixed(1)}%
             </span>
           </div>
@@ -5126,10 +5127,10 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
           </div>
 
           <div class="flex justify-between items-center pt-1 border-t border-sub/50">
-            <span class="text-[9px] text-slate-500">
+            <span id="planner-calc-sub" class="text-[9px] text-slate-500">
               ${calc.directPct ? 'Direct % active' : `${calc.reps}r @${Number(calc.rpe).toFixed(1)} ${Number(calc.modPct) >= 0 ? '+' : ''}${calc.modPct}%`}
             </span>
-            <button type="button" 
+            <button type="button" id="planner-calc-apply-btn"
               onclick="appActions.applyPlannerCalc(${calculatedLoad}, ${Number(calc.reps) || 8})"
               class="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-[10px] font-bold shadow-sm transition-colors">
               ↳ Apply to Planner Input
@@ -5622,9 +5623,10 @@ const COACH_DOCTRINES = {
 };
 
 const FALLBACK_GEMINI_MODELS = [
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (Deep Reasoning & Math)' },
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (Fast Production Default)' },
-  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite (Ultra-Low Latency)' }
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Fast Workhorse — Recommended)' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite (Ultra-Low Latency)' },
+  { id: 'gemini-4-argon', name: 'Gemini 4 Argon (Deep Reasoning & Analysis)' },
+  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon (Frontier Reasoning)' }
 ];
 
 function getApexCoachConfig() {
@@ -5635,10 +5637,11 @@ function getApexCoachConfig() {
 
   const modelsList = (Array.isArray(cachedModels) && cachedModels.length) ? cachedModels : FALLBACK_GEMINI_MODELS;
   let savedModel = localStorage.getItem('apex_gemini_model');
-  const legacyOrInvalid = !savedModel || /gemini-1\.|gemini-2\.0|gemini-3\.8|gemini-4-argon/i.test(savedModel);
+  const legacyOrInvalid = !savedModel || /^gemini-(1\.|2\.0|2\.5)/i.test(savedModel);
 
   if (legacyOrInvalid) {
-    savedModel = modelsList[0]?.id || 'gemini-2.5-flash';
+    const preferred = modelsList.find(m => /3\.8-flash$/i.test(m.id)) || modelsList[0];
+    savedModel = preferred?.id || 'gemini-3.8-flash';
     localStorage.setItem('apex_gemini_model', savedModel);
   }
 
@@ -5660,7 +5663,7 @@ async function fetchDynamicGeminiModels() {
     if (!res.ok || !data.models) throw new Error(data.error?.message || 'Failed to fetch live model list');
 
     const excludedPattern = /(embedding|imagen|veo|tts|aqa|bison|gecko|vision|learnlm|gemma|robotics|computer-use|-\d{3}$|-\d{4}$)/i;
-    const legacyPattern = /^gemini-(1\.0|1\.5|2\.0)/i;
+    const legacyPattern = /^gemini-(1\.0|1\.5|2\.0|2\.5)/i;
 
     const validModels = data.models
       .filter(m => m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent'))
@@ -5675,7 +5678,7 @@ async function fetchDynamicGeminiModels() {
       localStorage.setItem('apex_gemini_models_cache', JSON.stringify(validModels));
       const curModel = localStorage.getItem('apex_gemini_model');
       if (!validModels.some(m => m.id === curModel)) {
-        const preferred = validModels.find(m => /2\.5-flash$/i.test(m.id)) || validModels[0];
+        const preferred = validModels.find(m => /3\.8-flash$/i.test(m.id)) || validModels[0];
         localStorage.setItem('apex_gemini_model', preferred.id);
       }
       return validModels;
@@ -5740,9 +5743,60 @@ function buildCoachTelemetryContext() {
     ? `NUTRITION & ENERGY BALANCE (7D): Avg Intake=${avg7Kcal || '-'} kcal/day, Avg Protein=${avg7P || '-'}g/day${tdeeSnap?.ready ? ` | Adaptive TDEE=${tdeeSnap.estimatedTdee} kcal/day (BW ${tdeeSnap.weeklyBwDelta >= 0 ? '+' : ''}${tdeeSnap.weeklyBwDelta} lbs/wk)` : ''}`
     : '';
 
+  // Analytics Engine: ACWR, Block Momentum, Joint Discomfort Flags, & Current Microcycle Volume
+  const acwrSnap = window.apexCore?.computeAcwrMetrics ? window.apexCore.computeAcwrMetrics() : null;
+  const acwrLine = acwrSnap?.ready
+    ? `ACWR (ACUTE:CHRONIC LOAD): ${acwrSnap.ratio.toFixed(2)}x (${acwrSnap.status}) | 7D Acute=${acwrSnap.acute7} AU vs 28D Wk Avg=${acwrSnap.chronicWeeklyAvg} AU`
+    : '';
+
+  const momSnap = window.apexCore?.computeBlockMomentumSignal ? window.apexCore.computeBlockMomentumSignal() : null;
+  const momLine = momSnap
+    ? `BLOCK MOMENTUM (2-4 WK): ${momSnap.verdict} (${momSnap.up.length} climbing, ${momSnap.holding.length} holding, ${momSnap.stalled.length} stalled/dip) -> ${momSnap.detail}`
+    : '';
+
+  // Joint Discomfort Flags (>= 2/3 over last 14 days)
+  const jointFlags = [];
+  recentDates.forEach(d => {
+    const exs = state.dayLogs?.[d]?.workout?.exercises || [];
+    exs.forEach(ex => {
+      const jd = Number(ex?.jointDiscomfort) || 0;
+      if (jd >= 2) {
+        jointFlags.push(`${d}: ${ex.exercise || ex.name} (Joint ${jd}/3${ex.notes ? ' - ' + ex.notes : ''})`);
+      }
+    });
+  });
+  const jointLine = jointFlags.length
+    ? `JOINT DISCOMFORT ALERTS (>=2/3): ${jointFlags.slice(-6).join('; ')}`
+    : '';
+
+  // Current Calendar Week Volume vs Calorie-Adjusted MAV/MRV
+  let volLine = '';
+  if (typeof window.apexCore?.getCalendarMicrocycleVolume === 'function') {
+    const volMap = window.apexCore.getCalendarMicrocycleVolume('cur_cal_week');
+    const calMod = window.apexCore?.getCalorieAwareVolumeMultiplier ? window.apexCore.getCalorieAwareVolumeMultiplier() : { factor: 1.0, state: 'Maintenance' };
+    const lifterType = state.profile?.lifterType || 'Natural';
+    const threshMap = window.apexCore?.landmarkThresholds?.[lifterType] || window.apexCore?.landmarkThresholds?.Natural || {};
+    const volSummary = Object.entries(volMap)
+      .filter(([, sets]) => Number(sets) > 0)
+      .map(([m, sets]) => {
+        const baseT = threshMap[m] || { mev: 8, mav: 16, mrv: 22 };
+        const mav = Math.max(baseT.mev + 2, Math.round(baseT.mav * calMod.factor));
+        const mrv = Math.max(mav + 2, Math.round(baseT.mrv * calMod.factor));
+        const flag = sets > mrv ? ' [OVER MRV]' : (sets >= mav ? ' [MAV-MRV]' : (sets < baseT.mev ? ' [<MEV]' : ''));
+        return `${m}: ${Math.round(sets * 10) / 10}s (MAV ${mav}/MRV ${mrv})${flag}`;
+      }).join(', ');
+    if (volSummary) {
+      volLine = `CURRENT WEEK VOLUME (${calMod.state} Landmarks): ${volSummary}`;
+    }
+  }
+
   return [
     `LIFTER PROFILE: Age ${state.profile?.age || 40}, Skill: ${state.profile?.skillLevel || 'Advanced'}, 7D BW Trend: ${bwTrendStr}`,
     nutLine,
+    acwrLine,
+    momLine,
+    jointLine,
+    volLine,
     `ANCHOR e1RMs: ${e1rmSnap || 'None'}`,
     `ACTIVE BLOCK: Phase: ${pos.phase} | Week ${pos.week} of ${pos.block?.weeks || 3} (Mode: ${pos.block?.progressionMode || 'intensity'})`,
     `PHASE TARGET REP RANGES (${pos.phase}): ${repTargetsStr}`,
@@ -5899,6 +5953,16 @@ const COACH_PIPELINES = [
       const schemes = Object.keys(state.schemeBlueprints || DEFAULT_SCHEME_BLUEPRINTS || {}).join(', ');
       return `Architect my next 4-week Mesocycle Block strictly following my active Coaching Philosophy Doctrine.\nAVAILABLE PROGRESSION PROTOCOLS: ${schemes}\n\nOutput a concise blueprint with:\n1. **Block Phase & Progression Mode** (Load vs Intensity Wave).\n2. **Primary & Secondary Slots** tailored to my home gym hardware constraints.\n3. **Assigned Protocol, Rep Range, and Target RPE** (in 0.5 increments) for each slot.`;
     }
+  },
+  {
+    id: 'nutrition_cut_audit',
+    label: '🥗 Nutrition & Cut Audit',
+    desc: 'Cross-check 7D calories/protein, Adaptive TDEE & recovery fatigue',
+    buildPrompt: () => {
+      const targets = state.settings?.nutritionTargets || {};
+      const goalMode = state.settings?.nutritionGoal?.mode || 'maintain';
+      return `Run a Nutrition, Recovery & Cut/Bulk Audit using my 7-day intake, Adaptive TDEE, bodyweight velocity, ACWR, and current week volume.\nCURRENT GOAL MODE: ${goalMode.toUpperCase()} (Targets: ${targets.kcal || '-'} kcal | ${targets.p || '-'}P / ${targets.c || '-'}C / ${targets.f || '-'}F)\n\nProvide:\n1. **Bottom-Line Macro & Volume Action Plan** (adjust calories/protein or trim sets if my deficit is compressing recovery).\n2. **Energy Balance & BW Trend Verdict** (compare actual intake vs Adaptive TDEE and weekly BW rate).\n3. **Recovery Red Flags** (flag any ACWR spikes, readiness dips, or muscle groups approaching calorie-adjusted MRV).`;
+    }
   }
 ];
 
@@ -5926,6 +5990,30 @@ OUTPUT RULES:
     telemetry = 'Telemetry snapshot unavailable.';
   }
 
+  const fullSystemInstruction = `${systemInstruction}
+
+LIVE LIFTER TELEMETRY SNAPSHOT:
+${telemetry}`;
+
+  // Build multi-turn conversation history (last 6 completed exchanges, oldest -> newest)
+  const historyTurns = [];
+  const pastEntries = (state.coachHistory || [])
+    .filter(h => h && h.response && !String(h.response).startsWith('Analyzing telemetry') && !String(h.response).startsWith('⚠️'))
+    .slice(0, 6)
+    .reverse();
+
+  pastEntries.forEach(h => {
+    const prevUser = h.userText || String(h.title || '').replace(/^Q:\s*/i, '');
+    if (prevUser) {
+      historyTurns.push({ role: 'user', parts: [{ text: prevUser }] });
+      historyTurns.push({ role: 'model', parts: [{ text: String(h.response) }] });
+    }
+  });
+  historyTurns.push({
+    role: 'user',
+    parts: [{ text: `TASK: ${taskType}\nDIRECTIVE:\n${userPrompt}` }]
+  });
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 45000);
 
@@ -5935,11 +6023,8 @@ OUTPUT RULES:
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemInstruction }] },
-        contents: [{
-          role: 'user',
-          parts: [{ text: `LIFTER TELEMETRY:\n${telemetry}\n\nTASK: ${taskType}\nDIRECTIVE:\n${userPrompt}` }]
-        }],
+        system_instruction: { parts: [{ text: fullSystemInstruction }] },
+        contents: historyTurns,
         generationConfig: { temperature: 0.3, maxOutputTokens: 2500 }
       })
     });
@@ -6049,11 +6134,12 @@ window.appActions.runCoachPipeline = async (pipelineId) => {
   state.coachLoading = true;
   syncCoachDrawerDOM();
 
-  const reply = await askApexCoach(pipe.buildPrompt(), pipelineId);
+  const builtPrompt = pipe.buildPrompt();
+  const reply = await askApexCoach(builtPrompt, pipelineId);
   state.coachLoading = false;
 
   if (reply) {
-    state.coachHistory.unshift({ title: pipe.label, response: reply });
+    state.coachHistory.unshift({ title: pipe.label, userText: builtPrompt, response: reply });
   }
   syncCoachDrawerDOM();
 };
@@ -6072,7 +6158,7 @@ window.appActions.sendCustomCoachPrompt = async () => {
   try {
     const reply = await askApexCoach(text, 'custom_query');
     if (reply) {
-      state.coachHistory[0] = { title: `Q: ${text}`, response: reply };
+      state.coachHistory[0] = { title: `Q: ${text}`, userText: text, response: reply };
     }
   } catch (err) {
     state.coachHistory[0] = { title: `Q: ${text}`, response: `⚠️ Error: ${err.message}` };

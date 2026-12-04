@@ -845,6 +845,37 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       state.plannerCalcState = { reps: 8, rpe: 8.0, modPct: 0, directPct: '' };
     }
     state.plannerCalcState[field] = val;
+
+    const resEl = document.getElementById('planner-calc-result');
+    const subEl = document.getElementById('planner-calc-sub');
+    const applyBtn = document.getElementById('planner-calc-apply-btn');
+    if (resEl && state.plannerModal) {
+      const calc = state.plannerCalcState;
+      const cleanRpe = roundRpe(state.plannerModal.rpe);
+      const baseE1rm = Number(getE1RM(state.plannerModal.weight, state.plannerModal.reps, cleanRpe) || 0);
+      const rounding = Number(state.settings?.rounding) || 5;
+      let effectivePct = 0;
+      if (calc.directPct !== '' && calc.directPct !== null && !isNaN(Number(calc.directPct))) {
+        effectivePct = Number(calc.directPct);
+      } else {
+        const rawPct = typeof getPct === 'function' ? getPct(Number(calc.reps) || 8, Number(calc.rpe) || 8.0) : 80.7;
+        const basePct = rawPct <= 1 ? rawPct * 100 : rawPct;
+        effectivePct = Math.round((basePct + (Number(calc.modPct) || 0)) * 10) / 10;
+      }
+      const calculatedLoad = baseE1rm > 0
+        ? Math.round((baseE1rm * (effectivePct / 100)) / rounding) * rounding
+        : 0;
+      resEl.innerHTML = `Result: <span class="text-white text-sm font-bold">${calculatedLoad} lbs</span> @ ${effectivePct.toFixed(1)}%`;
+      if (subEl) {
+        subEl.textContent = calc.directPct
+          ? 'Direct % active'
+          : `${calc.reps}r @${Number(calc.rpe).toFixed(1)} ${Number(calc.modPct) >= 0 ? '+' : ''}${calc.modPct}%`;
+      }
+      if (applyBtn) {
+        applyBtn.setAttribute('onclick', `appActions.applyPlannerCalc(${calculatedLoad}, ${Number(calc.reps) || 8})`);
+      }
+      return;
+    }
     safeRender();
   },
 
@@ -1940,7 +1971,8 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
             ex.densityRunning = false;
             releaseWakeLock();
             playAudioBeep(659, 0.4);
-            safeRender();
+            if (typeof window.requestDeferredRender === 'function') window.requestDeferredRender();
+            else safeRender();
           }
         }, 1000);
       } else {
@@ -2890,7 +2922,35 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
 
     // Analytics Controllers
     setAnalyticsLift(lift) { state.analyticsSelectedLift = lift; safeRender(); },
-    setAnalyticsCalc(field, val) { state[field] = Number(val); safeRender(); },
+    setAnalyticsCalc(field, val) {
+      state[field] = Number(val);
+      const w = Number(state.analyticsCalcWeight) || 0;
+      const r = Number(state.analyticsCalcReps) || 1;
+      const elApex = document.getElementById('calc-1rm-apex');
+      if (elApex) {
+        const calcFn = (formula) => {
+          if (w <= 0 || r <= 0) return 0;
+          if (formula === 'apex') return Math.round(w / (Math.max(30, getPct(r, 10)) / 100));
+          if (formula === 'brzycki') return Math.round(w * (36 / Math.max(1, 37 - r)));
+          if (formula === 'wathan') return Math.round((100 * w) / (48.8 + 53.8 * Math.exp(-0.075 * r)));
+          if (formula === 'lombardi') return Math.round(w * Math.pow(r, 0.10));
+          return Math.round(w * (1 + (r / 30)));
+        };
+        const map = {
+          'calc-1rm-apex': calcFn('apex'),
+          'calc-1rm-epley': calcFn('epley'),
+          'calc-1rm-brzycki': calcFn('brzycki'),
+          'calc-1rm-wathan': calcFn('wathan'),
+          'calc-1rm-lombardi': calcFn('lombardi')
+        };
+        Object.entries(map).forEach(([id, v]) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = `${v} lbs`;
+        });
+        return;
+      }
+      safeRender();
+    },
     setAnalyticsMicrocycle(val) { state.analyticsMicrocycle = val; safeRender(); },
 
     // Data Backup, Migration & CSV Export

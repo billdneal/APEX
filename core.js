@@ -3071,6 +3071,40 @@ function renderRpeMatrixTable(profile) {
     }
 
    let sbClient = null;
+  let _deferredRenderPending = false;
+  function isEditableElementFocused() {
+    const el = document.activeElement;
+    if (!el || el === document.body) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const t = (el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'range'].includes(t);
+    }
+    return false;
+  }
+  window.requestDeferredRender = function() {
+    if (!isEditableElementFocused()) {
+      _deferredRenderPending = false;
+      if (typeof window.render === 'function') window.render();
+      return;
+    }
+    if (_deferredRenderPending) return;
+    _deferredRenderPending = true;
+    const flushOnBlur = () => {
+      setTimeout(() => {
+        if (!_deferredRenderPending) return;
+        if (isEditableElementFocused()) {
+          document.activeElement.addEventListener('blur', flushOnBlur, { once: true });
+          return;
+        }
+        _deferredRenderPending = false;
+        if (typeof window.render === 'function') window.render();
+      }, 150);
+    };
+    document.activeElement.addEventListener('blur', flushOnBlur, { once: true });
+  };
+
   let realtimeChannel = null;
   let isPushingToCloud = false;
   let lastPushStartedAt = 0;
@@ -3465,7 +3499,11 @@ function renderRpeMatrixTable(profile) {
         }
         if (isManual) showToast("✅ Latest cloud data loaded!");
         if (isSilent) showToast("⚡ Cloud data auto-synced via Realtime");
-        if (typeof window.render === 'function') window.render();
+        if (isSilent && typeof window.requestDeferredRender === 'function') {
+          window.requestDeferredRender();
+        } else if (typeof window.render === 'function') {
+          window.render();
+        }
       } else {
         await window.pushToCloud(false);
       }

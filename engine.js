@@ -455,6 +455,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
         let workingLoad = fallbackLoad;
         let lastDoneSets = null;
         let didGraduate = false;
+        let didStallReset = false;
 
         if (!opts.isPreview && exName) {
           const hist = getLiftHistory(exName, true, mods, true);
@@ -477,8 +478,12 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
               const prev2TopW = Math.max(...prev2Sets.map(s => Number(s.actualWeight) || 0));
               const reps1 = doneSets.reduce((acc, s) => acc + (Number(s.actualReps) || 0), 0);
               const reps2 = prev2Sets.reduce((acc, s) => acc + (Number(s.actualReps) || 0), 0);
-              if (prevTopWeight === prev2TopW && reps1 <= reps2) {
+              const avgRpe1 = doneSets.reduce((acc, s) => acc + (Number(s.actualRpe) || 8), 0) / Math.max(1, doneSets.length);
+              const avgRpe2 = prev2Sets.reduce((acc, s) => acc + (Number(s.actualRpe) || 8), 0) / Math.max(1, prev2Sets.length);
+              // Only trigger stall reset on comparable set counts and equal/higher effort (avoids false stalls on trimmed/lighter days)
+              if (prevTopWeight === prev2TopW && doneSets.length >= prev2Sets.length && reps1 <= reps2 && avgRpe1 >= (avgRpe2 - 0.25)) {
                 workingLoad = roundLoad(prevTopWeight * (deloadPct / 100));
+                didStallReset = true;
               } else {
                 workingLoad = prevTopWeight;
               }
@@ -493,7 +498,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
           let setLoad = workingLoad;
           let carryRep = minRep;
 
-          if (lastDoneSets && lastDoneSets[idx] && !didGraduate) {
+          if (lastDoneSets && lastDoneSets[idx] && !didGraduate && !didStallReset) {
             const prevSetW = Number(lastDoneSets[idx].actualWeight) || workingLoad;
             const prevSetR = Number(lastDoneSets[idx].actualReps) || minRep;
             if (dpMode === 'independent' && prevSetR >= maxRep) {

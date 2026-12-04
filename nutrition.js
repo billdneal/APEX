@@ -344,6 +344,53 @@
       });
   }
 
+  function renderRecentFoodRowsHtml(recentList) {
+    if (!recentList.length) {
+      return `<div class="text-center py-6 text-slate-500 text-[10px]">No matching recent foods yet. Scan a barcode or log a food to build your instant history.</div>`;
+    }
+    return recentList.map((r, idx) => {
+      const isFav = isMealInFavorites(r.name, r.upc);
+      return `
+        <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10px]">
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-white truncate flex items-center gap-1.5">
+              <span class="truncate">${r.name}</span>
+              ${r.source === 'barcode' ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
+            </div>
+            <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${r.p}P / ${r.c}C / ${r.f}F</div>
+          </div>
+          <div class="flex items-center space-x-1 shrink-0">
+            <button type="button" onclick="appActions.favoriteRecentFood(${idx})" title="${isFav ? 'In Favorites' : 'Save to Favorites'}" class="p-1 ${isFav ? 'text-accent' : 'text-slate-500 hover:text-accent'} tactile">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : '★'}</button>
+            <input type="number" id="nut-recent-qty-${idx}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
+            <button type="button" onclick="appActions.logRecentFood(${idx})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderSavedMealRowsHtml(filtered) {
+    if (!filtered.length) {
+      return `<div class="text-center py-4 text-slate-500 text-[10px]">No matching favorites yet. Scan a barcode or tap ★ on any food to save it here.</div>`;
+    }
+    return filtered.map(m => `
+      <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10.5px]">
+        <div class="min-w-0 flex-1">
+          <div class="font-bold text-white truncate flex items-center gap-1.5">
+            <span class="truncate">${m.name}</span>
+            ${m.upc ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
+          </div>
+          <div class="text-[9px] text-slate-400">${m.serving ? m.serving + ' • ' : ''}${m.kcal} kcal • ${m.p}P / ${m.c}C / ${m.f}F</div>
+        </div>
+        <div class="flex items-center space-x-1 shrink-0">
+          <input type="number" id="nut-saved-qty-${m.id}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
+          <button type="button" onclick="appActions.logSavedMeal('${m.id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
+          <button type="button" onclick="appActions.deleteSavedMeal('${m.id}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
   // Ephemeral UI state for Nutrition screen
   state.nutritionUi = state.nutritionUi || {
     view: 'diary',     // 'diary' | 'add' | 'targets'
@@ -560,20 +607,28 @@
 
     setNutritionRecentFilter(val) {
       state.nutritionUi.recentFilter = String(val || '');
+      const listEl = document.getElementById('nut-recent-list');
+      if (listEl) {
+        const rf = state.nutritionUi.recentFilter.trim().toLowerCase();
+        const recentList = getRecentLoggedFoods(50).filter(r => !rf || r.name.toLowerCase().includes(rf));
+        listEl.innerHTML = renderRecentFoodRowsHtml(recentList);
+        const cntEl = document.getElementById('nut-recent-count');
+        if (cntEl) cntEl.textContent = String(recentList.length);
+        return;
+      }
       if (typeof window.render === 'function') window.render();
-      setTimeout(() => {
-        const el = document.getElementById('nut-recent-filter');
-        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-      }, 0);
     },
 
     setNutritionSavedFilter(val) {
       state.nutritionUi.savedFilter = String(val || '');
+      const listEl = document.getElementById('nut-saved-list');
+      if (listEl) {
+        const sf = state.nutritionUi.savedFilter.trim().toLowerCase();
+        const filtered = getSavedMeals().filter(m => !sf || String(m.name || '').toLowerCase().includes(sf) || String(m.upc || '').includes(sf));
+        listEl.innerHTML = renderSavedMealRowsHtml(filtered);
+        return;
+      }
       if (typeof window.render === 'function') window.render();
-      setTimeout(() => {
-        const el = document.getElementById('nut-saved-filter');
-        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-      }, 0);
     },
 
     toggleAutoSaveBarcode() {
@@ -760,7 +815,7 @@
       }
 
       const apiKey = localStorage.getItem('apex_gemini_key') || state.profile?.geminiApiKey || '';
-      const model = localStorage.getItem('apex_gemini_model') || 'gemini-2.5-flash';
+      const model = localStorage.getItem('apex_gemini_model') || 'gemini-3.5-flash-lite';
       if (!apiKey) {
         toast('Add your Gemini API Key in Preferences first.');
         return;
@@ -777,14 +832,29 @@
             contents: [{
               role: 'user',
               parts: [{
-                text: `Calculate the TOTAL combined nutrition macros for this entire batch recipe, then divide by ${servings} servings. Return ONLY valid JSON with no markdown fences in this exact schema: {"name":"string","kcalPerServing":number,"pPerServing":number,"cPerServing":number,"fPerServing":number}.
+                text: `Calculate the TOTAL combined USDA-aligned nutrition macros for this entire batch recipe, then divide by ${servings} servings.
 Recipe Name: ${name || 'Batch Meal'}
 Servings: ${servings}
 Ingredients:
 ${ingText}`
               }]
             }],
-            generationConfig: { temperature: 0.1, maxOutputTokens: 500 }
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 500,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  name: { type: 'STRING' },
+                  kcalPerServing: { type: 'NUMBER' },
+                  pPerServing: { type: 'NUMBER' },
+                  cPerServing: { type: 'NUMBER' },
+                  fPerServing: { type: 'NUMBER' }
+                },
+                required: ['name', 'kcalPerServing', 'pPerServing', 'cPerServing', 'fPerServing']
+              }
+            }
           })
         });
         const data = await res.json();
@@ -960,7 +1030,7 @@ ${ingText}`
       if (!text || state.nutritionUi.aiLoading) return;
 
       const apiKey = localStorage.getItem('apex_gemini_key') || state.profile?.geminiApiKey || '';
-      const model = localStorage.getItem('apex_gemini_model') || 'gemini-2.5-flash';
+      const model = localStorage.getItem('apex_gemini_model') || 'gemini-3.5-flash-lite';
       if (!apiKey) {
         toast('Add your Gemini API Key in Preferences first.');
         return;
@@ -977,10 +1047,35 @@ ${ingText}`
             contents: [{
               role: 'user',
               parts: [{
-                text: `Parse this meal description into accurate USDA-aligned nutrition macros. Return ONLY valid JSON with no markdown fences in this exact schema: {"items":[{"name":"string","serving":"string","kcal":number,"p":number,"c":number,"f":number}]}.\nMeal: ${text}`
+                text: `Parse this meal description into accurate USDA-aligned nutrition macros.\nMeal: ${text}`
               }]
             }],
-            generationConfig: { temperature: 0.1, maxOutputTokens: 800 }
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 800,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  items: {
+                    type: 'ARRAY',
+                    items: {
+                      type: 'OBJECT',
+                      properties: {
+                        name: { type: 'STRING' },
+                        serving: { type: 'STRING' },
+                        kcal: { type: 'NUMBER' },
+                        p: { type: 'NUMBER' },
+                        c: { type: 'NUMBER' },
+                        f: { type: 'NUMBER' }
+                      },
+                      required: ['name', 'serving', 'kcal', 'p', 'c', 'f']
+                    }
+                  }
+                },
+                required: ['items']
+              }
+            }
           })
         });
         const data = await res.json();
@@ -1484,30 +1579,12 @@ ${ingText}`
             return `
               <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
                 <div class="flex justify-between items-center">
-                  <span class="text-[10px] text-accent font-bold uppercase">Recent &amp; Scanned Foods (${recentList.length})</span>
+                  <span class="text-[10px] text-accent font-bold uppercase">Recent &amp; Scanned Foods (<span id="nut-recent-count">${recentList.length}</span>)</span>
                   <span class="text-[9px] text-slate-400">Last 45 days</span>
                 </div>
                 <input type="text" id="nut-recent-filter" value="${String(ui.recentFilter || '').replace(/"/g, '&quot;')}" oninput="appActions.setNutritionRecentFilter(this.value)" placeholder="Filter your previously logged or scanned foods..." class="w-full bg-input border border-sub rounded-xl px-3 py-1.5 text-white text-xs focus:outline-none focus:border-accent">
-                <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
-                  ${recentList.length ? recentList.map((r, idx) => {
-                    const isFav = isMealInFavorites(r.name, r.upc);
-                    return `
-                      <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10px]">
-                        <div class="min-w-0 flex-1">
-                          <div class="font-bold text-white truncate flex items-center gap-1.5">
-                            <span class="truncate">${r.name}</span>
-                            ${r.source === 'barcode' ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
-                          </div>
-                          <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${r.p}P / ${r.c}C / ${r.f}F</div>
-                        </div>
-                        <div class="flex items-center space-x-1 shrink-0">
-                          <button type="button" onclick="appActions.favoriteRecentFood(${idx})" title="${isFav ? 'In Favorites' : 'Save to Favorites'}" class="p-1 ${isFav ? 'text-accent' : 'text-slate-500 hover:text-accent'} tactile">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : '★'}</button>
-                          <input type="number" id="nut-recent-qty-${idx}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
-                          <button type="button" onclick="appActions.logRecentFood(${idx})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
-                        </div>
-                      </div>
-                    `;
-                  }).join('') : `<div class="text-center py-6 text-slate-500 text-[10px]">No matching recent foods yet. Scan a barcode or log a food to build your instant history.</div>`}
+                <div id="nut-recent-list" class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
+                  ${renderRecentFoodRowsHtml(recentList)}
                 </div>
               </div>
             `;
@@ -1646,26 +1723,11 @@ ${ingText}`
                 </div>
               ` : ''}
               <input type="text" id="nut-saved-filter" value="${String(ui.savedFilter || '').replace(/"/g, '&quot;')}" oninput="appActions.setNutritionSavedFilter(this.value)" placeholder="Filter favorites & saved scans..." class="w-full bg-input border border-sub rounded-xl px-3 py-1.5 text-white text-xs focus:outline-none focus:border-accent">
-              <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
+              <div id="nut-saved-list" class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
                 ${(() => {
                   const sf = String(ui.savedFilter || '').trim().toLowerCase();
                   const filtered = savedMeals.filter(m => !sf || String(m.name || '').toLowerCase().includes(sf) || String(m.upc || '').includes(sf));
-                  return filtered.length ? filtered.map(m => `
-                    <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10.5px]">
-                      <div class="min-w-0 flex-1">
-                        <div class="font-bold text-white truncate flex items-center gap-1.5">
-                          <span class="truncate">${m.name}</span>
-                          ${m.upc ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
-                        </div>
-                        <div class="text-[9px] text-slate-400">${m.serving ? m.serving + ' • ' : ''}${m.kcal} kcal • ${m.p}P / ${m.c}C / ${m.f}F</div>
-                      </div>
-                      <div class="flex items-center space-x-1 shrink-0">
-                        <input type="number" id="nut-saved-qty-${m.id}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
-                        <button type="button" onclick="appActions.logSavedMeal('${m.id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
-                        <button type="button" onclick="appActions.deleteSavedMeal('${m.id}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
-                      </div>
-                    </div>
-                  `).join('') : `<div class="text-center py-4 text-slate-500 text-[10px]">No matching favorites yet. Scan a barcode or tap ★ on any food to save it here.</div>`;
+                  return renderSavedMealRowsHtml(filtered);
                 })()}
               </div>
             </div>
