@@ -790,7 +790,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
               targetRpe: miniRpe,
               actualWeight: meta.w ? actLoad : 0,
               actualReps: miniReps,
-              actualTime: restSec,
+              actualTime: 0,
               actualRpe: miniRpe,
               done: false,
               lapRunning: false
@@ -826,7 +826,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
               targetRpe: clusterRpe,
               actualWeight: meta.w ? actLoad : 0,
               actualReps: cReps,
-              actualTime: restSec,
+              actualTime: 0,
               actualRpe: clusterRpe,
               done: false,
               lapRunning: false
@@ -891,7 +891,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
             targetRpe: sRpe,
             actualWeight: meta.w ? dLoad : 0,
             actualReps: sRep,
-            actualTime: intervalRest,
+            actualTime: 0,
             actualRpe: sRpe,
             densityPrevReps: prevTotalReps,
             densityGoalReps: repGoal,
@@ -1139,7 +1139,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
           targetRpe: isGrounding && idx === 0 ? 9.0 : 8.0,
           actualWeight: meta.w ? clusterLoad : 0,
           actualReps: clusterReps,
-          actualTime: restSec,
+          actualTime: 0,
           actualRpe: isGrounding && idx === 0 ? 9.0 : 8.0,
           done: false,
           lapRunning: false
@@ -1341,7 +1341,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
               targetRpe: 7.0,
               actualWeight: meta.w ? densityLoad : 0,
               actualReps: densityReps,
-              actualTime: restSec,
+              actualTime: 0,
               actualRpe: 7.0,
               done: false,
               lapRunning: false
@@ -1474,7 +1474,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
           targetRpe: isGrounding && idx === 0 ? 9.0 : roundRpe(Math.min(8.0 + weekRpeBump, rpeCap)),
           actualWeight: meta.w ? clusterLoad : 0,
           actualReps: 6,
-          actualTime: restSec,
+          actualTime: 0,
           actualRpe: isGrounding && idx === 0 ? 9.0 : roundRpe(Math.min(8.0 + weekRpeBump, rpeCap)),
           done: false,
           lapRunning: false
@@ -1640,7 +1640,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
           targetRpe: isGrounding && idx === 0 ? 9.0 : 8.5,
           actualWeight: meta.w ? cLoad : 0,
           actualReps: reps,
-          actualTime: restSec,
+          actualTime: 0,
           actualRpe: isGrounding && idx === 0 ? 9.0 : 8.5,
           done: false,
           lapRunning: false
@@ -1738,7 +1738,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
           targetRpe: 7.0,
           actualWeight: meta.w ? ijLoad : 0,
           actualReps: ijReps,
-          actualTime: ijRest,
+          actualTime: 0,
           actualRpe: 7.0,
           done: false,
           lapRunning: false
@@ -2028,7 +2028,137 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
       };
     }
 
-    function getGhostPacerForLift(exName, mods = [], nextSetLoad = 0, nextSetRpe = 8.5, livePeakE1 = 0) {
+    function getGhostPacerForLift(exName, mods = [], nextSetLoad = 0, nextSetRpe = 8.5, livePeakE1 = 0, nextSetReps = 0, liveSets = []) {
+      const meta = getExMeta(exName);
+      if (meta && meta.t) {
+        const fmtT = window.apexCore?.fmtTime || ((s) => {
+          const t = Math.max(0, Math.floor(Number(s) || 0));
+          return `${Math.floor(t / 60)}:${t % 60 < 10 ? '0' : ''}${t % 60}`;
+        });
+        const isFasterBetter = Boolean(meta.r || /\b(complex|circuit|medley|sprint|row|run|erg)\b/i.test(exName));
+        const isBetter = (a, b) => isFasterBetter ? (a < b) : (a > b);
+
+        const targetW = meta.w ? (Number(nextSetLoad) || 0) : 0;
+        const targetR = meta.r ? (Number(nextSetReps) || 0) : 0;
+
+        const fmtCombo = (w, r) => {
+          if (meta.w && meta.r) return `${w}lbs×${r}r`;
+          if (meta.w) return `${w}lbs`;
+          if (meta.r) return `${r}r`;
+          return 'Hold';
+        };
+        const targetCombo = fmtCombo(targetW, targetR);
+
+        let hist = getLiftHistory(exName, true, mods, true) || [];
+        const extractTimed = (list) => {
+          const out = [];
+          list.forEach(h => {
+            (h.sets || []).forEach(s => {
+              if (s && s.done && Number(s.actualTime) > 0) {
+                out.push({
+                  w: meta.w ? (Number(s.actualWeight) || 0) : 0,
+                  r: meta.r ? (Number(s.actualReps) || 0) : 0,
+                  t: Number(s.actualTime) || 0,
+                  date: h.date
+                });
+              }
+            });
+          });
+          return out;
+        };
+
+        let timedSets = extractTimed(hist);
+        if (!timedSets.length) {
+          hist = getLiftHistory(exName, false, mods, true) || [];
+          timedSets = extractTimed(hist);
+        }
+
+        const matchesTarget = (s) => {
+          if (meta.w && s.w !== targetW) return false;
+          if (meta.r && s.r !== targetR) return false;
+          return true;
+        };
+
+        const exactMatches = timedSets.filter(matchesTarget);
+        const exactBest = exactMatches.length
+          ? exactMatches.reduce((best, cur) => isBetter(cur.t, best.t) ? cur : best, exactMatches[0])
+          : null;
+
+        // Check if current live session already beat the best time for this exact (weight, reps)
+        const liveMatches = (Array.isArray(liveSets) ? liveSets : [])
+          .filter(s => s && s.done && Number(s.actualTime) > 0)
+          .map(s => ({
+            w: meta.w ? (Number(s.actualWeight) || 0) : 0,
+            r: meta.r ? (Number(s.actualReps) || 0) : 0,
+            t: Number(s.actualTime) || 0
+          }))
+          .filter(matchesTarget);
+        const liveBest = liveMatches.length
+          ? liveMatches.reduce((best, cur) => isBetter(cur.t, best.t) ? cur : best, liveMatches[0])
+          : null;
+
+        if (liveBest && exactBest && isBetter(liveBest.t, exactBest.t)) {
+          const diff = Math.abs(exactBest.t - liveBest.t);
+          return {
+            avg90E1: 0,
+            prE1: 0,
+            deltaVs90: 1,
+            repsNeeded: null,
+            cue: `New Best (${targetCombo}): ${fmtT(liveBest.t)} (${isFasterBetter ? '-' : '+'}${diff}s)`
+          };
+        }
+
+        if (exactBest) {
+          return {
+            avg90E1: 0,
+            prE1: 0,
+            deltaVs90: null,
+            repsNeeded: null,
+            cue: `Best Time (${targetCombo}): ${fmtT(exactBest.t)} • Beat ${isFasterBetter ? '<' : '>'}${fmtT(exactBest.t)}`
+          };
+        }
+
+        // Fallback 1: Same weight, closest rep count
+        if (meta.w && meta.r && targetW > 0) {
+          const sameW = timedSets.filter(s => s.w === targetW);
+          if (sameW.length) {
+            const closest = sameW.reduce((best, cur) => {
+              const dCur = Math.abs(cur.r - targetR);
+              const dBest = Math.abs(best.r - targetR);
+              if (dCur !== dBest) return dCur < dBest ? cur : best;
+              return isBetter(cur.t, best.t) ? cur : best;
+            }, sameW[0]);
+            return {
+              avg90E1: 0,
+              prE1: 0,
+              deltaVs90: null,
+              repsNeeded: null,
+              cue: `No ${targetCombo} yet • Best @${targetW}lbs: ${closest.r}r in ${fmtT(closest.t)}`
+            };
+          }
+        }
+
+        // Fallback 2: Overall best timed set on this movement
+        if (timedSets.length) {
+          const overall = timedSets.reduce((best, cur) => isBetter(cur.t, best.t) ? cur : best, timedSets[0]);
+          return {
+            avg90E1: 0,
+            prE1: 0,
+            deltaVs90: null,
+            repsNeeded: null,
+            cue: `No ${targetCombo} yet • Best: ${fmtCombo(overall.w, overall.r)} in ${fmtT(overall.t)}`
+          };
+        }
+
+        return {
+          avg90E1: 0,
+          prE1: 0,
+          deltaVs90: null,
+          repsNeeded: null,
+          cue: `Set 1st Time PR (${targetCombo})`
+        };
+      }
+
       const hist = getLiftHistory(exName, true, mods, true) || [];
       const cutoff90 = Date.now() - (90 * 86400000);
       const recent90 = hist.filter(h => {

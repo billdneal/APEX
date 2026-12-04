@@ -1835,6 +1835,9 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       }
       persist();
       triggerCloudSync(2500);
+      if (getExMeta(ex.exercise)?.t && ['actualWeight', 'actualReps', 'actualTime'].includes(field)) {
+        safeRender();
+      }
     },
 
     applyDrop(exIdx) {

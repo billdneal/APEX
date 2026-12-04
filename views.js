@@ -1865,8 +1865,9 @@ function renderBottomNav() {
             : 0;
 
           const nextOpenSet = (ex.sets || []).find(s => s && !s.done) || (ex.sets || [])[0] || {};
-          const ghostPacer = (meta.w && meta.r && core.getGhostPacerForLift)
-            ? core.getGhostPacerForLift(ex.exercise, cleanMods, nextOpenSet.actualWeight || nextOpenSet.targetLoad || 0, nextOpenSet.targetRpe || 8.5, livePeakE1)
+          const nextOpenReps = Number(nextOpenSet.actualReps) || parseInt(String(nextOpenSet.targetReps || '').split('-')[0], 10) || 0;
+          const ghostPacer = ((meta.t || (meta.w && meta.r)) && core.getGhostPacerForLift)
+            ? core.getGhostPacerForLift(ex.exercise, cleanMods, nextOpenSet.actualWeight || nextOpenSet.targetLoad || 0, nextOpenSet.targetRpe || 8.5, livePeakE1, nextOpenReps, completedSets)
             : null;
 
           const setRows = (ex.sets || []).map((s, sIdx) => {
@@ -1972,7 +1973,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <div class="pt-1 mt-1 border-t border-sub/40 flex items-center justify-between text-[10px] font-mono">
                     <span class="text-slate-400">Round Time: <b class="${Number(s.actualTime) > 0 ? 'text-accent' : 'text-slate-500'}">${Number(s.actualTime) > 0 ? fmtTime(s.actualTime) : '—'}</b></span>
                     <div class="flex items-center space-x-1">
-                      <input type="number" min="0" inputmode="numeric" placeholder="sec" value="${s.actualTime || ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualTime', this.value)" class="w-14 h-6 text-center bg-card-sub border border-sub/60 rounded-md text-white text-[10px] font-bold focus:outline-none focus:border-accent">
+                      <input type="number" min="0" inputmode="numeric" placeholder="0" value="${s.actualTime || ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualTime', this.value)" class="w-14 h-6 text-center bg-card-sub border border-sub/60 rounded-md text-white text-[10px] font-bold focus:outline-none focus:border-accent">
                       <span class="text-[9px] text-slate-500">sec</span>
                     </div>
                   </div>
