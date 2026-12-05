@@ -1678,6 +1678,32 @@
                   </div>
                 </div>
 
+                <!-- 1-Click Data Health Check -->
+                <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
+                  <div class="flex justify-between items-center">
+                    <div class="text-[10px] text-accent font-bold uppercase">Data Health Check</div>
+                    ${state.dataHealthReport ? `
+                      <span class="text-[9px] font-bold ${state.dataHealthReport.totalIssues === 0 ? 'text-emerald-400' : 'text-rose-300'}">
+                        ${state.dataHealthReport.totalIssues === 0 ? '✓ Clean' : `${state.dataHealthReport.totalIssues} Issue${state.dataHealthReport.totalIssues === 1 ? '' : 's'}`} (${state.dataHealthReport.scannedAt})
+                      </span>
+                    ` : ''}
+                  </div>
+                  <p class="text-[10px] text-slate-400">Scans for non-ISO/duplicate date keys, malformed sets, stuck timers, invalid anchors, and duplicate PR rows.</p>
+                  ${state.dataHealthReport && state.dataHealthReport.totalIssues > 0 ? `
+                    <div class="p-2 bg-rose-950/40 border border-rose-500/50 rounded-xl space-y-0.5 text-[9.5px] text-rose-200">
+                      ${(state.dataHealthReport.details || []).map(line => `<div>• ${line}</div>`).join('')}
+                    </div>
+                  ` : ''}
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" onclick="appActions.runDataHealthCheck()" class="py-2 bg-input hover:bg-slate-800 border border-sub rounded-xl text-slate-200 font-bold text-[10px] tactile">
+                      Run Scan
+                    </button>
+                    <button type="button" onclick="appActions.repairDataHealth()" class="py-2 ${state.dataHealthReport?.totalIssues > 0 ? 'bg-blue-600 hover:bg-blue-500 text-white shadow' : 'bg-input hover:bg-slate-800 border border-sub text-slate-300'} rounded-xl font-bold text-[10px] tactile">
+                      Auto-Repair &amp; Sync
+                    </button>
+                  </div>
+                </div>
+
                 <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
                   <div class="text-[10px] text-red-400 font-bold uppercase">Session Reset</div>
                   <p class="text-[10px] text-slate-400">Clear background workouts or stuck resume banners freezing the interface.</p>

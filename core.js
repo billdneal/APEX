@@ -3532,6 +3532,7 @@ function renderRpeMatrixTable(profile) {
     const preFingerprint = JSON.stringify(prePayload);
     if (!isManual && preFingerprint === lastPushedPayloadFingerprint) {
       localStorage.setItem('apex_has_unsynced_changes', 'false');
+      localStorage.setItem('apex_pending_edits_count', '0');
       state.syncStatus = 'synced';
       if (typeof window.renderSyncIndicator === 'function') window.renderSyncIndicator();
       return;
@@ -3577,6 +3578,7 @@ function renderRpeMatrixTable(profile) {
       localStorage.setItem('apex_last_sync_timestamp', String(doneTs));
       localStorage.setItem('apex_last_sync_timestamp_prev', String(doneTs));
       localStorage.setItem('apex_has_unsynced_changes', 'false');
+      localStorage.setItem('apex_pending_edits_count', '0');
       state.syncStatus = 'synced';
       if (isManual) {
         const kb = Math.round(finalFingerprint.length / 1024);
@@ -3682,6 +3684,7 @@ function renderRpeMatrixTable(profile) {
           cloudSyncTimeout = null;
         }
         localStorage.setItem('apex_has_unsynced_changes', 'false');
+      localStorage.setItem('apex_pending_edits_count', '0');
         localStorage.setItem('apex_last_sync_timestamp_prev', String(Date.now()));
         try { lastPushedPayloadFingerprint = JSON.stringify(buildCompactCloudPayload()); } catch (_) {}
         state.syncStatus = 'synced';
@@ -3711,6 +3714,8 @@ function renderRpeMatrixTable(profile) {
   function queueCloudSync(delayMs = 5000) {
     localStorage.setItem('apex_has_unsynced_changes', 'true');
     localStorage.setItem('apex_last_local_edit', String(Date.now()));
+    const prevPending = Number(localStorage.getItem('apex_pending_edits_count') || 0);
+    localStorage.setItem('apex_pending_edits_count', String(prevPending + 1));
     if (!state.user) return;
     if (cloudSyncTimeout) clearTimeout(cloudSyncTimeout);
     state.syncStatus = 'syncing';
@@ -3743,6 +3748,261 @@ function renderRpeMatrixTable(profile) {
       window.pushToCloud(false);
     }
   }, 60000);
+
+
+  function getCloudSyncTelemetry() {
+    const lastTs = Number(localStorage.getItem('apex_last_sync_timestamp') || 0);
+    const hasUnsynced = localStorage.getItem('apex_has_unsynced_changes') === 'true';
+    const pendingCount = hasUnsynced ? Math.max(1, Number(localStorage.getItem('apex_pending_edits_count') || 1)) : 0;
+    let lastSyncRel = 'Never synced';
+    let lastSyncClock = '';
+    if (lastTs > 0) {
+      const diffSec = Math.max(0, Math.floor((Date.now() - lastTs) / 1000));
+      if (diffSec < 60) lastSyncRel = `${diffSec}s ago`;
+      else if (diffSec < 3600) lastSyncRel = `${Math.floor(diffSec / 60)}m ago`;
+      else if (diffSec < 86400) lastSyncRel = `${Math.floor(diffSec / 3600)}h ago`;
+      else lastSyncRel = `${Math.floor(diffSec / 86400)}d ago`;
+      try {
+        const dt = new Date(lastTs);
+        lastSyncClock = dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      } catch (_) {}
+    }
+    return {
+      lastSyncTs: lastTs,
+      lastSyncRel,
+      lastSyncClock,
+      pendingCount,
+      hasUnsynced,
+      syncStatus: state.syncStatus || 'offline'
+    };
+  }
+
+  function analyzePersonalRpeCalibration() {
+    const liftSamples = {};
+    let totalSamples = 0;
+    let weightedDeltaSum = 0;
+
+    Object.keys(state.dayLogs || {}).forEach(dKey => {
+      const exs = state.dayLogs[dKey]?.workout?.exercises;
+      if (!Array.isArray(exs)) return;
+      exs.forEach(exObj => {
+        if (!exObj || !exObj.exercise) return;
+        const meta = getExMeta(exObj.exercise);
+        if (!meta.w || !meta.r) return;
+        const cleanMods = sanitizeModifiers(exObj.modifiers || []);
+        const vKey = getVariantKey(exObj.exercise, cleanMods);
+        const refE1 = Number(state.e1rms?.[vKey] || state.anchorE1rms?.[vKey] || state.e1rms?.[exObj.exercise] || 0);
+        if (refE1 <= 0) return;
+
+        (exObj.sets || []).forEach(s => {
+          if (!s || !s.done) return;
+          const w = Number(s.actualWeight) || 0;
+          const r = Number(s.actualReps) || 0;
+          const rpe = Number(s.actualRpe) || 0;
+          if (w <= 0 || r < 6 || r > 20 || rpe < 8.0 || rpe > 10.0) return;
+
+          const actualPct = (w / refE1) * 100;
+          const expectedPct = getPct(r, rpe);
+          if (actualPct < 35 || actualPct > 105) return;
+
+          const delta = Math.max(-12, Math.min(12, actualPct - expectedPct));
+          totalSamples++;
+          weightedDeltaSum += delta;
+
+          if (!liftSamples[vKey]) liftSamples[vKey] = { lift: vKey, count: 0, deltaSum: 0 };
+          liftSamples[vKey].count++;
+          liftSamples[vKey].deltaSum += delta;
+        });
+      });
+    });
+
+    const meanDelta = totalSamples > 0 ? Math.round((weightedDeltaSum / totalSamples) * 10) / 10 : 0;
+    let profileType = 'Insufficient Data';
+    let badge = 'bg-slate-800 text-slate-300 border-sub';
+    let summary = 'Log at least 5 high-rep sets (6–20 reps @8.0–10.0) to calibrate your personal rep-decay curve.';
+    let slopeFactor = 1.0;
+
+    if (totalSamples >= 5) {
+      // Positive delta => athlete lifts a higher % of 1RM at high reps (endurance-biased, shallower decay)
+      // Negative delta => athlete drops off faster at high reps (fast-twitch, steeper decay)
+      slopeFactor = Math.max(0.75, Math.min(1.25, Math.round((1 - (meanDelta * 0.025)) * 100) / 100));
+      if (meanDelta >= 1.5) {
+        profileType = 'Endurance-Biased';
+        badge = 'bg-teal-500/20 text-teal-300 border-teal-500/50';
+        summary = `You average +${meanDelta.toFixed(1)}% higher load than predicted on 6–20 rep sets. A shallower rep-decay curve will keep hypertrophy targets from feeling too light.`;
+      } else if (meanDelta <= -1.5) {
+        profileType = 'Fast-Twitch / Neural';
+        badge = 'bg-indigo-500/20 text-indigo-300 border-indigo-500/50';
+        summary = `Your strength drops ${Math.abs(meanDelta).toFixed(1)}% faster than predicted on 6–20 rep sets. A steeper rep-decay curve will prevent RPE overshoots on volume work.`;
+      } else {
+        profileType = 'Well-Calibrated';
+        badge = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50';
+        summary = `Your logged high-rep sets track within ${meanDelta >= 0 ? '+' : ''}${meanDelta.toFixed(1)}% of your active RPE chart.`;
+      }
+    }
+
+    const perLift = Object.values(liftSamples)
+      .filter(x => x.count >= 2)
+      .map(x => {
+        const avgD = Math.round((x.deltaSum / x.count) * 10) / 10;
+        const bias = avgD >= 1.5 ? 'Endurance' : (avgD <= -1.5 ? 'Fast-Twitch' : 'Balanced');
+        return { lift: x.lift, count: x.count, avgDelta: avgD, bias };
+      })
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+
+    return {
+      ready: totalSamples >= 5,
+      totalSamples,
+      meanDelta,
+      profileType,
+      badge,
+      summary,
+      slopeFactor,
+      perLift
+    };
+  }
+
+  function runDataHealthScan() {
+    let nonIsoDates = 0;
+    let malformedSets = 0;
+    let badAnchors = 0;
+    let dupPrs = 0;
+    const details = [];
+
+    // 1. Scan dayLogs for non-ISO keys & malformed sets
+    const isoSeen = new Set();
+    Object.keys(state.dayLogs || {}).forEach(k => {
+      const norm = normalizeDateKey(k);
+      if (norm !== k || isoSeen.has(norm)) {
+        nonIsoDates++;
+      }
+      isoSeen.add(norm);
+      const exs = state.dayLogs[k]?.workout?.exercises;
+      if (exs && Array.isArray(exs)) {
+        exs.forEach(ex => {
+          if (!ex || !Array.isArray(ex.sets)) {
+            malformedSets++;
+            return;
+          }
+          if (ex.densityRunning || ex.timedRunning) malformedSets++;
+          ex.sets.forEach(s => {
+            if (!s) { malformedSets++; return; }
+            if (s.lapRunning) malformedSets++;
+            if (isNaN(Number(s.actualWeight || 0)) || isNaN(Number(s.actualReps || 0))) malformedSets++;
+            if (s.actualRpe && Math.abs((Number(s.actualRpe) * 2) - Math.round(Number(s.actualRpe) * 2)) > 0.01) malformedSets++;
+          });
+        });
+      }
+    });
+
+    // 2. Scan e1rms & anchorE1rms for invalid/orphaned values
+    [state.e1rms, state.anchorE1rms].forEach(mapObj => {
+      if (!mapObj || typeof mapObj !== 'object') return;
+      Object.entries(mapObj).forEach(([k, v]) => {
+        if (!String(k || '').trim() || isNaN(Number(v)) || Number(v) <= 0) badAnchors++;
+      });
+    });
+
+    // 3. Scan prLedger for duplicate records
+    const prSigs = new Set();
+    (state.prLedger || []).forEach(pr => {
+      if (!pr || !pr.lift) { dupPrs++; return; }
+      const sig = `${normalizeDateKey(pr.date)}_${pr.lift}_${pr.newVal}`;
+      if (prSigs.has(sig)) dupPrs++;
+      else prSigs.add(sig);
+    });
+
+    if (nonIsoDates) details.push(`${nonIsoDates} non-ISO or duplicate date key(s) in dayLogs`);
+    if (malformedSets) details.push(`${malformedSets} malformed set(s) or stuck timer flag(s)`);
+    if (badAnchors) details.push(`${badAnchors} invalid or zeroed e1RM anchor(s)`);
+    if (dupPrs) details.push(`${dupPrs} duplicate or malformed PR ledger row(s)`);
+
+    const totalIssues = nonIsoDates + malformedSets + badAnchors + dupPrs;
+    return {
+      scannedAt: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      totalIssues,
+      nonIsoDates,
+      malformedSets,
+      badAnchors,
+      dupPrs,
+      details
+    };
+  }
+
+  function repairDataHealthIssues() {
+    let fixed = 0;
+
+    // 1. Normalize & merge dayLogs date keys
+    const normLogs = {};
+    Object.keys(state.dayLogs || {}).forEach(k => {
+      const nk = normalizeDateKey(k);
+      if (nk !== k) fixed++;
+      if (normLogs[nk]) {
+        const merged = mergeDayLogs({ [nk]: normLogs[nk] }, { [nk]: state.dayLogs[k] });
+        normLogs[nk] = merged[nk];
+        fixed++;
+      } else {
+        normLogs[nk] = state.dayLogs[k];
+      }
+    });
+    state.dayLogs = normLogs;
+
+    // 2. Clean malformed sets & stuck timer flags
+    Object.keys(state.dayLogs).forEach(k => {
+      const exs = state.dayLogs[k]?.workout?.exercises;
+      if (!Array.isArray(exs)) return;
+      exs.forEach(ex => {
+        if (!ex) return;
+        if (ex.densityRunning) { ex.densityRunning = false; fixed++; }
+        if (ex.timedRunning) { ex.timedRunning = false; fixed++; }
+        ex.densityTimerObj = null;
+        ex.timedTimerObj = null;
+        if (!Array.isArray(ex.sets)) { ex.sets = []; fixed++; return; }
+        ex.sets = ex.sets.filter(Boolean).map(s => {
+          const next = { ...s };
+          if (next.lapRunning) { next.lapRunning = false; fixed++; }
+          next.lapTimerObj = null;
+          if (isNaN(Number(next.actualWeight || 0))) { next.actualWeight = 0; fixed++; }
+          if (isNaN(Number(next.actualReps || 0))) { next.actualReps = 0; fixed++; }
+          if (next.actualRpe) {
+            const q = roundRpe(next.actualRpe);
+            if (Math.abs(Number(next.actualRpe) - q) > 0.01) { next.actualRpe = q; fixed++; }
+          }
+          return next;
+        });
+      });
+    });
+
+    // 3. Prune invalid anchors
+    [state.e1rms, state.anchorE1rms].forEach(mapObj => {
+      if (!mapObj || typeof mapObj !== 'object') return;
+      Object.keys(mapObj).forEach(k => {
+        if (!String(k || '').trim() || isNaN(Number(mapObj[k])) || Number(mapObj[k]) <= 0) {
+          delete mapObj[k];
+          fixed++;
+        }
+      });
+    });
+
+    // 4. Deduplicate PR ledger
+    if (Array.isArray(state.prLedger)) {
+      const seen = new Set();
+      const cleaned = [];
+      state.prLedger.forEach(pr => {
+        if (!pr || !pr.lift) { fixed++; return; }
+        const nDate = normalizeDateKey(pr.date);
+        const sig = `${nDate}_${pr.lift}_${pr.newVal}`;
+        if (seen.has(sig)) { fixed++; return; }
+        seen.add(sig);
+        cleaned.push({ ...pr, date: nDate });
+      });
+      state.prLedger = cleaned;
+    }
+
+    persist();
+    return fixed;
+  }
 
     window.apexCore = {
       APP_VERSION,
@@ -3789,6 +4049,10 @@ function renderRpeMatrixTable(profile) {
       formatIsoDate,
       normalizeDateKey,
       queueCloudSync,
+      getCloudSyncTelemetry,
+      analyzePersonalRpeCalibration,
+      runDataHealthScan,
+      repairDataHealthIssues,
       monthNames,
       availablePhases,
       availableThemes,

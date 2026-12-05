@@ -124,7 +124,8 @@
         const twoWksBounds = getCalendarWeekBounds(-2);
 
         const activeVolumeMode = state.analyticsVolumeMicrocycle || 'cur_cal_week';
-        const volScores = getCalendarMicrocycleVolume(activeVolumeMode);
+        const activeVolumeWeighting = state.analyticsVolumeWeighting || 'raw';
+        const volScores = getCalendarMicrocycleVolume(activeVolumeMode, activeVolumeWeighting);
 
         const lifterType = state.profile?.lifterType || 'Natural';
         const thresholds = landmarkThresholds[lifterType] || landmarkThresholds.Natural || {};
@@ -622,13 +623,25 @@
                     </div>
                     <div class="text-[9px] text-slate-400 mt-0.5">Calendar week (Mon-Sun) aggregated sets vs. calorie-adjusted thresholds (${lifterType})</div>
                   </div>
-                  <select onchange="appActions.setVolumeMicrocycle(this.value)" class="w-full sm:w-auto bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 text-xs focus:outline-none font-bold">
-                    <option value="cur_cal_week" ${activeVolumeMode === 'cur_cal_week' ? 'selected' : ''}>Current Microcycle (${curCalBounds.rangeLabel})</option>
-                    <option value="prev_cal_week" ${activeVolumeMode === 'prev_cal_week' ? 'selected' : ''}>Previous Microcycle (${prevCalBounds.rangeLabel})</option>
-                    <option value="two_wks_ago" ${activeVolumeMode === 'two_wks_ago' ? 'selected' : ''}>2 Wks Ago (${twoWksBounds.rangeLabel})</option>
-                    <option value="last_30" ${activeVolumeMode === 'last_30' ? 'selected' : ''}>Last 30 Calendar Days</option>
-                  </select>
+                  <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end">
+                    <div class="flex bg-input p-0.5 rounded-xl border border-sub text-[10px]">
+                      <button type="button" onclick="appActions.setVolumeWeighting('raw')" class="px-2 py-1 rounded-lg font-bold transition tactile ${activeVolumeWeighting === 'raw' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Raw</button>
+                      <button type="button" onclick="appActions.setVolumeWeighting('effective')" class="px-2 py-1 rounded-lg font-bold transition tactile ${activeVolumeWeighting === 'effective' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Effective (RPE)</button>
+                    </div>
+                    <select onchange="appActions.setVolumeMicrocycle(this.value)" class="flex-1 sm:flex-initial bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 text-xs focus:outline-none font-bold">
+                      <option value="cur_cal_week" ${activeVolumeMode === 'cur_cal_week' ? 'selected' : ''}>Current Microcycle (${curCalBounds.rangeLabel})</option>
+                      <option value="prev_cal_week" ${activeVolumeMode === 'prev_cal_week' ? 'selected' : ''}>Previous Microcycle (${prevCalBounds.rangeLabel})</option>
+                      <option value="two_wks_ago" ${activeVolumeMode === 'two_wks_ago' ? 'selected' : ''}>2 Wks Ago (${twoWksBounds.rangeLabel})</option>
+                      <option value="last_30" ${activeVolumeMode === 'last_30' ? 'selected' : ''}>Last 30 Calendar Days</option>
+                    </select>
+                  </div>
                 </div>
+                ${activeVolumeWeighting === 'effective' ? `
+                  <div class="px-2.5 py-1.5 rounded-xl bg-input/70 border border-sub/70 text-[9.5px] text-slate-300 flex flex-wrap justify-between items-center gap-1">
+                    <span class="text-accent font-bold uppercase">RPE-Weighted Effective Sets</span>
+                    <span class="text-slate-400">@8.0+ = 1.0 • @7.5 = 0.9 • @7.0 = 0.8 • @6.0 = 0.5 • &lt;6.0 = 0.35</span>
+                  </div>
+                ` : ''}
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   ${volumeBarsHtml}
@@ -670,6 +683,42 @@
             ` : ''}
           ${activeTab === 'tools' ? `
             <div class="space-y-4 font-mono">
+              ${(() => {
+                const cal = core.analyzePersonalRpeCalibration ? core.analyzePersonalRpeCalibration() : null;
+                if (!cal) return '';
+                return `
+                  <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 text-xs shadow-xl">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                      <div>
+                        <span class="text-[10px] text-accent font-bold uppercase">Personal RPE Curve Auto-Calibration</span>
+                        <div class="text-[9px] text-slate-400">Audits logged 6–20 rep sets (@8.0–10.0) against your active RPE chart (${cal.totalSamples} sets)</div>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-xl border text-[10px] font-bold ${cal.badge}">${cal.profileType}</span>
+                    </div>
+
+                    <div class="text-[10.5px] text-slate-200 bg-input/70 px-3 py-2 rounded-xl border border-sub/60 leading-relaxed">
+                      ${cal.summary}
+                    </div>
+
+                    ${cal.perLift.length ? `
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        ${cal.perLift.map(item => `
+                          <div class="bg-input px-2.5 py-1.5 rounded-xl border border-sub flex justify-between items-center text-[10px]">
+                            <span class="font-bold text-white truncate pr-2">${item.lift} <span class="text-[9px] text-slate-500 font-normal">(${item.count})</span></span>
+                            <span class="shrink-0 font-bold ${item.avgDelta >= 1.5 ? 'text-teal-300' : (item.avgDelta <= -1.5 ? 'text-indigo-300' : 'text-emerald-400')}">${item.avgDelta >= 0 ? '+' : ''}${item.avgDelta.toFixed(1)}% • ${item.bias}</span>
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+
+                    ${cal.ready ? `
+                      <button type="button" onclick="appActions.generateFittedRpeProfile()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs shadow tactile">
+                        ⚡ Generate &amp; Activate Fitted RPE Profile (${cal.slopeFactor.toFixed(2)}x Decay)
+                      </button>
+                    ` : ''}
+                  </div>
+                `;
+              })()}
               ${renderCustomRpeTool()}
             </div>
           ` : ''}

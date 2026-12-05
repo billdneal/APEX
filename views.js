@@ -621,7 +621,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     };
   }
 
-  function getCalendarMicrocycleVolume(modeKey = 'cur_cal_week') {
+  function getCalendarMicrocycleVolume(modeKey = 'cur_cal_week', weighting = 'raw') {
     const totals = {};
     muscleGroupTaxonomy.forEach(m => totals[m] = 0);
 
@@ -645,6 +645,18 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       endEpoch = Date.now();
     }
 
+    const rpeWeight = (s) => {
+      if (weighting !== 'effective') return 1.0;
+      const rpe = Number(s?.actualRpe || s?.rpe || 0);
+      if (!rpe || isNaN(rpe)) return 0.85;
+      if (rpe >= 8.0) return 1.0;
+      if (rpe >= 7.5) return 0.9;
+      if (rpe >= 7.0) return 0.8;
+      if (rpe >= 6.5) return 0.65;
+      if (rpe >= 6.0) return 0.5;
+      return 0.35;
+    };
+
     Object.keys(state.dayLogs || {}).forEach(dKey => {
       const epoch = dateKeyToEpoch(dKey);
       if (epoch < startEpoch || epoch > endEpoch) return;
@@ -652,12 +664,13 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       const workout = state.dayLogs[dKey]?.workout;
       if (workout && Array.isArray(workout.exercises)) {
         workout.exercises.forEach(exObj => {
-          const completedSets = (exObj.sets || []).filter(s => s && s.done).length;
-          if (completedSets > 0) {
+          const doneSets = (exObj.sets || []).filter(s => s && s.done);
+          if (doneSets.length > 0) {
+            const weightedSetCount = doneSets.reduce((sum, s) => sum + rpeWeight(s), 0);
             const attribution = exerciseMuscleMap[exObj.exercise] || { 'Back / Lats': 1.0 };
             Object.keys(attribution).forEach(muscle => {
               if (totals[muscle] !== undefined) {
-                totals[muscle] += completedSets * (attribution[muscle] || 0);
+                totals[muscle] += weightedSetCount * (attribution[muscle] || 0);
               }
             });
           }
@@ -3332,13 +3345,30 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 </div>
               ` : ''}
 
-              ${state.user ? `
+              ${state.user ? (() => {
+                const tel = core.getCloudSyncTelemetry
+                  ? core.getCloudSyncTelemetry()
+                  : { lastSyncRel: 'Unknown', lastSyncClock: '', pendingCount: 0, hasUnsynced: false };
+                return `
                 <div class="space-y-2">
-                  <div class="p-2.5 bg-input rounded-2xl border border-sub">
-                    <div class="text-[10px] text-slate-400">Account Logged In:</div>
-                    <div class="text-emerald-400 font-bold truncate">${state.user.email}</div>
-                    <div class="text-[9px] text-blue-400 mt-0.5">⚡ Realtime Sync Active</div>
-                  </div>
+                  <div class="p-2.5 bg-input rounded-2xl border border-sub space-y-2">
+                    <div>
+                      <div class="text-[10px] text-slate-400">Account Logged In:</div>
+                      <div class="text-emerald-400 font-bold truncate">${state.user.email}</div>
+                      <div class="text-[9px] text-blue-400 mt-0.5">⚡ Realtime Sync Active</div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-sub/60 text-center">
+                      <div class="bg-card-sub p-1.5 rounded-xl border border-sub">
+                        <div class="text-[8px] text-slate-400 uppercase font-bold">Last Synced</div>
+                        <div class="text-[10.5px] font-bold text-white mt-0.5">${tel.lastSyncRel}${tel.lastSyncClock ? ` <span class="text-[8.5px] text-slate-400 font-normal">(${tel.lastSyncClock})</span>` : ''}</div>
+                      </div>
+                      <div class="bg-card-sub p-1.5 rounded-xl border border-sub">
+                        <div class="text-[8px] text-slate-400 uppercase font-bold">Pending Edits</div>
+                        <div class="text-[10.5px] font-bold mt-0.5 ${tel.pendingCount > 0 ? 'text-accent' : 'text-emerald-400'}">${tel.pendingCount > 0 ? `${tel.pendingCount} queued` : '0 pending'}</div>
+                      </div>
+                    </div>
+                  </div>`;
+              })() + `
                   <button type="button" onclick="window.pushToCloud(true)" class="w-full py-2.5 bg-emerald-600 font-bold rounded-2xl text-white tactile shadow-md">
                     Force Sync to Cloud &rarr;
                   </button>

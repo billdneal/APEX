@@ -3660,6 +3660,71 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
     },
     setAnalyticsMicrocycle(val) { state.analyticsMicrocycle = val; safeRender(); },
 
+    setVolumeWeighting(mode) {
+      state.analyticsVolumeWeighting = (mode === 'effective') ? 'effective' : 'raw';
+      safeRender();
+    },
+
+    generateFittedRpeProfile() {
+      const cal = core.analyzePersonalRpeCalibration ? core.analyzePersonalRpeCalibration() : null;
+      if (!cal || !cal.ready) {
+        showToast('Need at least 5 logged high-rep sets (6–20r @8.0+) to auto-calibrate.');
+        return;
+      }
+      const factor = Number(cal.slopeFactor) || 1.0;
+      const base = {};
+      Object.keys(DEFAULT_HIGH_CAPACITY_BASE).forEach(repKey => {
+        const rep = Number(repKey);
+        base[rep] = {};
+        Object.keys(DEFAULT_HIGH_CAPACITY_BASE[rep]).forEach(rpeKey => {
+          const rpe = Number(rpeKey);
+          const origPct = DEFAULT_HIGH_CAPACITY_BASE[rep][rpe];
+          const dropFrom100 = 100.0 - origPct;
+          const fitted = Math.max(40.0, Math.min(100.0, Math.round((100.0 - (dropFrom100 * factor)) * 10) / 10));
+          base[rep][rpe] = fitted;
+        });
+      });
+
+      const tag = cal.profileType === 'Endurance-Biased'
+        ? 'Endurance'
+        : (cal.profileType === 'Fast-Twitch / Neural' ? 'Fast-Twitch' : 'Balanced');
+      const newId = 'rpe_fitted_' + Date.now();
+      const newProf = {
+        id: newId,
+        name: `Personal Fitted (${tag})`,
+        matrix: extendRpeMatrix(base, 50)
+      };
+      if (!state.rpeProfiles) state.rpeProfiles = {};
+      state.rpeProfiles[newId] = newProf;
+      state.activeRpeProfileId = newId;
+      state.editingRpeProfile = JSON.parse(JSON.stringify(newProf));
+      persist();
+      triggerCloudSync(1500);
+      triggerHaptic(50);
+      showToast(`Created & activated "${newProf.name}" (slope ${factor.toFixed(2)}x)`);
+      safeRender();
+    },
+
+    runDataHealthCheck() {
+      if (typeof core.runDataHealthScan !== 'function') return;
+      const report = core.runDataHealthScan();
+      state.dataHealthReport = report;
+      showToast(report.totalIssues === 0
+        ? '✓ Data Health Check: All clear (0 issues found)'
+        : `Data Health Check: ${report.totalIssues} issue${report.totalIssues === 1 ? '' : 's'} detected`);
+      safeRender();
+    },
+
+    repairDataHealth() {
+      if (typeof core.repairDataHealthIssues !== 'function') return;
+      const fixed = core.repairDataHealthIssues();
+      state.dataHealthReport = core.runDataHealthScan ? core.runDataHealthScan() : { totalIssues: 0, details: [] };
+      if (typeof window.pushToCloud === 'function') window.pushToCloud(false);
+      triggerHaptic(50);
+      showToast(fixed > 0 ? `✓ Repaired ${fixed} data issue${fixed === 1 ? '' : 's'} & synced` : 'Data is already clean');
+      safeRender();
+    },
+
     // Data Backup, Migration & CSV Export
     exportBackup() {
       const backupData = {
