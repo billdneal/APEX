@@ -927,6 +927,118 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     navigate(screen, e) { if (e?.stopPropagation) e.stopPropagation(); state.screen = screen; state.drawerOpen = false; safeRender(); },
     changeMonth(delta) { state.month += delta; if (state.month > 11) { state.month = 0; state.year++; } if (state.month < 0) { state.month = 11; state.year--; } safeRender(); },
     jumpToToday() { const t = new Date(); state.year = t.getFullYear(); state.month = t.getMonth(); state.selectedDay = t.getDate(); safeRender(); },
+
+    quickLaunchToday(mode = 'plan') {
+      const t = new Date();
+      state.year = t.getFullYear();
+      state.month = t.getMonth();
+      state.selectedDay = t.getDate();
+      const todayKey = formatIsoDate(state.year, state.month, state.selectedDay);
+      if (state.activeWorkout && state.activeWorkout.length > 0 && state.activeWorkoutDateKey === todayKey) {
+        state.screen = 'logger';
+        safeRender();
+        return;
+      }
+      if (mode === 'review' && state.dayLogs?.[todayKey]?.workout?.done) {
+        window.appActions.viewCompletedSession(todayKey);
+        return;
+      }
+      window.appActions.initStaging({ mode: mode || 'plan' });
+    },
+
+    convertTodayToRecovery() {
+      const t = new Date();
+      state.year = t.getFullYear();
+      state.month = t.getMonth();
+      state.selectedDay = t.getDate();
+      if (state.screen === 'staging') {
+        window.appActions.setStagingRecoveryMode('sets_reps');
+      } else {
+        window.appActions.initStaging({ mode: 'plan', recoveryMode: 'sets_reps' });
+        showToast('Staged Today as Recovery Session (½ Sets & Reps)');
+      }
+    },
+
+    insertDeloadWeekNow() {
+      if (!Array.isArray(state.mesocycle)) state.mesocycle = [];
+      const curIdx = Math.min(Math.max(0, Number(state.activeBlockIdx) || 0), state.mesocycle.length);
+      if (state.mesocycle[curIdx]?.phase === 'Deload') {
+        state.activeWeek = 1;
+        persist();
+        showToast('Already on a Deload block (Week 1).');
+        safeRender();
+        return;
+      }
+      state.mesocycle.splice(curIdx, 0, {
+        id: Date.now(),
+        phase: 'Deload',
+        weeks: 1,
+        progressionMode: 'load',
+        rpeCap: 6.5,
+        notes: 'Inserted 1-week systemic fatigue deload'
+      });
+      state.activeBlockIdx = curIdx;
+      state.activeWeek = 1;
+      state.savedStaged = {};
+      persist();
+      window.pushToCloud(false);
+      triggerHaptic(60);
+      showToast('Inserted 1-Week Deload Block (RPE Cap @6.5)');
+      safeRender();
+    },
+
+    openQuickJump() {
+      state.quickJumpModal = { open: true, query: '' };
+      safeRender();
+      setTimeout(() => {
+        const inp = document.getElementById('apex-quick-jump-input');
+        if (inp) inp.focus();
+      }, 30);
+    },
+
+    closeQuickJump() {
+      if (state.quickJumpModal) state.quickJumpModal.open = false;
+      safeRender();
+    },
+
+    setQuickJumpQuery(q) {
+      if (!state.quickJumpModal) state.quickJumpModal = { open: true, query: '' };
+      state.quickJumpModal.query = String(q || '');
+      const listEl = document.getElementById('apex-quick-jump-list');
+      if (listEl && typeof window.renderQuickJumpListItems === 'function') {
+        listEl.innerHTML = window.renderQuickJumpListItems(state.quickJumpModal.query);
+      } else {
+        safeRender();
+      }
+    },
+
+    runQuickJump(targetId) {
+      if (state.quickJumpModal) state.quickJumpModal.open = false;
+      if (targetId === 'coach') {
+        if (typeof window.appActions.toggleCoachDrawer === 'function') window.appActions.toggleCoachDrawer();
+        return;
+      }
+      if (targetId === 'today') {
+        window.appActions.quickLaunchToday('plan');
+        return;
+      }
+      window.appActions.navigate(targetId);
+    },
+
+    logNextOpenSet() {
+      if (state.screen !== 'logger' || !Array.isArray(state.activeWorkout)) return false;
+      for (let exIdx = 0; exIdx < state.activeWorkout.length; exIdx++) {
+        const sets = state.activeWorkout[exIdx]?.sets || [];
+        for (let sIdx = 0; sIdx < sets.length; sIdx++) {
+          if (sets[sIdx] && !sets[sIdx].done) {
+            window.appActions.logSet(exIdx, sIdx);
+            showToast(`Logged ${state.activeWorkout[exIdx].exercise} S${sIdx + 1}`);
+            return true;
+          }
+        }
+      }
+      return false;
+    },
 // RPE Chart Actions
   selectRpeProfile(id) {
     state.activeRpeProfileId = id;
@@ -1775,10 +1887,25 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       if (!ex || ex.sets.length <= 1) return;
       const targetSet = ex.sets[sIdx];
       const doDelete = () => {
+        const snapshot = { ...ex.sets[sIdx], lapRunning: false, lapTimerObj: null };
         clearInterval(ex.sets[sIdx]?.lapTimerObj);
         ex.sets.splice(sIdx, 1);
         persist();
         triggerCloudSync(2000);
+        showToast(`Deleted S${sIdx + 1} (${ex.exercise})`, {
+          undoLabel: 'Undo',
+          duration: 5000,
+          onUndo: () => {
+            const curEx = state.activeWorkout?.[exIdx];
+            if (!curEx || !Array.isArray(curEx.sets)) return;
+            const insertAt = Math.min(sIdx, curEx.sets.length);
+            curEx.sets.splice(insertAt, 0, snapshot);
+            if (snapshot.done) recalculateExerciseTelemetry(exIdx, insertAt, { playAlerts: false });
+            persist();
+            triggerCloudSync(1500);
+            safeRender();
+          }
+        });
       };
       if (targetSet?.done) {
         apexConfirm('Delete Logged Set', `Delete logged Set ${sIdx + 1} (${targetSet.actualWeight || 0} lbs x ${targetSet.actualReps || 0}r) from ${ex.exercise}?`, doDelete);
@@ -1889,9 +2016,25 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     },
 
     clearRestCountdown() {
+      const prevTarget = Number(state.restCountdownTarget) || 0;
+      const prevTotal = Number(state.restCountdownTotal) || 90;
+      const prevSecs = Math.max(0, Math.ceil((prevTarget - Date.now()) / 1000));
       state.restCountdownTarget = 0;
       state.restCountdownSecs = 0;
       state.restCountdownChimed = true;
+      if (prevSecs > 2) {
+        showToast('Rest countdown cleared', {
+          undoLabel: 'Undo',
+          duration: 5000,
+          onUndo: () => {
+            state.restCountdownTotal = prevTotal;
+            state.restCountdownSecs = prevSecs;
+            state.restCountdownTarget = Date.now() + (prevSecs * 1000);
+            state.restCountdownChimed = false;
+            safeRender();
+          }
+        });
+      }
       safeRender();
     },
 
@@ -3537,4 +3680,29 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
       safeRender();
     }
   });
+
+  // Desktop Keyboard Shortcuts (Ctrl/Cmd+K Quick Jump, Esc Close, Enter Log Next Set)
+  if (!window._apexKeybindsInstalled) {
+    window._apexKeybindsInstalled = true;
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (state.quickJumpModal?.open) window.appActions.closeQuickJump();
+        else window.appActions.openQuickJump();
+        return;
+      }
+      if (e.key === 'Escape' && state.quickJumpModal?.open) {
+        e.preventDefault();
+        window.appActions.closeQuickJump();
+        return;
+      }
+      if (e.key === 'Enter' && state.screen === 'logger' && !state.quickJumpModal?.open && !state.finishModal?.open && !state.modal?.open && !state.plannerModal?.open && !state.confirmModal?.open) {
+        const tag = (document.activeElement?.tagName || '').toUpperCase();
+        if (!['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(tag)) {
+          e.preventDefault();
+          window.appActions.logNextOpenSet();
+        }
+      }
+    });
+  }
 })();

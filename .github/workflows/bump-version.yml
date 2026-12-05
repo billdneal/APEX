@@ -9,6 +9,8 @@ on:
       - 'engine.js'
       - 'actions.js'
       - 'views.js'
+      - 'views-manage.js'
+      - 'views-insights.js'
       - 'nutrition.js'
       - 'index.html'
 
@@ -58,7 +60,7 @@ jobs:
 
             if (fs.existsSync("index.html")) {
               let html = fs.readFileSync("index.html", "utf8");
-              html = html.replace(/(core|engine|actions|views|nutrition)\.js(\?v=[0-9.]+)?/g, `$1.js?v=${newV}`);
+              html = html.replace(/(core|engine|actions|views|views-manage|views-insights|nutrition)\.js(\?v=[0-9.]+)?/g, `$1.js?v=${newV}`);
               fs.writeFileSync("index.html", html);
             }
 

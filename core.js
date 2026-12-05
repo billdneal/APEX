@@ -1905,13 +1905,39 @@ function persist() {
   return `${ex} [${sorted.join(', ')}]`;
 }
 
-    function showToast(msg) {
-      state.toastMsg = msg;
+    let _toastTimer = null;
+    window._apexToastUndo = null;
+    window._apexRunToastUndo = function() {
+      const fn = window._apexToastUndo;
+      window._apexToastUndo = null;
+      state.toastUndoLabel = '';
+      state.toastMsg = '';
+      if (_toastTimer) { clearTimeout(_toastTimer); _toastTimer = null; }
       renderToast();
-      setTimeout(() => {
+      if (typeof fn === 'function') {
+        try { fn(); } catch (e) { console.error('Undo error:', e); }
+      }
+    };
+
+    function showToast(msg, opts = null) {
+      state.toastMsg = msg;
+      if (opts && typeof opts === 'object' && typeof opts.onUndo === 'function') {
+        window._apexToastUndo = opts.onUndo;
+        state.toastUndoLabel = opts.undoLabel || 'Undo';
+      } else {
+        window._apexToastUndo = null;
+        state.toastUndoLabel = '';
+      }
+      renderToast();
+      if (_toastTimer) clearTimeout(_toastTimer);
+      const dur = (opts && Number(opts.duration)) || (window._apexToastUndo ? 5000 : 3500);
+      _toastTimer = setTimeout(() => {
         state.toastMsg = '';
+        state.toastUndoLabel = '';
+        window._apexToastUndo = null;
+        _toastTimer = null;
         renderToast();
-      }, 3500);
+      }, dur);
     }
 
     function renderToast() {
@@ -1922,9 +1948,15 @@ function persist() {
         document.body.appendChild(el);
       }
       if (state.toastMsg) {
-        el.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 border border-blue-500 text-white font-mono text-xs px-4 py-2.5 rounded-2xl shadow-2xl z-50 transition-all duration-300 max-w-[90vw] text-center';
-        el.innerText = state.toastMsg;
-        el.style.display = 'block';
+        el.className = 'fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 bg-slate-900/95 border border-blue-500 text-white font-mono text-xs px-4 py-2.5 rounded-2xl shadow-2xl z-50 transition-all duration-300 max-w-[92vw] flex items-center justify-center gap-3 backdrop-blur-md';
+        const safeMsg = String(state.toastMsg).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        if (window._apexToastUndo) {
+          const safeLbl = String(state.toastUndoLabel || 'Undo').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          el.innerHTML = `<span class="truncate">${safeMsg}</span><button type="button" onclick="window._apexRunToastUndo()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 tactile shadow">${safeLbl}</button>`;
+        } else {
+          el.textContent = state.toastMsg;
+        }
+        el.style.display = 'flex';
       } else {
         el.style.display = 'none';
       }

@@ -7,6 +7,8 @@ const CORE_ASSETS = [
   './engine.js',
   './actions.js',
   './nutrition.js',
+  './views-manage.js',
+'./views-insights.js',
   './views.js',
   './manifest.json',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'
