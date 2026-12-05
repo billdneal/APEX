@@ -13,7 +13,7 @@
 
 (function() {
   try {
-    const APP_VERSION = 'v5.1.9-PWA';
+    const APP_VERSION = 'v5.0.5-PWA';
     const now = new Date();
     const TODAY_YEAR = now.getFullYear();
     const TODAY_MONTH = now.getMonth();
@@ -744,7 +744,7 @@ const defaultEquipmentInventory = {
         anonKey: 'sb_publishable_aEdmPRyoz9zHXj2dQvkepQ_reYfYTpO'
       },
       authModal: { open: false, mode: 'login', email: '', password: '', msg: '', msgType: '' },
-      profile: { age: 40, bodyweight: 196.2, skillLevel: 'Advanced', lifterType: 'Natural' },
+      profile: { age: 40, birthYear: TODAY_YEAR - 40, heightIn: 71, sex: 'Male', trainingBias: 'Powerbuilding', constraintsNote: '', bodyweight: 196.2, skillLevel: 'Advanced', lifterType: 'Natural' },
       mesocycleStartDate: getTodayDateString(),
       mesocycle: [
         { id: 1, phase: 'Accumulation', weeks: 3 },
@@ -1963,6 +1963,27 @@ function persist() {
       return Number(state.profile?.bodyweight || 196.2);
     }
     state.formMetrics.weight = getLatestBodyweight();
+
+    function getAthleteAge() {
+      const by = Number(state.profile?.birthYear);
+      if (by >= 1920 && by <= TODAY_YEAR) return Math.max(10, TODAY_YEAR - by);
+      return Number(state.profile?.age) || 40;
+    }
+
+    function computeDotsScore(totalLbs, bwLbs, sex = 'Male') {
+      const totKg = (Number(totalLbs) || 0) * 0.45359237;
+      const bwKg = Math.min(210, Math.max(40, (Number(bwLbs) || 0) * 0.45359237));
+      if (totKg <= 0 || bwKg <= 0) return 0;
+      const isFemale = String(sex || '').toLowerCase() === 'female';
+      const a = isFemale ? -0.0000010706 : -0.000001093;
+      const b = isFemale ? 0.0005158568 : 0.0007391293;
+      const c = isFemale ? -0.1126655495 : -0.1918759221;
+      const d = isFemale ? 13.6175032 : 24.0900756;
+      const e = isFemale ? -57.96288 : -307.75076;
+      const denom = (a * Math.pow(bwKg, 4)) + (b * Math.pow(bwKg, 3)) + (c * Math.pow(bwKg, 2)) + (d * bwKg) + e;
+      if (denom <= 0) return 0;
+      return Math.round((totKg * (500 / denom)) * 10) / 10;
+    }
 
     function getReadinessScore() {
       const { sleep, pushSoreness, pullSoreness, legSoreness, energy, stress, motivation } = state.formMetrics;
@@ -3633,6 +3654,8 @@ function renderRpeMatrixTable(profile) {
       renderToast,
       getExMeta,
       getLatestBodyweight,
+      getAthleteAge,
+      computeDotsScore,
       getReadinessScore,
       getReadinessBand,
       getRollingReadiness,

@@ -1349,38 +1349,38 @@ function renderBottomNav() {
       const curDeloadPct = Number(bp.deloadPct || recipe?.deloadPct) || 90;
 
       patternFieldsHtml = `
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Load Step Increment (lbs)</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'stepLbs', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-accent font-bold text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Load Step</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'stepLbs', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-accent font-bold text-xs focus:outline-none shrink-0">
             ${[2.5, 5, 10, 15, 20].map(st => `
-              <option value="${st}" ${curStepLbs === st ? 'selected' : ''}>+${st} lbs when ceiling cleared</option>
+              <option value="${st}" ${curStepLbs === st ? 'selected' : ''}>+${st} lbs</option>
             `).join('')}
           </select>
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Stall Reset</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'deloadPct', Number(this.value))" class="w-28 bg-card-sub border border-sub rounded-xl px-2 py-1 text-slate-200 font-bold text-xs focus:outline-none shrink-0">
+            <option value="100" ${curDeloadPct === 100 ? 'selected' : ''}>Hold (100%)</option>
+            <option value="95" ${curDeloadPct === 95 ? 'selected' : ''}>-5% (95%)</option>
+            <option value="90" ${curDeloadPct === 90 ? 'selected' : ''}>-10% (90%)</option>
+          </select>
+        </div>
+
+        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 col-span-2 sm:col-span-1">
           <label class="text-[9px] text-slate-400 font-bold uppercase">Graduation Trigger</label>
           <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'dpMode', this.value)" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-xs focus:outline-none">
-            <option value="all" ${curDpMode === 'all' ? 'selected' : ''}>All Sets Hit Rep Ceiling (Strict)</option>
-            <option value="first" ${curDpMode === 'first' ? 'selected' : ''}>Set 1 Hits Rep Ceiling (Top-Set)</option>
-            <option value="independent" ${curDpMode === 'independent' ? 'selected' : ''}>Independent Per-Set Graduation</option>
+            <option value="all" ${curDpMode === 'all' ? 'selected' : ''}>All Sets Hit Ceiling (Strict)</option>
+            <option value="first" ${curDpMode === 'first' ? 'selected' : ''}>Set 1 Hits Ceiling (Top-Set)</option>
+            <option value="independent" ${curDpMode === 'independent' ? 'selected' : ''}>Independent Per-Set</option>
           </select>
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
+        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 col-span-2 sm:col-span-1">
           <label class="text-[9px] text-slate-400 font-bold uppercase">Set Load Structure</label>
           <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'backoffStep', this.value === 'true')" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-slate-200 font-bold text-xs focus:outline-none">
-            <option value="false" ${!curBackoffStep ? 'selected' : ''}>Uniform Straight Weight Across Sets</option>
+            <option value="false" ${!curBackoffStep ? 'selected' : ''}>Uniform Straight Weight</option>
             <option value="true" ${curBackoffStep ? 'selected' : ''}>Reverse Step Wave (-1 Step/Set)</option>
-          </select>
-        </div>
-
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">2-Session Stall Reset</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'deloadPct', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-slate-200 font-bold text-xs focus:outline-none">
-            <option value="100" ${curDeloadPct === 100 ? 'selected' : ''}>100% (Hold Load Until Cleared)</option>
-            <option value="95" ${curDeloadPct === 95 ? 'selected' : ''}>95% (-5% Micro-Reset)</option>
-            <option value="90" ${curDeloadPct === 90 ? 'selected' : ''}>90% (-10% Deload Reset)</option>
           </select>
         </div>
       `;
@@ -1391,32 +1391,32 @@ function renderBottomNav() {
       const dGoal = Number(bp.repGoal || recipe?.repGoal) || 35;
 
       patternFieldsHtml = `
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Block Countdown Duration</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'defaultMinutes', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-accent font-bold text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Block Time</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'defaultMinutes', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-accent font-bold text-xs focus:outline-none shrink-0">
             ${Array.from({ length: 20 }, (_, i) => i + 1).map(m => `
-              <option value="${m}" ${dMins === m ? 'selected' : ''}>${m}:00 (${m} Min Block)</option>
+              <option value="${m}" ${dMins === m ? 'selected' : ''}>${m}:00 (${m}m)</option>
             `).join('')}
           </select>
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Prescribed Load (% e1RM)</label>
-          <input type="number" step="1" min="40" max="90" value="${dPct}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'targetLoadPct', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-center text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Load (% e1RM)</label>
+          <input type="number" step="1" min="40" max="90" value="${dPct}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'targetLoadPct', Number(this.value))" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-white font-bold text-center text-xs focus:outline-none shrink-0">
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Intra-Block Interval Rest (Sec)</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'intraSetRest', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Interval Rest</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'intraSetRest', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-white font-bold text-xs focus:outline-none shrink-0">
             ${[15, 20, 30, 45, 60, 90].map(sec => `
-              <option value="${sec}" ${dRest === sec ? 'selected' : ''}>${sec} Seconds Pacing</option>
+              <option value="${sec}" ${dRest === sec ? 'selected' : ''}>${sec}s</option>
             `).join('')}
           </select>
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Block Rep Overload Goal</label>
-          <input type="number" step="5" min="10" max="150" value="${dGoal}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'repGoal', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-teal-300 font-bold text-center text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Rep Goal</label>
+          <input type="number" step="5" min="10" max="150" value="${dGoal}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'repGoal', Number(this.value))" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-teal-300 font-bold text-center text-xs focus:outline-none shrink-0">
         </div>
       `;
     } else if (curPattern === 'load_drop' || curPattern === 'reverse_pyramid') {
@@ -1426,26 +1426,26 @@ function renderBottomNav() {
       const drop3Val = Number(bp.drop3Pct || recipe?.drop3Pct) || 30;
 
       patternFieldsHtml = `
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Top / Opener Sets Count</label>
-          <input type="number" min="1" max="4" value="${bp.topSetCount || 1}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'topSetCount', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-center text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Top Sets</label>
+          <input type="number" min="1" max="4" value="${bp.topSetCount || 1}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'topSetCount', Number(this.value))" class="w-16 bg-card-sub border border-sub rounded-xl py-1 text-white font-bold text-center text-xs focus:outline-none shrink-0">
         </div>
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Primary Load Drop %</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'fatigueDropPct', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-accent font-bold text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Load Drop</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'fatigueDropPct', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-accent font-bold text-xs focus:outline-none shrink-0">
             ${[0.03, 0.05, 0.075, 0.10, 0.12, 0.14, 0.15, 0.20].map(d => `
-              <option value="${d}" ${(Math.abs(dropValDec - d) < 0.005) ? 'selected' : ''}>-${Math.round(d * 100)}% Load Drop</option>
+              <option value="${d}" ${(Math.abs(dropValDec - d) < 0.005) ? 'selected' : ''}>-${Math.round(d * 100)}%</option>
             `).join('')}
           </select>
         </div>
         ${curPattern === 'reverse_pyramid' || curScheme === 'Drop Set' ? `
-          <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-            <label class="text-[9px] text-slate-400 font-bold uppercase">Step 2 Drop Offset (%)</label>
-            <input type="number" step="5" min="5" max="50" value="${drop2Val}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'drop2Pct', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-slate-200 font-bold text-center text-xs focus:outline-none">
+          <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+            <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Step 2 Drop %</label>
+            <input type="number" step="5" min="5" max="50" value="${drop2Val}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'drop2Pct', Number(this.value))" class="w-16 bg-card-sub border border-sub rounded-xl py-1 text-slate-200 font-bold text-center text-xs focus:outline-none shrink-0">
           </div>
-          <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-            <label class="text-[9px] text-slate-400 font-bold uppercase">Step 3 Drop Offset (%)</label>
-            <input type="number" step="5" min="10" max="60" value="${drop3Val}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'drop3Pct', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-slate-200 font-bold text-center text-xs focus:outline-none">
+          <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+            <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Step 3 Drop %</label>
+            <input type="number" step="5" min="10" max="60" value="${drop3Val}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'drop3Pct', Number(this.value))" class="w-16 bg-card-sub border border-sub rounded-xl py-1 text-slate-200 font-bold text-center text-xs focus:outline-none shrink-0">
           </div>
         ` : ''}
       `;
@@ -1455,22 +1455,22 @@ function renderBottomNav() {
       const w2Rpe = roundRpe(bp.wave2TopRpe || recipe?.wave2TopRpe || 9.0);
 
       patternFieldsHtml = `
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">RPE Step Delta Per Set</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'rpeStepDelta', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-indigo-300 font-bold text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">RPE Step / Set</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'rpeStepDelta', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-indigo-300 font-bold text-xs focus:outline-none shrink-0">
             ${[0.0, 0.5, 1.0].map(step => `
-              <option value="${step}" ${(stepDelta === step) ? 'selected' : ''}>+${step.toFixed(1)} RPE per Set</option>
+              <option value="${step}" ${(stepDelta === step) ? 'selected' : ''}>+${step.toFixed(1)} RPE</option>
             `).join('')}
           </select>
         </div>
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">${curPattern === 'wave' ? 'Wave 2 Peak RPE' : 'Load Ramp Step (%)'}</label>
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">${curPattern === 'wave' ? 'Wave 2 Peak' : 'Ramp Step %'}</label>
           ${curPattern === 'wave' ? `
-            <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'wave2TopRpe', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-accent font-bold text-xs focus:outline-none">
-              ${[8.0, 8.5, 9.0, 9.5, 10.0].map(r => `<option value="${r}" ${w2Rpe === r ? 'selected' : ''}>@${r.toFixed(1)} Peak</option>`).join('')}
+            <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'wave2TopRpe', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-accent font-bold text-xs focus:outline-none shrink-0">
+              ${[8.0, 8.5, 9.0, 9.5, 10.0].map(r => `<option value="${r}" ${w2Rpe === r ? 'selected' : ''}>@${r.toFixed(1)}</option>`).join('')}
             </select>
           ` : `
-            <input type="number" step="1" min="2" max="20" value="${rampPct}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'rampStepPct', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-center text-xs focus:outline-none">
+            <input type="number" step="1" min="2" max="20" value="${rampPct}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'rampStepPct', Number(this.value))" class="w-16 bg-card-sub border border-sub rounded-xl py-1 text-white font-bold text-center text-xs focus:outline-none shrink-0">
           `}
         </div>
       `;
@@ -1478,13 +1478,13 @@ function renderBottomNav() {
       const goalVal = Number(bp.repGoal || recipe?.repGoal) || 50;
       const pctVal = Number(bp.targetLoadPct || recipe?.targetLoadPct) || 58;
       patternFieldsHtml = `
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Cumulative Rep Goal Target</label>
-          <input type="number" step="5" value="${goalVal}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'repGoal', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-teal-300 font-bold text-center text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Rep Goal</label>
+          <input type="number" step="5" value="${goalVal}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'repGoal', Number(this.value))" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-teal-300 font-bold text-center text-xs focus:outline-none shrink-0">
         </div>
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Prescribed Load (% e1RM)</label>
-          <input type="number" step="1" min="40" max="85" value="${pctVal}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'targetLoadPct', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-center text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Load (% e1RM)</label>
+          <input type="number" step="1" min="40" max="85" value="${pctVal}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'targetLoadPct', Number(this.value))" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-white font-bold text-center text-xs focus:outline-none shrink-0">
         </div>
       `;
     } else if (curPattern === 'rest_pause' || curPattern === 'cluster') {
@@ -1494,43 +1494,43 @@ function renderBottomNav() {
       const miniCount = Number(bp.miniSets || bp.clusters || recipe?.miniSets || recipe?.clusters || bp.baseSets || 4);
 
       patternFieldsHtml = `
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Prescribed Load (% e1RM)</label>
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Load (% e1RM)</label>
           <input type="number" step="0.5" min="40" max="95" value="${clusterPct}" 
             onchange="appActions.updateSchemeBlueprint('${curScheme}', 'targetLoadPct', Number(this.value))" 
-            class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-blue-300 font-bold text-center text-xs focus:outline-none">
+            class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-blue-300 font-bold text-center text-xs focus:outline-none shrink-0">
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Intra-Cluster / Mini-Set Rest</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'intraSetRest', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Intra Rest</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'intraSetRest', Number(this.value))" class="w-20 bg-card-sub border border-sub rounded-xl px-2 py-1 text-white font-bold text-xs focus:outline-none shrink-0">
             ${[10, 15, 20, 25, 30, 45].map(sec => `
-              <option value="${sec}" ${clusterIntraRest === sec ? 'selected' : ''}>${sec} Seconds</option>
+              <option value="${sec}" ${clusterIntraRest === sec ? 'selected' : ''}>${sec}s</option>
             `).join('')}
           </select>
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">${curPattern === 'rest_pause' ? 'Mini-Sets / Failure Clusters' : 'Cluster Bursts'}</label>
-          <input type="number" min="1" max="8" value="${miniCount}" onchange="appActions.updateSchemeBlueprint('${curScheme}', '${curScheme === 'Myo-reps' ? 'miniSets' : (curScheme === 'Rest-Pause (Dogcrapp)' ? 'clusters' : 'baseSets')}', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-center text-xs focus:outline-none">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">${curPattern === 'rest_pause' ? 'Mini-Sets' : 'Bursts'}</label>
+          <input type="number" min="1" max="8" value="${miniCount}" onchange="appActions.updateSchemeBlueprint('${curScheme}', '${curScheme === 'Myo-reps' ? 'miniSets' : (curScheme === 'Rest-Pause (Dogcrapp)' ? 'clusters' : 'baseSets')}', Number(this.value))" class="w-16 bg-card-sub border border-sub rounded-xl py-1 text-white font-bold text-center text-xs focus:outline-none shrink-0">
         </div>
 
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Density Load Penalty</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'densityPenalty', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-xs focus:outline-none">
-            <option value="1.0" ${penalty === 1.0 ? 'selected' : ''}>1.00x (Standard Load)</option>
-            <option value="0.95" ${penalty === 0.95 ? 'selected' : ''}>0.95x (-5% Density)</option>
-            <option value="0.90" ${penalty === 0.90 ? 'selected' : ''}>0.90x (-10% Density)</option>
-            <option value="0.85" ${penalty === 0.85 ? 'selected' : ''}>0.85x (-15% Density)</option>
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+          <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Density Mod</label>
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'densityPenalty', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-white font-bold text-xs focus:outline-none shrink-0">
+            <option value="1.0" ${penalty === 1.0 ? 'selected' : ''}>1.00x (Std)</option>
+            <option value="0.95" ${penalty === 0.95 ? 'selected' : ''}>0.95x (-5%)</option>
+            <option value="0.90" ${penalty === 0.90 ? 'selected' : ''}>0.90x (-10%)</option>
+            <option value="0.85" ${penalty === 0.85 ? 'selected' : ''}>0.85x (-15%)</option>
           </select>
         </div>
       `;
     } else if (curPattern === 'repeats') {
       const stopCap = Number(bp.fatigueStopRpe || recipe?.stopRpe) || 9.0;
       patternFieldsHtml = `
-        <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 sm:col-span-2">
+        <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2 col-span-2">
           <label class="text-[9px] text-slate-400 font-bold uppercase">Fatigue Stop Cap</label>
-          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'fatigueStopRpe', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-rose-300 font-bold text-xs focus:outline-none">
+          <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'fatigueStopRpe', Number(this.value))" class="w-48 bg-card-sub border border-sub rounded-xl px-2.5 py-1 text-rose-300 font-bold text-xs focus:outline-none shrink-0">
             <option value="8.5" ${stopCap === 8.5 ? 'selected' : ''}>Stop Set Ladder at @8.5 RPE</option>
             <option value="9.0" ${stopCap === 9.0 ? 'selected' : ''}>Stop Set Ladder at @9.0 RPE</option>
             <option value="9.5" ${stopCap === 9.5 ? 'selected' : ''}>Stop Set Ladder at @9.5 RPE</option>
@@ -1585,7 +1585,7 @@ function renderBottomNav() {
     const enableRpeProg = (bp.enableRpeProgression !== undefined) ? Boolean(bp.enableRpeProgression) : Boolean(recipe?.enableRpeProgression);
 
     const parametersGridHtml = `
-      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
+      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 col-span-2 sm:col-span-1">
         <label class="text-[9px] text-slate-400 font-bold uppercase">Execution Pattern</label>
         <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'pattern', this.value)" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-xs focus:outline-none">
           <option value="straight" ${curPattern === 'straight' ? 'selected' : ''}>Straight Sets (Uniform)</option>
@@ -1602,43 +1602,43 @@ function renderBottomNav() {
         </select>
       </div>
 
-      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-        <label class="text-[9px] text-slate-400 font-bold uppercase">Total Working Sets</label>
-        <input type="number" min="1" max="12" value="${bp.baseSets || recipe?.setsCount || 3}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'baseSets', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-center text-xs focus:outline-none">
+      <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2 col-span-2 sm:col-span-1">
+        <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Working Sets</label>
+        <input type="number" min="1" max="12" value="${bp.baseSets || recipe?.setsCount || 3}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'baseSets', Number(this.value))" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-white font-bold text-center text-xs focus:outline-none shrink-0">
       </div>
 
-      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 sm:col-span-2">
+      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1.5 col-span-2">
         <div class="flex flex-wrap items-center justify-between gap-1">
-          <label class="text-[9px] text-slate-400 font-bold uppercase">Prescribed Reps / Array & Rep Source</label>
+          <label class="text-[9px] text-slate-400 font-bold uppercase">Prescribed Reps &amp; Source</label>
           <button type="button" onclick="appActions.toggleSchemeRepLock('${curScheme}')" class="px-2 py-0.5 rounded-lg border text-[9px] font-bold transition tactile ${isRepLocked ? 'bg-blue-600/30 border-blue-500 text-blue-300' : 'bg-card-sub border-sub text-slate-300 hover:text-white'}">
-            ${isRepLocked ? `${ic('lock','w-3 h-3 mr-1')}Locked to Blueprint (Tap to Inherit Phase)` : `${ic('refresh','w-3 h-3 mr-1')}Inheriting Phase Matrix (Tap to Lock)`}
+            ${isRepLocked ? `${ic('lock','w-3 h-3 mr-1')}Locked to Blueprint` : `${ic('refresh','w-3 h-3 mr-1')}Inheriting Phase Matrix`}
           </button>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-0.5">
-          <input type="text" value="${repDisplayVal}" placeholder="e.g. 8, 8-12, or 4, 6, 8" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'reps', this.value)" class="sm:col-span-5 bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-center text-xs focus:outline-none">
-          <div class="sm:col-span-7 text-[9.5px] font-mono px-2.5 py-1.5 rounded-xl bg-card-sub/60 border border-sub/50 text-slate-300 truncate">
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-0.5">
+          <input type="text" value="${repDisplayVal}" placeholder="e.g. 8-12" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'reps', this.value)" class="w-28 bg-card-sub border border-sub rounded-xl px-2 py-1.5 text-white font-bold text-center text-xs focus:outline-none shrink-0">
+          <div class="flex-1 min-w-0 text-[9.5px] font-mono px-2.5 py-1.5 rounded-xl bg-card-sub/60 border border-sub/50 text-slate-300 truncate">
             ${isRepLocked
-              ? `Enforcing Blueprint Lock (<b class="text-accent">${repDisplayVal}r</b>) across all phases`
-              : `Active ${simPhase} Matrix: <b class="text-accent">${phaseMatrixSummary}</b>`}
+              ? `Locked (<b class="text-accent">${repDisplayVal}r</b>) across all phases`
+              : `${simPhase}: <b class="text-accent">${phaseMatrixSummary}</b>`}
           </div>
         </div>
       </div>
 
-      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-        <label class="text-[9px] text-slate-400 font-bold uppercase">Target Effort Anchor</label>
-        <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'targetRpe', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-accent font-bold text-xs focus:outline-none">
+      <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+        <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Target RPE</label>
+        <select onchange="appActions.updateSchemeBlueprint('${curScheme}', 'targetRpe', Number(this.value))" class="w-24 bg-card-sub border border-sub rounded-xl px-2 py-1 text-accent font-bold text-xs focus:outline-none shrink-0">
           ${targetRpeOptionsHtml}
         </select>
       </div>
 
-      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1">
-        <label class="text-[9px] text-slate-400 font-bold uppercase">Inter-Set Rest (Sec)</label>
-        <input type="number" step="15" value="${bp.restSeconds || 120}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'restSeconds', Number(this.value))" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-slate-200 font-bold text-center text-xs focus:outline-none">
+      <div class="bg-input px-3 py-2 rounded-2xl border border-sub flex items-center justify-between gap-2">
+        <label class="text-[9px] text-slate-400 font-bold uppercase leading-tight">Rest (Sec)</label>
+        <input type="number" step="15" value="${bp.restSeconds || 120}" onchange="appActions.updateSchemeBlueprint('${curScheme}', 'restSeconds', Number(this.value))" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-slate-200 font-bold text-center text-xs focus:outline-none shrink-0">
       </div>
 
       ${patternFieldsHtml}
 
-      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 sm:col-span-2 flex items-center justify-between">
+      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 col-span-2 flex items-center justify-between">
         <div>
           <label class="text-[10px] text-slate-300 font-bold uppercase">Weekly RPE Ramp (+0.5 RPE / Wk)</label>
           <div class="text-[9px] text-slate-500">Automatically steps up target effort across weeks when block is in Intensity Wave mode</div>
@@ -1766,7 +1766,7 @@ function renderBottomNav() {
   </div> 
 
   <!-- Parameters Grid -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+  <div class="grid grid-cols-2 gap-2">
     ${parametersGridHtml}
   </div>
 
@@ -2198,11 +2198,14 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
               </div>
             ` : `
               <!-- Percent Mode: Direct Percent Input -->
-              <div>
-                <label class="block text-[8px] uppercase text-slate-400 mb-0.5">Percent</label>
-                <input type="number" step="0.5" min="10" max="120" value="${calcState.directPct || 75}" placeholder="e.g. 75" 
-                  onchange="appActions.updateExerciseCalc(${exIdx}, 'directPct', Number(this.value))"
-                  class="w-full bg-input border border-sub rounded-xl py-1.5 text-center text-accent text-xs font-bold focus:outline-none focus:border-accent">
+              <div class="flex items-center justify-between bg-input/70 border border-sub rounded-xl px-3 py-1.5">
+                <label class="text-[9px] uppercase text-slate-400 font-bold">Target % of e1RM</label>
+                <div class="flex items-center space-x-1">
+                  <input type="number" step="0.5" min="10" max="120" value="${calcState.directPct || 75}" placeholder="75" 
+                    onchange="appActions.updateExerciseCalc(${exIdx}, 'directPct', Number(this.value))"
+                    class="w-20 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent text-xs font-bold focus:outline-none focus:border-accent">
+                  <span class="text-[10px] text-slate-400 font-bold">%</span>
+                </div>
               </div>
             `}
           </div>
@@ -3420,41 +3423,41 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                       <span class="text-[10px] text-accent font-bold uppercase">Dumbbell & Cable Pulley Constraints</span>
                       <div class="text-[9px] text-slate-400">Drives automatic per-hand load caps, unilateral handle swaps, and 2:1 pin math</div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
-                      <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                        <label class="text-[9px] text-slate-400 font-bold uppercase">Paired DB Max (Per Hand)</label>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1.5">
+                        <label class="text-[9px] text-slate-400 font-bold uppercase block">Paired DB Max</label>
                         <div class="flex items-center space-x-1.5">
-                          <input type="number" step="5" min="5" max="200" value="${eq.dumbbells?.pairedMax ?? 90}" onchange="appActions.updateEquipmentSetting('dumbbells', 'pairedMax', this.value)" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-center text-white font-bold text-xs">
+                          <input type="number" step="5" min="5" max="200" value="${eq.dumbbells?.pairedMax ?? 90}" onchange="appActions.updateEquipmentSetting('dumbbells', 'pairedMax', this.value)" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-center text-white font-bold text-xs">
                           <span class="text-slate-400 text-[10px]">lbs</span>
                         </div>
-                        <div class="text-[8.5px] text-slate-500">Bilateral presses, flyes & curls</div>
+                        <div class="text-[8.5px] text-slate-500 leading-tight">Per hand (presses, curls)</div>
                       </div>
 
-                      <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                        <label class="text-[9px] text-slate-400 font-bold uppercase">Heavy Row Handle Max</label>
+                      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1.5">
+                        <label class="text-[9px] text-slate-400 font-bold uppercase block">Row Handle Max</label>
                         <div class="flex items-center space-x-1.5">
-                          <input type="number" step="5" min="25" max="300" value="${eq.dumbbells?.singleHandleMax ?? 185}" onchange="appActions.updateEquipmentSetting('dumbbells', 'singleHandleMax', this.value)" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-center text-accent font-bold text-xs">
+                          <input type="number" step="5" min="25" max="300" value="${eq.dumbbells?.singleHandleMax ?? 185}" onchange="appActions.updateEquipmentSetting('dumbbells', 'singleHandleMax', this.value)" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-center text-accent font-bold text-xs">
                           <span class="text-slate-400 text-[10px]">lbs</span>
                         </div>
-                        <div class="text-[8.5px] text-slate-500">Auto-used on DB Rows, Shrugs & 1-Arm</div>
+                        <div class="text-[8.5px] text-slate-500 leading-tight">Rows, shrugs &amp; 1-arm</div>
                       </div>
 
-                      <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                        <label class="text-[9px] text-slate-400 font-bold uppercase">Row Handle Empty Tare</label>
+                      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1.5">
+                        <label class="text-[9px] text-slate-400 font-bold uppercase block">Handle Tare</label>
                         <div class="flex items-center space-x-1.5">
-                          <input type="number" step="2.5" min="0" max="25" value="${eq.dumbbells?.singleHandleTare ?? 5}" onchange="appActions.updateEquipmentSetting('dumbbells', 'singleHandleTare', this.value)" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-center text-white font-bold text-xs">
+                          <input type="number" step="2.5" min="0" max="25" value="${eq.dumbbells?.singleHandleTare ?? 5}" onchange="appActions.updateEquipmentSetting('dumbbells', 'singleHandleTare', this.value)" class="w-20 bg-card-sub border border-sub rounded-xl py-1 text-center text-white font-bold text-xs">
                           <span class="text-slate-400 text-[10px]">lbs</span>
                         </div>
-                        <div class="text-[8.5px] text-slate-500">Empty handle + collars for plate math</div>
+                        <div class="text-[8.5px] text-slate-500 leading-tight">Empty handle + collars</div>
                       </div>
 
-                      <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                        <label class="text-[9px] text-slate-400 font-bold uppercase">Cable Pulley Ratio</label>
-                        <select onchange="appActions.updateEquipmentSetting('cable', 'ratio', this.value)" class="w-full bg-card-sub border border-sub rounded-xl p-1.5 text-white font-bold text-xs">
-                          <option value="0.5" ${Number(eq.cable?.ratio) === 0.5 ? 'selected' : ''}>2:1 Ratio (50% Felt Load)</option>
-                          <option value="1" ${Number(eq.cable?.ratio) === 1.0 ? 'selected' : ''}>1:1 Ratio (True Weight)</option>
+                      <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1.5">
+                        <label class="text-[9px] text-slate-400 font-bold uppercase block">Cable Ratio</label>
+                        <select onchange="appActions.updateEquipmentSetting('cable', 'ratio', this.value)" class="w-full bg-card-sub border border-sub rounded-xl px-2 py-1 text-white font-bold text-xs">
+                          <option value="0.5" ${Number(eq.cable?.ratio) === 0.5 ? 'selected' : ''}>2:1 (50% Felt)</option>
+                          <option value="1" ${Number(eq.cable?.ratio) === 1.0 ? 'selected' : ''}>1:1 (True Wt)</option>
                         </select>
-                        <div class="text-[8.5px] text-slate-500">Calculates physical pin weight</div>
+                        <div class="text-[8.5px] text-slate-500 leading-tight">Physical pin math</div>
                       </div>
                     </div>
                   </div>
@@ -3486,7 +3489,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         `;
       }
 
-      // 9. PROFILE SCREEN
+      // 9. PROFILE SCREEN (Live-Synced Athlete Dossier)
       else if (state.screen === 'profile') {
         const skills = ['Beginner', 'Intermediate', 'Advanced', 'Elite'];
         const skillDesc = {
@@ -3495,58 +3498,251 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
           'Advanced': 'High density & volume modulation, tight autoregulation, small progression steps.',
           'Elite': 'Undulating (DUP) intensity waves, cluster/myo autoregulation, reactive deloads.'
         };
+        const biases = ['Strength', 'Powerbuilding', 'Hypertrophy', 'Recomp / Cut'];
 
         const curLifter = state.profile?.lifterType || 'Natural';
+        const curSex = state.profile?.sex || 'Male';
+        const curBias = state.profile?.trainingBias || 'Powerbuilding';
+        const curBirthYear = Number(state.profile?.birthYear) || (new Date().getFullYear() - (Number(state.profile?.age) || 40));
+        const liveAge = core.getAthleteAge ? core.getAthleteAge() : Math.max(10, new Date().getFullYear() - curBirthYear);
+        const curHeightIn = Number(state.profile?.heightIn) || 71;
+        const heightFt = Math.floor(curHeightIn / 12);
+        const heightRemIn = curHeightIn % 12;
+
+        // Live Bodyweight Telemetry from dayLogs
+        const todayKey = core.getTodayDateString ? core.getTodayDateString() : formatIsoDate(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+        const bwKeys = Object.keys(state.dayLogs || {})
+          .filter(k => state.dayLogs[k] && Number(state.dayLogs[k].weight) > 0)
+          .sort();
+        const latestBwKey = bwKeys.length ? bwKeys[bwKeys.length - 1] : null;
+        const latestBw = latestBwKey ? Number(state.dayLogs[latestBwKey].weight) : Number(getLatestBodyweight() || 196.2);
+
+        let bw7dAvg = latestBw;
+        if (latestBwKey) {
+          const latestEpoch = dateKeyToEpoch(latestBwKey);
+          const recent7 = bwKeys
+            .filter(k => {
+              const ep = dateKeyToEpoch(k);
+              return ep <= latestEpoch && ep >= (latestEpoch - (6 * 86400000));
+            })
+            .map(k => Number(state.dayLogs[k].weight));
+          if (recent7.length) {
+            bw7dAvg = Math.round((recent7.reduce((a, b) => a + b, 0) / recent7.length) * 10) / 10;
+          }
+        }
+
+        // Energy State from 21-day TDEE / BW velocity
+        const energyMod = core.getCalorieAwareVolumeMultiplier
+          ? core.getCalorieAwareVolumeMultiplier()
+          : { state: 'Maintenance', label: 'Maintenance Baseline', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/50' };
+
+        // Live Big 3 e1RM, BW Multipliers & IPF DOTS Score
+        const getBestLiftE1 = (exactNames, fallbackRegex) => {
+          let best = 0;
+          const allMap = { ...(state.anchorE1rms || {}), ...(state.e1rms || {}) };
+          exactNames.forEach(n => {
+            const v = Number(allMap[n]) || 0;
+            if (v > best) best = v;
+          });
+          if (best === 0 && fallbackRegex) {
+            Object.entries(allMap).forEach(([k, v]) => {
+              if (fallbackRegex.test(k) && Number(v) > best) best = Number(v);
+            });
+          }
+          return Math.round(best);
+        };
+        const sqE1 = getBestLiftE1(['Squat'], /^Squat(\s|$|\[)/i);
+        const bpE1 = getBestLiftE1(['Bench Press'], /^Bench Press(\s|$|\[)/i);
+        const dlE1 = getBestLiftE1(['Deadlift (conv)', 'Deadlift (sumo)'], /^Deadlift/i);
+        const big3Total = sqE1 + bpE1 + dlE1;
+        const dotsScore = core.computeDotsScore ? core.computeDotsScore(big3Total, latestBw, curSex) : 0;
+        const fmtMult = (e1) => (e1 > 0 && latestBw > 0) ? `${(e1 / latestBw).toFixed(2)}× BW` : '—';
+
+        // Auto-Surfaced 30-Day Orthopedic / Joint Watchlist
+        const cutoff30 = Date.now() - (30 * 86400000);
+        const jointFlagsMap = {};
+        Object.keys(state.dayLogs || {}).sort().forEach(dKey => {
+          if (dateKeyToEpoch(dKey) < cutoff30) return;
+          const exs = state.dayLogs[dKey]?.workout?.exercises;
+          if (!Array.isArray(exs)) return;
+          exs.forEach(exObj => {
+            const jd = Number(exObj?.jointDiscomfort) || 0;
+            if (jd >= 2 && exObj.exercise) {
+              const cleanM = sanitizeModifiers(exObj.modifiers || []);
+              const vKey = core.getVariantKey ? core.getVariantKey(exObj.exercise, cleanM) : exObj.exercise;
+              if (!jointFlagsMap[vKey]) jointFlagsMap[vKey] = { variant: vKey, count: 0, maxScore: 0, lastDate: dKey };
+              jointFlagsMap[vKey].count += 1;
+              if (jd > jointFlagsMap[vKey].maxScore) jointFlagsMap[vKey].maxScore = jd;
+              jointFlagsMap[vKey].lastDate = dKey;
+            }
+          });
+        });
+        const jointFlags = Object.values(jointFlagsMap).sort((a, b) => b.maxScore - a.maxScore || b.count - a.count);
 
         html += `
           <main class="flex-1 min-h-0 overflow-y-auto space-y-3 w-full pr-0.5" onclick="appActions.closeCardMenu()">
             <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono w-full">
               <span class="flex items-center gap-1.5">
-  <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
-  Profile</span>
+                <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+                Athlete Profile
+              </span>
               <button type="button" onclick="appActions.navigate('calendar', event)" class="text-slate-400 hover:text-white underline">Calendar</button>
             </div>
 
-            <div class="bg-card-sub p-4 rounded-2xl border border-sub space-y-2.5 text-xs font-mono shadow-md w-full">
-              <div class="text-[10px] text-accent font-bold uppercase">Basic Athlete Metrics</div>
-              <div class="grid grid-cols-2 gap-3">
+            <!-- 1. Live Telemetry Snapshot (Auto-Synced) -->
+            <div class="bg-card-sub p-3.5 rounded-2xl border border-sub space-y-3 text-xs font-mono shadow-md w-full">
+              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub/60 pb-2">
                 <div>
-                  <label class="text-[9px] text-slate-400 uppercase">Age</label>
-                  <input type="number" value="${state.profile?.age || 40}" onchange="appActions.updateProfile('age', this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-white font-mono focus:outline-none mt-0.5">
+                  <span class="text-[10px] text-accent font-bold uppercase">Live Telemetry Snapshot</span>
+                  <div class="text-[9px] text-slate-400">Auto-synced from weigh-in logs &amp; active e1RM anchors</div>
                 </div>
+                <span class="text-[9px] px-2 py-0.5 rounded-lg border font-bold ${energyMod.badge}">${energyMod.label}</span>
+              </div>
+
+              <!-- Bodyweight + Quick Log Row -->
+              <div class="bg-input p-2.5 rounded-2xl border border-sub flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <label class="text-[9px] text-slate-400 uppercase">Bodyweight (lbs)</label>
-                  <input type="number" step="0.1" value="${state.profile?.bodyweight || 196.2}" onchange="appActions.updateProfile('bodyweight', this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-white font-mono focus:outline-none mt-0.5">
+                  <div class="text-[9px] text-slate-400 uppercase font-bold">Latest Bodyweight ${latestBwKey ? `(${latestBwKey})` : '(Fallback)'}</div>
+                  <div class="flex items-baseline space-x-2 mt-0.5">
+                    <span class="text-base font-black text-teal-300">${latestBw.toFixed(1)} lbs</span>
+                    <span class="text-[10px] text-slate-400">• 7D Avg: <b class="text-slate-200">${bw7dAvg.toFixed(1)} lbs</b></span>
+                  </div>
                 </div>
-              </div>
-            </div>
-
-            <div class="bg-card-sub p-4 rounded-2xl border border-sub space-y-2.5 text-xs font-mono shadow-md w-full">
-              <div class="text-[10px] text-accent font-bold uppercase">Physiology & Recovery Profile</div>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" onclick="appActions.updateProfile('lifterType', 'Natural')" class="py-2.5 px-2 rounded-xl text-center font-bold text-xs transition tactile ${curLifter === 'Natural' ? 'bg-blue-600 text-white shadow-lg' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
-                  Natural Lifter
-                </button>
-                <button type="button" onclick="appActions.updateProfile('lifterType', 'Enhanced')" class="py-2.5 px-2 rounded-xl text-center font-bold text-xs transition tactile ${curLifter === 'Enhanced' ? 'bg-blue-600 text-white shadow-lg' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
-                  Enhanced Lifter
-                </button>
-              </div>
-              <div class="p-3 bg-input rounded-xl border border-sub text-[11px] text-slate-300 mt-2 leading-relaxed">
-                <span class="font-bold text-accent">Volume Baseline:</span> ${curLifter === 'Natural' ? 'MEV: 2-3 sets, MAV: 3-4 sets, tighter MRV ceilings with autoregulated deloads.' : 'Higher recovery capacity (MAV: 4-5 sets, MRV: 5+ sets) with aggressive weekly volume progression.'}
-              </div>
-            </div>
-
-            <div class="bg-card-sub p-4 rounded-2xl border border-sub space-y-2.5 text-xs font-mono shadow-md w-full">
-              <div class="text-[10px] text-accent font-bold uppercase">Experience Tier</div>
-              <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-                ${skills.map(sk => `
-                  <button type="button" onclick="appActions.updateProfile('skillLevel', '${sk}')" class="py-2.5 px-2 rounded-xl text-center font-bold text-xs transition tactile ${state.profile?.skillLevel === sk ? 'bg-blue-600 text-white shadow-lg' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
-                    ${sk}
+                <div class="flex items-center space-x-1.5">
+                  <input type="number" step="0.1" inputmode="decimal" id="profile-quick-bw" placeholder="${latestBw.toFixed(1)}" value="${state.dayLogs?.[todayKey]?.weight || ''}" class="w-20 bg-card-sub border border-sub rounded-xl px-2 py-1 text-center text-white font-bold text-xs focus:outline-none focus:border-accent">
+                  <button type="button" onclick="appActions.quickSaveBw('${todayKey}', document.getElementById('profile-quick-bw').value)" class="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white rounded-xl font-bold text-[10px] tactile shadow">
+                    Log Today
                   </button>
-                `).join('')}
+                </div>
               </div>
-              <div class="p-3 bg-input rounded-xl border border-sub text-[11px] text-slate-300 mt-2 leading-relaxed">
-                <span class="font-bold text-accent">Target Rule:</span> ${skillDesc[state.profile?.skillLevel || 'Advanced']}
+
+              <!-- Big 3 + DOTS Relative Strength Strip -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div class="bg-input p-2 rounded-xl border border-sub">
+                  <div class="text-[8.5px] text-slate-400 uppercase font-bold">Squat e1RM</div>
+                  <div class="text-xs font-black text-white mt-0.5">${sqE1 > 0 ? sqE1 + ' lbs' : '—'}</div>
+                  <div class="text-[8.5px] text-accent">${fmtMult(sqE1)}</div>
+                </div>
+                <div class="bg-input p-2 rounded-xl border border-sub">
+                  <div class="text-[8.5px] text-slate-400 uppercase font-bold">Bench e1RM</div>
+                  <div class="text-xs font-black text-white mt-0.5">${bpE1 > 0 ? bpE1 + ' lbs' : '—'}</div>
+                  <div class="text-[8.5px] text-accent">${fmtMult(bpE1)}</div>
+                </div>
+                <div class="bg-input p-2 rounded-xl border border-sub">
+                  <div class="text-[8.5px] text-slate-400 uppercase font-bold">Deadlift e1RM</div>
+                  <div class="text-xs font-black text-white mt-0.5">${dlE1 > 0 ? dlE1 + ' lbs' : '—'}</div>
+                  <div class="text-[8.5px] text-accent">${fmtMult(dlE1)}</div>
+                </div>
+                <div class="bg-input p-2 rounded-xl border border-accent/40">
+                  <div class="text-[8.5px] text-slate-400 uppercase font-bold">Total / DOTS</div>
+                  <div class="text-xs font-black text-accent mt-0.5">${big3Total > 0 ? big3Total + ' lbs' : '—'}</div>
+                  <div class="text-[8.5px] text-emerald-400 font-bold">${dotsScore > 0 ? dotsScore.toFixed(1) + ' DOTS' : '—'}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Core Biometrics & Primary Training Bias -->
+            <div class="bg-card-sub p-3.5 rounded-2xl border border-sub space-y-3 text-xs font-mono shadow-md w-full">
+              <div class="text-[10px] text-accent font-bold uppercase">Core Biometrics &amp; Focus</div>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="bg-input p-2 rounded-xl border border-sub space-y-1">
+                  <div class="flex justify-between items-center">
+                    <label class="text-[8.5px] text-slate-400 uppercase font-bold">Birth Yr</label>
+                    <span class="text-[8.5px] text-accent font-bold">${liveAge}y</span>
+                  </div>
+                  <input type="number" min="1930" max="${new Date().getFullYear() - 10}" value="${curBirthYear}" onchange="appActions.updateProfile('birthYear', this.value)" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-white font-bold text-xs focus:outline-none">
+                </div>
+
+                <div class="bg-input p-2 rounded-xl border border-sub space-y-1">
+                  <div class="flex justify-between items-center">
+                    <label class="text-[8.5px] text-slate-400 uppercase font-bold">Height</label>
+                    <span class="text-[8.5px] text-accent font-bold">${heightFt}'${heightRemIn}"</span>
+                  </div>
+                  <input type="number" min="48" max="90" value="${curHeightIn}" onchange="appActions.updateProfile('heightIn', this.value)" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-white font-bold text-xs focus:outline-none" title="Total height in inches">
+                </div>
+
+                <div class="bg-input p-2 rounded-xl border border-sub space-y-1">
+                  <label class="text-[8.5px] text-slate-400 uppercase font-bold block">Sex (DOTS)</label>
+                  <select onchange="appActions.updateProfile('sex', this.value)" class="w-full bg-card-sub border border-sub rounded-lg py-1 px-1.5 text-center text-white font-bold text-xs focus:outline-none">
+                    <option value="Male" ${curSex === 'Male' ? 'selected' : ''}>Male</option>
+                    <option value="Female" ${curSex === 'Female' ? 'selected' : ''}>Female</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="space-y-1.5 pt-1 border-t border-sub/50">
+                <div class="text-[9px] text-slate-400 uppercase font-bold">Primary Training Bias (Fed to AI Coach)</div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  ${biases.map(b => `
+                    <button type="button" onclick="appActions.updateProfile('trainingBias', '${b}')" class="py-1.5 px-2 rounded-xl text-center font-bold text-[10.5px] transition tactile ${curBias === b ? 'bg-blue-600 text-white shadow' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
+                      ${b}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Engine Calibration (Physiology & Experience Tier) -->
+            <div class="bg-card-sub p-3.5 rounded-2xl border border-sub space-y-3 text-xs font-mono shadow-md w-full">
+              <div class="text-[10px] text-accent font-bold uppercase">Engine Calibration</div>
+
+              <div class="space-y-1.5">
+                <div class="flex justify-between items-center">
+                  <span class="text-[9px] text-slate-400 uppercase font-bold">Volume Landmarks</span>
+                  <span class="text-[9px] text-slate-400">${curLifter === 'Natural' ? 'Standard MEV/MAV/MRV' : 'Elevated MAV/MRV'}</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="appActions.updateProfile('lifterType', 'Natural')" class="py-2 px-2 rounded-xl text-center font-bold text-xs transition tactile ${curLifter === 'Natural' ? 'bg-blue-600 text-white shadow' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
+                    Natural Lifter
+                  </button>
+                  <button type="button" onclick="appActions.updateProfile('lifterType', 'Enhanced')" class="py-2 px-2 rounded-xl text-center font-bold text-xs transition tactile ${curLifter === 'Enhanced' ? 'bg-blue-600 text-white shadow' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
+                    Enhanced Lifter
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-1.5 pt-2 border-t border-sub/50">
+                <div class="text-[9px] text-slate-400 uppercase font-bold">Experience Tier</div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  ${skills.map(sk => `
+                    <button type="button" onclick="appActions.updateProfile('skillLevel', '${sk}')" class="py-2 px-2 rounded-xl text-center font-bold text-xs transition tactile ${state.profile?.skillLevel === sk ? 'bg-blue-600 text-white shadow' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
+                      ${sk}
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="p-2.5 bg-input rounded-xl border border-sub text-[10.5px] text-slate-300 leading-relaxed">
+                  <span class="font-bold text-accent">Target Rule:</span> ${skillDesc[state.profile?.skillLevel || 'Advanced']}
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Orthopedic / Joint Watchlist & Persistent Coach Notes -->
+            <div class="bg-card-sub p-3.5 rounded-2xl border border-sub space-y-2.5 text-xs font-mono shadow-md w-full">
+              <div class="flex justify-between items-center">
+                <span class="text-[10px] text-accent font-bold uppercase">Orthopedic &amp; Joint Watchlist (30D)</span>
+                <span class="text-[9px] ${jointFlags.length ? 'text-rose-300 font-bold' : 'text-emerald-400 font-bold'}">${jointFlags.length ? `${jointFlags.length} Active Flag${jointFlags.length === 1 ? '' : 's'}` : '✓ All Clear'}</span>
+              </div>
+
+              ${jointFlags.length ? `
+                <div class="space-y-1">
+                  ${jointFlags.map(jf => `
+                    <div class="bg-rose-950/30 border border-rose-500/40 px-2.5 py-1.5 rounded-xl flex justify-between items-center text-[10px]">
+                      <span class="font-bold text-white truncate pr-2">${jf.variant}</span>
+                      <span class="text-rose-300 shrink-0">${jf.count}× logged • peak ${jf.maxScore}/3 (${jf.lastDate.slice(5)})</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="text-[10px] text-slate-400 bg-input/70 px-3 py-2 rounded-xl border border-sub/60">
+                  No movements logged with Joint Discomfort ≥ 2/3 in the past 30 days.
+                </div>
+              `}
+
+              <div class="pt-1 space-y-1">
+                <label class="text-[9px] text-slate-400 uppercase font-bold block">Persistent Constraints &amp; Preferences (Auto-Sent to AI Coach)</label>
+                <textarea rows="2" placeholder="e.g. Protect lumbar on high-rep hinges, prefer neutral-grip pressing, home gym ceiling clearance..."
+                  onchange="appActions.updateProfile('constraintsNote', this.value)"
+                  class="w-full bg-input border border-sub rounded-xl px-2.5 py-1.5 text-[10.5px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-accent">${String(state.profile?.constraintsNote || '').replace(/</g, '&lt;')}</textarea>
               </div>
             </div>
           </main>
@@ -6031,7 +6227,8 @@ function buildCoachTelemetryContext() {
   }
 
   return [
-    `LIFTER PROFILE: Age ${state.profile?.age || 40}, Skill: ${state.profile?.skillLevel || 'Advanced'}, 7D BW Trend: ${bwTrendStr}`,
+    `LIFTER PROFILE: Age ${window.apexCore?.getAthleteAge ? window.apexCore.getAthleteAge() : (state.profile?.age || 40)}, ${state.profile?.sex || 'Male'}, Height: ${state.profile?.heightIn || 71}in, Bias: ${state.profile?.trainingBias || 'Powerbuilding'}, Skill: ${state.profile?.skillLevel || 'Advanced'}, 7D BW Trend: ${bwTrendStr}`,
+    state.profile?.constraintsNote ? `ATHLETE CONSTRAINTS & PREFERENCES: ${state.profile.constraintsNote}` : '',
     nutLine,
     acwrLine,
     momLine,
