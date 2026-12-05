@@ -962,23 +962,23 @@ function renderBottomNav() {
     const alreadyDeload = pos.phase === 'Deload';
 
     return `
-      <div class="bg-gradient-to-r from-rose-950/75 to-amber-950/60 border border-rose-500/60 p-3 rounded-2xl space-y-2 font-mono text-xs shadow-lg">
+      <div class="bg-card-sub border border-rose-500/60 p-3 rounded-2xl space-y-2 font-mono text-xs shadow-lg" style="background: linear-gradient(135deg, rgba(76, 5, 25, 0.72), rgba(15, 23, 42, 0.92));">
         <div class="flex items-start justify-between gap-2">
           <div class="flex items-start space-x-2 min-w-0">
             ${ic('alert', 'w-4 h-4 text-rose-400 shrink-0 mt-0.5')}
             <div class="min-w-0">
-              <div class="text-rose-200 font-bold text-[11px] uppercase tracking-wider">Systemic Fatigue Alert</div>
-              <div class="text-[10px] text-slate-300 mt-0.5">${flags.join(' • ')}</div>
+              <div class="text-rose-300 font-bold text-[11px] uppercase tracking-wider">Systemic Fatigue Alert</div>
+              <div class="text-[10px] text-slate-200 mt-0.5">${flags.join(' • ')}</div>
             </div>
           </div>
-          <span class="text-[8.5px] px-2 py-0.5 rounded-lg bg-rose-500/20 border border-rose-500/50 text-rose-200 font-bold uppercase shrink-0">Action Recommended</span>
+          <span class="text-[8.5px] px-2 py-0.5 rounded-lg bg-rose-500/15 border border-rose-500/50 text-rose-200 font-bold uppercase shrink-0">Action Needed</span>
         </div>
         <div class="flex flex-wrap gap-1.5 pt-0.5">
           <button type="button" onclick="appActions.convertTodayToRecovery()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-bold shadow tactile">
             Convert Today to Recovery (½ Vol)
           </button>
           ${!alreadyDeload ? `
-            <button type="button" onclick="appActions.insertDeloadWeekNow()" class="px-2.5 py-1.5 bg-card-sub hover:bg-slate-800 border border-rose-500/60 text-rose-200 rounded-xl text-[10px] font-bold tactile">
+            <button type="button" onclick="appActions.insertDeloadWeekNow()" class="px-2.5 py-1.5 bg-input hover:bg-slate-800 border border-rose-500/60 text-rose-200 rounded-xl text-[10px] font-bold tactile">
               Insert 1w Deload Block
             </button>
           ` : ''}
