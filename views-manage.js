@@ -668,13 +668,21 @@
                 </div>
               </div>
              <div class="flex justify-between items-center text-[11px] flex-wrap gap-2">
-                  <div class="flex items-center space-x-1.5">
-                    <span class="text-slate-400">Weeks:</span>
-                    <button type="button" onclick="appActions.adjustBlockWeeks(${idx}, -1)" class="w-6 h-6 bg-input hover:bg-slate-800 border border-sub rounded flex items-center justify-center text-slate-300 hover:text-white font-bold tactile" title="Shorten by 1 week">−</button>
-                    <input type="number" id="blockWeeksInput_${idx}" min="1" max="16" value="${b.weeks}" onchange="appActions.setBlockWeeksExact(${idx}, this.value)" class="w-10 h-6 bg-input border border-sub rounded text-center text-white font-bold text-[11px] focus:outline-none focus:border-accent" />
-                    <button type="button" onclick="appActions.adjustBlockWeeks(${idx}, 1)" class="w-6 h-6 bg-input hover:bg-slate-800 border border-sub rounded flex items-center justify-center text-accent hover:text-white font-bold tactile" title="Extend by 1 week">+</button>
-                    <button type="button" id="saveBlockBtn_${idx}" onclick="appActions.saveBlockDuration(${idx})" class="px-2 py-1 bg-accent text-black font-bold rounded text-[9px] uppercase tracking-wider tactile">Save</button>
-                  </div>
+                  ${b.openEnded ? `
+                    <div class="flex items-center space-x-1.5">
+                      <span class="text-[9.5px] px-2 py-0.5 rounded-lg bg-emerald-950/60 border border-emerald-600/60 text-emerald-300 font-bold">∞ Open-Ended (ES)</span>
+                      <button type="button" onclick="appActions.toggleBlockOpenEnded(${idx})" class="text-[9px] text-slate-400 hover:text-white underline">Switch to Fixed</button>
+                    </div>
+                  ` : `
+                    <div class="flex items-center space-x-1.5">
+                      <span class="text-slate-400">Weeks:</span>
+                      <button type="button" onclick="appActions.adjustBlockWeeks(${idx}, -1)" class="w-6 h-6 bg-input hover:bg-slate-800 border border-sub rounded flex items-center justify-center text-slate-300 hover:text-white font-bold tactile" title="Shorten by 1 week">−</button>
+                      <input type="number" id="blockWeeksInput_${idx}" min="1" max="16" value="${b.weeks}" onchange="appActions.setBlockWeeksExact(${idx}, this.value)" class="w-10 h-6 bg-input border border-sub rounded text-center text-white font-bold text-[11px] focus:outline-none focus:border-accent" />
+                      <button type="button" onclick="appActions.adjustBlockWeeks(${idx}, 1)" class="w-6 h-6 bg-input hover:bg-slate-800 border border-sub rounded flex items-center justify-center text-accent hover:text-white font-bold tactile" title="Extend by 1 week">+</button>
+                      <button type="button" id="saveBlockBtn_${idx}" onclick="appActions.saveBlockDuration(${idx})" class="px-2 py-1 bg-accent text-black font-bold rounded text-[9px] uppercase tracking-wider tactile">Save</button>
+                      <button type="button" onclick="appActions.toggleBlockOpenEnded(${idx})" class="px-1.5 py-0.5 bg-input hover:bg-slate-800 border border-sub rounded text-[8.5px] text-slate-300 font-bold tactile" title="Run open-ended until peak/stall (Emerging Strategies)">∞ ES</button>
+                    </div>
+                  `}
                   ${isActive ? `<span class="text-[9px] px-2 py-0.5 rounded-md bg-blue-600 text-white font-bold uppercase tracking-wider">Active</span>` : `<button type="button" onclick="appActions.setActiveMacroBlock(${idx})" class="text-[9px] px-2 py-0.5 rounded-md bg-blue-950/60 text-blue-300 border border-blue-800 hover:bg-blue-900 tactile">Set Active</button>`}
                 </div>
               <!-- Per-Block Progression Mode & RPE Cap -->
@@ -792,7 +800,7 @@
                 </div>
                 <div class="bg-input px-3 py-1.5 rounded-xl border border-sub text-center shrink-0">
                   <div class="text-[8px] text-slate-400 uppercase">Active State</div>
-                  <div class="text-xs font-black text-accent">Block ${(state.activeBlockIdx || 0) + 1}: ${currentRealTimePos.phase === 'DUP' ? 'Adaptive DUP' : currentRealTimePos.phase} • Week ${state.activeWeek} of ${curWeeks}</div>
+                  <div class="text-xs font-black text-accent">Block ${(state.activeBlockIdx || 0) + 1}: ${currentRealTimePos.phase === 'DUP' ? 'Adaptive DUP' : currentRealTimePos.phase} • Week ${state.activeWeek}${currentRealTimePos.block?.openEnded ? ' (Open-Ended ES)' : ' of ' + curWeeks}</div>
                 </div>
               </div>
               <div class="grid grid-cols-3 gap-2 pt-1">
@@ -833,16 +841,34 @@
 
               <div class="space-y-3">
                 <div class="p-3 bg-card-sub rounded-2xl border border-sub space-y-2">
-                  <div class="flex justify-between text-[10px] text-accent font-bold uppercase">
-                    <span>Active Block: Week ${state.activeWeek} of ${curWeeks}</span>
+                  <div class="flex justify-between items-center text-[10px] text-accent font-bold uppercase">
+                    <span>Active Block: Week ${state.activeWeek}${currentRealTimePos.block?.openEnded ? ' • Emerging Strategies (Open-Ended)' : ' of ' + curWeeks}</span>
                   </div>
-                  <div class="flex gap-1.5 pt-0.5">
-                    ${Array.from({ length: curWeeks }, (_, i) => i + 1).map(w => `
-                      <button type="button" onclick="appActions.setActiveWeek(${w})" class="flex-1 py-1 rounded-xl text-center font-bold text-xs transition tactile ${state.activeWeek === w ? 'bg-blue-600 text-white shadow-lg' : 'bg-input text-slate-400 border border-sub'}">
+                  <div class="flex gap-1.5 pt-0.5 overflow-x-auto">
+                    ${Array.from({ length: currentRealTimePos.block?.openEnded ? Math.max(curWeeks, Number(state.activeWeek) || 1) : curWeeks }, (_, i) => i + 1).map(w => `
+                      <button type="button" onclick="appActions.setActiveWeek(${w})" class="flex-1 min-w-[36px] py-1 rounded-xl text-center font-bold text-xs transition tactile ${state.activeWeek === w ? 'bg-blue-600 text-white shadow-lg' : 'bg-input text-slate-400 border border-sub'}">
                         W${w}
                       </button>
                     `).join('')}
+                    ${currentRealTimePos.block?.openEnded ? `
+                      <button type="button" onclick="appActions.stepMesocycleWeek(1)" class="px-2.5 py-1 rounded-xl bg-emerald-950/60 border border-emerald-600/60 text-emerald-300 font-bold text-xs tactile shrink-0">+W</button>
+                    ` : ''}
                   </div>
+                  ${(() => {
+                    if (!currentRealTimePos.block?.openEnded) return '';
+                    const mom = core.computeBlockMomentumSignal ? core.computeBlockMomentumSignal() : null;
+                    if (!mom || mom.verdict !== 'Consider Transition / Deload') return '';
+                    return `
+                      <div class="p-2.5 rounded-xl border border-rose-500/60 space-y-1.5 text-[10px]" style="background: rgba(76, 5, 25, 0.45);">
+                        <div class="text-rose-200 font-bold uppercase">Emerging Strategies: Peak / Stall Detected</div>
+                        <div class="text-slate-200">${mom.detail}</div>
+                        <div class="flex flex-wrap gap-1.5 pt-0.5">
+                          <button type="button" onclick="appActions.openBlockWizard()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[9.5px] tactile">Open Block Wizard</button>
+                          <button type="button" onclick="appActions.insertDeloadWeekNow()" class="px-2.5 py-1 bg-input border border-rose-500/60 text-rose-200 rounded-lg font-bold text-[9.5px] tactile">Insert 1w Deload</button>
+                        </div>
+                      </div>
+                    `;
+                  })()}
                 </div>
 
                 <div class="space-y-2 max-h-72 overflow-y-auto pr-1">${blockCards}</div>

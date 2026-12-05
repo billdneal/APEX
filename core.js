@@ -54,6 +54,7 @@
       'The 3/7 Tension Ladder',
       'Integrated Lengthened Partials',
       'Statodynamic Occlusion Waves',
+      'BFR Occlusion (30-15-15-15)',
       'Repeat to RPE Cap'
     ];
 
@@ -140,6 +141,7 @@
       'e1RM Grounding AMRAP': 'Warmup ramping into 1 max-rep anchor AMRAP set to ground estimated 1RM.',
       'Intensity Matched': 'Target reps and RPE are fixed; athlete freely selects load on the bar.',
       'Repeat to RPE Cap': 'Hit 1 top set (@9.0), then repeat the exact same weight to RPE 8.0 (reps naturally vary) for predictable training stress without plate changes.',
+      'BFR Occlusion (30-15-15-15)': 'Blood Flow Restriction finisher at 25-30% e1RM: 4 mini-sets (30-15-15-15 reps) with strict 30-second rest intervals while cuffs stay inflated.',
       'Inverted Juggernaut': 'High-velocity submaximal accumulation (10x5 @60% -> 10x3 @67.5% -> AMAP) on strict 60-90s rest to maximize bar speed and technical consistency.'
     };
 
@@ -193,6 +195,7 @@
       'e1RM Grounding AMRAP': { primer1Pct: 65, primer2Pct: 75, anchorRpe: 9.5, enableRpeProgression: false, minReps: 0, maxReps: 0 },
       'Intensity Matched': { targetRpe: 8.0, setsCount: 3, enableRpeProgression: false, minReps: 0, maxReps: 0 },
       'Repeat to RPE Cap': { topRpe: 9.0, capRpe: 8.0, setsCount: 3, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'BFR Occlusion (30-15-15-15)': { targetLoadPct: 27.5, setsCount: 4, reps: [30, 15, 15, 15], intraRestSec: 30, targetRpe: 9.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
       'Inverted Juggernaut': { basePct: 60, setsCount: 10, reps: 5, intraRestSec: 60, enableRpeProgression: false, minReps: 0, maxReps: 0 }
     };
 
@@ -1158,6 +1161,26 @@ const DEFAULT_SCHEME_BLUEPRINTS = {
       Assistance: { targetRpe: 9.5, restSeconds: 90 }
     }
   },
+  'BFR Occlusion (30-15-15-15)': {
+    id: 'bfr_occlusion_3015',
+    name: 'BFR Occlusion (30-15-15-15)',
+    category: 'Hypertrophy',
+    pattern: 'cluster',
+    baseSets: 4,
+    reps: [30, 15, 15, 15],
+    targetLoadPct: 27.5,
+    targetRpe: 9.0,
+    restSeconds: 30,
+    intraSetRest: 30,
+    densityPenalty: 1.0,
+    instructions: 'BFR Occlusion Finisher (25-30% 1RM): Keep cuffs inflated across all 4 mini-sets (30, 15, 15, 15 reps) with strict 30s rest between sets. Log cuff pressure or tightness in Notes.',
+    sfrRating: 'A+',
+    tierScaling: {
+      Main: { baseSets: 4, targetLoadPct: 27.5, intraSetRest: 30, restSeconds: 30 },
+      Secondary: { baseSets: 4, targetLoadPct: 27.5, intraSetRest: 30, restSeconds: 30 },
+      Assistance: { baseSets: 4, targetLoadPct: 27.5, intraSetRest: 30, restSeconds: 30 }
+    }
+  },
   'Statodynamic Occlusion Waves': {
     id: 'statodynamic_waves',
     name: 'Statodynamic Occlusion Waves',
@@ -1833,8 +1856,11 @@ function persist() {
 
       const activeIdx = Math.min(Math.max(0, Number(state.activeBlockIdx) || 0), state.mesocycle.length - 1);
       const activeBlock = state.mesocycle[activeIdx] || state.mesocycle[0];
+      const isOpenEnded = Boolean(activeBlock.openEnded);
       const maxBlockWeeks = Math.max(1, Number(activeBlock.weeks) || 3);
-      const currentActiveWeek = Math.min(Math.max(1, Number(state.activeWeek) || 1), maxBlockWeeks);
+      const currentActiveWeek = isOpenEnded
+        ? Math.max(1, Number(state.activeWeek) || 1)
+        : Math.min(Math.max(1, Number(state.activeWeek) || 1), maxBlockWeeks);
 
       if (!targetDate) {
         return {
@@ -1892,10 +1918,67 @@ function persist() {
       if (state.activeBlockIdx >= state.mesocycle.length || state.activeBlockIdx < 0) {
         state.activeBlockIdx = Math.max(0, state.mesocycle.length - 1);
       }
-      const maxW = Math.max(1, Number(state.mesocycle[state.activeBlockIdx]?.weeks) || 3);
-      if (!state.activeWeek || state.activeWeek > maxW || state.activeWeek < 1) {
+      const curBlk = state.mesocycle[state.activeBlockIdx];
+      const maxW = Math.max(1, Number(curBlk?.weeks) || 3);
+      if (!state.activeWeek || state.activeWeek < 1 || (!curBlk?.openEnded && state.activeWeek > maxW)) {
         state.activeWeek = 1;
       }
+    }
+
+    // Joint-Safe Quick Swap Recommender: returns same-category & same-primary-muscle alternatives
+    function getJointSafeSwapSuggestions(exName, category = '') {
+      const targetName = String(exName || '').trim();
+      const targetMuscles = Object.keys(exerciseMuscleMap[targetName] || {});
+      const primaryMuscle = targetMuscles[0] || '';
+
+      // Identify movements with recent joint discomfort >= 2 in last 30 days
+      const cutoff30 = Date.now() - (30 * 86400000);
+      const irritated = new Set();
+      Object.keys(state.dayLogs || {}).forEach(dKey => {
+        const parts = dKey.split('-').map(Number);
+        if (parts.length < 3) return;
+        const ep = new Date(parts[0], parts[1] - 1, parts[2], 12, 0).getTime();
+        if (ep < cutoff30) return;
+        const exs = state.dayLogs[dKey]?.workout?.exercises || [];
+        exs.forEach(e => {
+          if (e && e.exercise && Number(e.jointDiscomfort) >= 2) irritated.add(e.exercise);
+        });
+      });
+
+      const candidates = [];
+      const seen = new Set([targetName]);
+      const allCats = state.exercises || {};
+
+      // 1. Same category first
+      if (category && Array.isArray(allCats[category])) {
+        allCats[category].forEach(name => {
+          if (!name || seen.has(name)) return;
+          seen.add(name);
+          const hasE1 = Boolean(state.anchorE1rms?.[name] || state.e1rms?.[name]);
+          const isIrritated = irritated.has(name);
+          const score = (isIrritated ? -50 : 20) + (hasE1 ? 5 : 0);
+          candidates.push({ exercise: name, category, reason: isIrritated ? 'Recent joint flag' : `Same pattern (${category})`, isIrritated, score });
+        });
+      }
+
+      // 2. Same primary muscle from other categories
+      if (primaryMuscle) {
+        Object.entries(allCats).forEach(([cat, list]) => {
+          (list || []).forEach(name => {
+            if (!name || seen.has(name)) return;
+            const mMap = exerciseMuscleMap[name] || {};
+            if (mMap[primaryMuscle] && mMap[primaryMuscle] >= 0.75) {
+              seen.add(name);
+              const hasE1 = Boolean(state.anchorE1rms?.[name] || state.e1rms?.[name]);
+              const isIrritated = irritated.has(name);
+              const score = (isIrritated ? -50 : 10) + (hasE1 ? 5 : 0);
+              candidates.push({ exercise: name, category: cat, reason: isIrritated ? 'Recent joint flag' : `Targets ${primaryMuscle}`, isIrritated, score });
+            }
+          });
+        });
+      }
+
+      return candidates.sort((a, b) => b.score - a.score || a.exercise.localeCompare(b.exercise));
     }
 
     function getVariantKey(ex, mods = []) {
@@ -3693,6 +3776,7 @@ function renderRpeMatrixTable(profile) {
       getRollingReadiness,
       getMesocyclePosition,
       syncMesocycleProgression,
+      getJointSafeSwapSuggestions,
       sanitizeModifiers,
       getVariantKey,
       normalizeRepBookends,

@@ -1070,7 +1070,7 @@ function renderBottomNav() {
               <span class="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-input border border-accent-secondary text-accent-secondary font-bold">PRO</span>
             </div>
             <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2 py-1 rounded-lg border border-sub text-slate-300 truncate min-w-0 max-w-[135px] sm:max-w-[180px] tactile">
-              ${currentRealTimePos.phase} (W${currentRealTimePos.week}/${currentRealTimePos.block.weeks})
+              ${currentRealTimePos.phase} (W${currentRealTimePos.week}${currentRealTimePos.block?.openEnded ? ' • ES' : '/' + currentRealTimePos.block.weeks})
             </button>
           </div>
 
@@ -1475,9 +1475,56 @@ function renderBottomNav() {
           const variantKey = core.getVariantKey ? core.getVariantKey(ex.exercise, cleanMods) : ex.exercise;
           const prEvent = state.sessionPRs[variantKey];
           const prevLiftHist = (typeof getLiftHistory === 'function') ? getLiftHistory(ex.exercise, true, cleanMods) : [];
+          const prevBaseHist = (!prevLiftHist.length && typeof getLiftHistory === 'function') ? getLiftHistory(ex.exercise, false, []) : prevLiftHist;
           const prevJointScore = (prevLiftHist && prevLiftHist.length && Number(prevLiftHist[0]?.jointDiscomfort) >= 2)
             ? Number(prevLiftHist[0].jointDiscomfort)
             : 0;
+
+          // Inline Last Session Reference (exact variant preferred, falls back to base movement)
+          const lastRefSession = (prevLiftHist && prevLiftHist.length) ? prevLiftHist[0] : ((prevBaseHist && prevBaseHist.length) ? prevBaseHist[0] : null);
+          let lastSessionRefStr = '';
+          if (lastRefSession && Array.isArray(lastRefSession.sets)) {
+            const lastDoneSets = lastRefSession.sets.filter(st => st && st.done);
+            if (lastDoneSets.length) {
+              const shortDate = (lastRefSession.date || '').slice(5).replace('-', '/');
+              const setBits = lastDoneSets.slice(0, 5).map(st => {
+                const lw = Number(st.actualWeight) || 0;
+                const lr = Number(st.actualReps) || 0;
+                const lt = meta.t ? (Number(st.actualTime) || 0) : 0;
+                const lrpe = st.actualRpe ? `@${roundRpe(st.actualRpe).toFixed(1)}` : '';
+                if (lt > 0 && !lr) return `${lw > 0 ? lw + '×' : ''}${fmtTime(lt)}${lrpe}`;
+                if (lw > 0) return `${lw}×${lr}${lrpe}`;
+                return `${lr}r${lrpe}`;
+              });
+              lastSessionRefStr = `Last (${shortDate}): ${setBits.join(', ')}${lastDoneSets.length > 5 ? '…' : ''}`;
+            }
+          }
+
+          // Stale Anchor / Detraining Guard (21+ days since last logged)
+          let staleDays = 0;
+          if (lastRefSession && lastRefSession.date && meta.w && !ex.staleGuardDismissed) {
+            const lastEp = dateKeyToEpoch(lastRefSession.date);
+            if (lastEp > 0) {
+              staleDays = Math.floor((Date.now() - lastEp) / 86400000);
+            }
+          }
+          const isStaleAnchor = staleDays >= 21;
+
+          // Superset / Giant Set Position Badge (A1, A2, B1, B2)
+          let supersetBadge = '';
+          let supersetRailCls = '';
+          if (ex.supersetGroup) {
+            const grpMembers = (state.activeWorkout || [])
+              .map((item, idx) => (item && item.supersetGroup === ex.supersetGroup ? idx : -1))
+              .filter(idx => idx >= 0);
+            const grpPos = grpMembers.indexOf(exIdx);
+            if (grpMembers.length >= 2 && grpPos >= 0) {
+              supersetBadge = `${ex.supersetGroup}${grpPos + 1}`;
+              const isAlt = (ex.supersetGroup.charCodeAt(0) % 2 === 0);
+              supersetRailCls = isAlt ? 'border-l-4 border-l-purple-500' : 'border-l-4 border-l-accent';
+            }
+          }
+          const isBfrCard = (ex.scheme === 'BFR Occlusion (30-15-15-15)');
 
           const exBpObj = state.schemeBlueprints?.[ex.scheme] || DEFAULT_SCHEME_BLUEPRINTS?.[ex.scheme] || {};
           const isDensity = (ex.scheme === 'Density Block' || exBpObj.pattern === 'density_block');
@@ -1906,20 +1953,20 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
           const totalCardSets = (ex.sets || []).length;
           const cardProgPct = totalCardSets > 0 ? Math.round((completedSets.length / totalCardSets) * 100) : 0;
           return `
-            <div id="active-ex-card-${exIdx}" class="bg-card-sub rounded-2xl border ${(isDensity || isTimedCard) ? 'border-blue-700/80 shadow-lg' : 'border-sub'} p-3 space-y-2 relative overflow-hidden shadow-md scroll-mt-24">
+            <div id="active-ex-card-${exIdx}" class="bg-card-sub rounded-2xl border ${(isDensity || isTimedCard || isBfrCard) ? 'border-blue-700/80 shadow-lg' : 'border-sub'} ${supersetRailCls} p-3 space-y-2 relative overflow-hidden shadow-md scroll-mt-24">
               <div class="absolute top-0 left-0 right-0 h-[2px] bg-input/70">
                 <div class="h-full transition-all duration-300 ${cardProgPct >= 100 ? 'bg-emerald-500' : 'bg-accent-gradient'}" style="width: ${cardProgPct}%"></div>
               </div>
               <div class="flex justify-between items-start border-b border-sub pb-1.5 cursor-pointer" onclick="appActions.toggleCardCollapse(${exIdx})">
-                <div class="flex items-center space-x-2">
-                  <span class="text-xs text-slate-400">${isCollapsed ? '▶' : '▼'}</span>
-                  <div>
-                    <div class="flex items-center space-x-1.5">
-                      <span class="text-[9px] font-mono uppercase text-slate-400">${ex.tier} • <b class="text-accent">${ex.scheme}</b></span>
-                      ${prEvent ? `<span class="text-[8px] font-mono bg-amber-500/20 text-slate-300 border border-amber-500 px-1 py-0.2 rounded font-bold animate-pulse">🔥 
-                      PR +${prEvent.diff}lbs</span>` : ''}
+                <div class="flex items-center space-x-2 min-w-0 flex-1 pr-1">
+                  <span class="text-xs text-slate-400 shrink-0">${isCollapsed ? '▶' : '▼'}</span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      ${supersetBadge ? `<span class="text-[8.5px] font-mono px-1.5 py-0.2 rounded bg-accent/20 text-accent border border-accent/60 font-black">${supersetBadge}</span>` : ''}
+                      <span class="text-[9px] font-mono uppercase text-slate-400 truncate">${ex.tier} • <b class="text-accent">${ex.scheme}</b></span>
+                      ${prEvent ? `<span class="text-[8px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/60 px-1 py-0.2 rounded font-bold animate-pulse">🔥 PR +${prEvent.diff}lbs</span>` : ''}
                     </div>
-                    <div class="flex items-center space-x-2 mt-0.5">
+                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                       <h3 class="text-xs md:text-sm font-bold text-white">${ex.exercise}</h3>
                       ${prevJointScore >= 2 ? `<span class="text-[8px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/60 px-1.5 py-0.2 rounded font-bold" title="Previous session logged joint discomfort ${prevJointScore}/3">Prev Joint: ${prevJointScore}/3</span>` : ''}
                     </div>
@@ -1927,6 +1974,9 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                     <div class="flex flex-wrap gap-1 mt-1 cursor-pointer" onclick="event.stopPropagation(); appActions.openConfig(${exIdx}, true)" title="Tap to adjust modifiers">
                       ${cleanMods.length ? cleanMods.map(m => `<span class="text-[8px] font-mono bg-input text-slate-300 hover:text-white px-1.5 py-0.2 rounded border border-sub">${m}</span>`).join('') : `<span class="text-[8px] font-mono text-slate-500 hover:text-accent">+ Add Modifiers</span>`}
                     </div>
+                    ${lastSessionRefStr ? `
+                      <div class="text-[9.5px] font-mono text-slate-400 mt-1 truncate" title="${lastSessionRefStr.replace(/"/g, '&quot;')}">${lastSessionRefStr}</div>
+                    ` : ''}
                   </div>
                 </div>
 
@@ -1959,6 +2009,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   ${state.cardMenuOpen === exIdx ? `
         <div class="absolute right-0 top-9 w-52 bg-card border border-sub rounded-2xl shadow-2xl z-40 p-1.5 font-mono text-[11px] space-y-0.5 backdrop-blur-md">
           <button type="button" onclick="appActions.openConfig(${exIdx}, true)" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-input text-slate-200 flex items-center gap-2 transition">${ic('sliders','w-3.5 h-3.5 text-slate-400')}<span>Edit Modifiers / Lift</span></button>
+          <button type="button" onclick="appActions.openQuickSwap(${exIdx})" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-input text-accent flex items-center gap-2 transition">${ic('refresh','w-3.5 h-3.5 text-accent')}<span>Swap Movement</span></button>
+          <button type="button" onclick="appActions.toggleSupersetLink(${exIdx})" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-input text-slate-200 flex items-center gap-2 transition">${ic('layers','w-3.5 h-3.5 text-slate-400')}<span>${ex.supersetGroup ? `Unlink Superset (${ex.supersetGroup})` : 'Link Superset ↑'}</span></button>
           <button type="button" onclick="appActions.openPlanner(${exIdx})" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-input text-slate-200 flex items-center gap-2 transition">${ic('chart','w-3.5 h-3.5 text-slate-400')}<span>Planner & History</span></button>
           <div class="grid grid-cols-2 gap-1 pt-0.5 border-t border-sub/50">
             <button type="button" onclick="appActions.moveActiveEx(${exIdx}, -1)" class="px-2 py-1.5 rounded-xl hover:bg-input text-slate-300 flex items-center justify-center gap-1 transition">${ic('arrowUp','w-3.5 h-3.5')}<span>Up</span></button>
@@ -1973,6 +2025,23 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
               </div>
 
               ${calcDrawerHtml}
+
+              ${isStaleAnchor ? `
+                <div class="bg-input/90 border border-blue-500/50 px-2.5 py-1.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+                  <span class="text-slate-200">⏱ <b class="text-accent">Stale Anchor (${staleDays}d)</b> — re-entry load guard</span>
+                  <div class="flex items-center space-x-1 shrink-0">
+                    <button type="button" onclick="appActions.applyStaleReentryDrop(${exIdx})" class="px-2 py-0.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[9.5px] tactile">-5% Re-entry</button>
+                    <button type="button" onclick="appActions.dismissStaleGuard(${exIdx})" class="px-1.5 py-0.5 bg-card-sub border border-sub text-slate-400 hover:text-white rounded-lg text-[9.5px] tactile">✕</button>
+                  </div>
+                </div>
+              ` : ''}
+
+              ${isBfrCard ? `
+                <div class="bg-input/90 border border-accent/40 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-[9.5px] font-mono">
+                  <span class="text-accent font-bold uppercase">BFR Occlusion (30-15-15-15)</span>
+                  <span class="text-slate-300">25–30% e1RM • Auto 30s Rest</span>
+                </div>
+              ` : ''}
 
               ${ex.tier === 'Main' ? `
                 <div class="flex items-center space-x-1.5 pt-0.5 font-mono">
@@ -2155,7 +2224,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                     ` : ''}
 
                     <div class="mt-1.5 space-y-1.5">
-                      <input type="text" placeholder="Note (e.g. J-cup hole 11, bench notch 3, elbow cue)..."
+                      <input type="text" placeholder="${isBfrCard ? 'BFR cuff pressure / tightness (e.g. 7/10, 180 mmHg, strap notch 4)...' : 'Note (e.g. J-cup hole 11, bench notch 3, elbow cue)...'}"
                         value="${String(ex.notes || '').replace(/"/g, '&quot;')}"
                         onchange="appActions.updateExerciseNotes(${exIdx}, this.value)"
                         class="w-full bg-input/60 border border-sub/60 rounded-xl px-2.5 py-1 text-[10px] font-mono text-slate-300 placeholder-slate-500 focus:outline-none focus:border-accent" />
@@ -2173,12 +2242,31 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                             const activeCls = opt.v === 0
                               ? 'bg-card-sub border-slate-400 text-white font-bold'
                               : (opt.v === 1 ? 'bg-blue-600/30 border-blue-500 text-blue-300 font-bold'
-                                : (opt.v === 2 ? 'bg-amber-500/25 border-amber-500 text-amber-300 font-bold'
-                                  : 'bg-rose-600/30 border-rose-500 text-rose-300 font-bold'));
+                                : (opt.v === 2 ? 'bg-rose-500/20 border-rose-400 text-rose-200 font-bold'
+                                  : 'bg-rose-600/30 border-rose-500 text-rose-200 font-bold'));
                             return `<button type="button" onclick="appActions.setExerciseJointDiscomfort(${exIdx}, ${opt.v})" class="px-1.5 py-0.5 rounded-lg border text-[9px] transition tactile ${active ? activeCls : 'bg-input border-sub text-slate-500 hover:text-slate-300'}">${opt.lbl}</button>`;
                           }).join('')}
                         </div>
                       </div>
+                      ${(Number(ex.jointDiscomfort) >= 2 || ex.showSwapPrompt) ? (() => {
+                        const swapOpts = (core.getJointSafeSwapSuggestions ? core.getJointSafeSwapSuggestions(ex.exercise, ex.category) : []).filter(o => !o.isIrritated).slice(0, 3);
+                        return `
+                          <div class="p-2 rounded-xl border border-rose-500/50 space-y-1.5 font-mono text-[9.5px]" style="background: rgba(76, 5, 25, 0.45);">
+                            <div class="flex justify-between items-center">
+                              <span class="text-rose-200 font-bold uppercase">Joint-Safe Quick Swap</span>
+                              <button type="button" onclick="appActions.openQuickSwap(${exIdx})" class="text-accent underline font-bold text-[9px]">All Options &rarr;</button>
+                            </div>
+                            <div class="flex flex-wrap gap-1">
+                              ${swapOpts.length ? swapOpts.map(opt => `
+                                <button type="button" onclick="appActions.applyQuickSwap(${exIdx}, '${String(opt.exercise).replace(/'/g, "\'")}', '${String(opt.category).replace(/'/g, "\'")}')"
+                                  class="px-2 py-1 bg-card-sub hover:bg-blue-600 hover:text-white border border-sub rounded-lg text-slate-200 font-bold text-[9.5px] tactile">
+                                  ⇄ ${opt.exercise}
+                                </button>
+                              `).join('') : `<button type="button" onclick="appActions.openQuickSwap(${exIdx})" class="px-2 py-1 bg-card-sub border border-sub rounded-lg text-slate-200 font-bold text-[9.5px] tactile">Pick Alternative Movement</button>`}
+                            </div>
+                          </div>
+                        `;
+                      })() : ''}
                     </div>
 
                     <div class="flex justify-between items-center pt-2 mt-1 border-t border-sub/40 font-mono text-[10px]">
@@ -3428,6 +3516,46 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             </div>
           </div>
         `;
+      }
+      if (state.quickSwapModal && state.quickSwapModal.open) {
+        const swIdx = state.quickSwapModal.exIdx;
+        const swEx = state.activeWorkout?.[swIdx];
+        if (swEx) {
+          const suggestions = core.getJointSafeSwapSuggestions
+            ? core.getJointSafeSwapSuggestions(swEx.exercise, swEx.category)
+            : [];
+          html += `
+            <div class="fixed inset-0 z-[65] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3" onclick="appActions.closeQuickSwap()">
+              <div class="bg-card border border-sub rounded-3xl w-full max-w-md p-4 space-y-3 shadow-2xl font-mono text-xs max-h-[85vh] flex flex-col" onclick="event.stopPropagation()">
+                <div class="flex justify-between items-center border-b border-sub pb-2">
+                  <div>
+                    <span class="text-[9px] text-accent font-bold uppercase">Joint-Safe Quick Swap</span>
+                    <h3 class="text-sm font-bold text-white mt-0.5">Replace: ${swEx.exercise}</h3>
+                  </div>
+                  <button type="button" onclick="appActions.closeQuickSwap()" class="text-slate-400 hover:text-white text-base">✕</button>
+                </div>
+                <div class="text-[10px] text-slate-400">
+                  Keeps <b class="text-accent">${swEx.scheme}</b> and scales open sets to the replacement's anchor e1RM.
+                </div>
+                <div class="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
+                  ${suggestions.length ? suggestions.map(opt => {
+                    const estE1 = state.anchorE1rms?.[opt.exercise] || state.e1rms?.[opt.exercise] || 135;
+                    return `
+                      <button type="button" onclick="appActions.applyQuickSwap(${swIdx}, '${String(opt.exercise).replace(/'/g, "\'")}', '${String(opt.category).replace(/'/g, "\'")}')"
+                        class="w-full text-left p-2.5 rounded-xl bg-input hover:bg-card-sub border ${opt.isIrritated ? 'border-rose-500/40 opacity-75' : 'border-sub hover:border-accent'} flex justify-between items-center gap-2 transition tactile">
+                        <div class="min-w-0">
+                          <div class="font-bold text-white text-xs truncate">${opt.exercise}</div>
+                          <div class="text-[9px] ${opt.isIrritated ? 'text-rose-300' : 'text-slate-400'}">${opt.reason}</div>
+                        </div>
+                        <span class="text-[10px] text-accent font-bold shrink-0">${estE1} lb e1RM &rarr;</span>
+                      </button>
+                    `;
+                  }).join('') : `<div class="text-center py-6 text-slate-500">No same-muscle alternatives found in catalog.</div>`}
+                </div>
+              </div>
+            </div>
+          `;
+        }
       }
       if (state.quickJumpModal && state.quickJumpModal.open) {
         html += `

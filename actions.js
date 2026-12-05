@@ -1850,15 +1850,40 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         const rEl = document.getElementById('workout-rest-display');
         if (rEl) rEl.innerText = '0:00';
 
-        // Protocol-Driven Rest Countdown
+        // Protocol-Driven & Superset-Aware Rest Countdown
         const bpObj = state.schemeBlueprints?.[ex.scheme] || DEFAULT_SCHEME_BLUEPRINTS?.[ex.scheme] || {};
-        const protoRest = Number(s.targetTime) > 0
-          ? Number(s.targetTime)
-          : (Number(bpObj.restSeconds) || (ex.tier === 'Assistance' ? 90 : 120));
+        const isBfr = (ex.scheme === 'BFR Occlusion (30-15-15-15)');
+        let protoRest = isBfr
+          ? 30
+          : (Number(s.targetTime) > 0
+              ? Number(s.targetTime)
+              : (Number(bpObj.restSeconds) || (ex.tier === 'Assistance' ? 90 : 120)));
+
+        // If part of a Superset / Giant Set, only trigger full rest after the last movement in the group
+        let isSupersetTransition = false;
+        if (!isBfr && ex.supersetGroup) {
+          const groupIndices = (state.activeWorkout || [])
+            .map((item, idx) => (item && item.supersetGroup === ex.supersetGroup ? idx : -1))
+            .filter(idx => idx >= 0);
+          const posInGroup = groupIndices.indexOf(exIdx);
+          if (posInGroup >= 0 && posInGroup < groupIndices.length - 1) {
+            const nextEx = state.activeWorkout[groupIndices[posInGroup + 1]];
+            const nextHasOpen = nextEx && (nextEx.sets || []).some(st => st && !st.done);
+            if (nextHasOpen) {
+              isSupersetTransition = true;
+              protoRest = 15;
+              showToast(`Superset ${ex.supersetGroup}${posInGroup + 1} done → Next: ${nextEx.exercise} (15s transition)`);
+            }
+          }
+        }
+
         state.restCountdownTotal = protoRest;
         state.restCountdownSecs = protoRest;
         state.restCountdownTarget = Date.now() + (protoRest * 1000);
         state.restCountdownChimed = false;
+        if (isBfr) {
+          showToast('BFR Occlusion: 30s strict countdown started');
+        }
         triggerHaptic(40);
         if (s.lapRunning) {
           clearInterval(s.lapTimerObj);
@@ -2066,8 +2091,133 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       if (!state.activeWorkout?.[exIdx]) return;
       const lvl = Math.max(0, Math.min(3, Number(level) || 0));
       state.activeWorkout[exIdx].jointDiscomfort = lvl;
+      state.activeWorkout[exIdx].showSwapPrompt = (lvl >= 2);
       persist();
       triggerCloudSync(2500);
+      safeRender();
+    },
+
+    // Superset / Giant Set Pairing (A1 / A2 / A3)
+    toggleSupersetLink(exIdx) {
+      const list = state.activeWorkout;
+      if (!Array.isArray(list) || !list[exIdx]) return;
+      const cur = list[exIdx];
+      state.cardMenuOpen = null;
+
+      const normalizeGroups = () => {
+        const counts = {};
+        list.forEach(x => { if (x && x.supersetGroup) counts[x.supersetGroup] = (counts[x.supersetGroup] || 0) + 1; });
+        list.forEach(x => { if (x && x.supersetGroup && counts[x.supersetGroup] < 2) delete x.supersetGroup; });
+        const letterMap = {};
+        let nextCharCode = 65; // 'A'
+        list.forEach(x => {
+          if (x && x.supersetGroup) {
+            if (!letterMap[x.supersetGroup]) {
+              letterMap[x.supersetGroup] = String.fromCharCode(nextCharCode++);
+            }
+            x.supersetGroup = letterMap[x.supersetGroup];
+          }
+        });
+      };
+
+      if (cur.supersetGroup) {
+        delete cur.supersetGroup;
+        normalizeGroups();
+        showToast(`Unlinked ${cur.exercise} from superset`);
+      } else if (exIdx > 0 && list[exIdx - 1]) {
+        const prev = list[exIdx - 1];
+        const grp = prev.supersetGroup || ('G_' + Date.now());
+        prev.supersetGroup = grp;
+        cur.supersetGroup = grp;
+        normalizeGroups();
+        showToast(`Linked ${prev.exercise} + ${cur.exercise} as Superset ${cur.supersetGroup}`);
+      } else {
+        showToast('Move this exercise below another movement to link as a superset.');
+        return;
+      }
+
+      persist();
+      triggerCloudSync(2000);
+      safeRender();
+    },
+
+    // Stale Anchor / Detraining Guard (21+ days since last logged)
+    applyStaleReentryDrop(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex || !Array.isArray(ex.sets)) return;
+      let adjusted = 0;
+      ex.sets.forEach(s => {
+        if (s && !s.done && Number(s.targetLoad) > 0) {
+          const nextLoad = roundLoad(Number(s.targetLoad) * 0.95);
+          s.targetLoad = nextLoad;
+          s.actualWeight = nextLoad;
+          adjusted++;
+        }
+      });
+      ex.staleGuardDismissed = true;
+      persist();
+      triggerCloudSync(1500);
+      showToast(`Applied -5% re-entry load to ${adjusted} open set${adjusted === 1 ? '' : 's'} (${ex.exercise})`);
+      safeRender();
+    },
+
+    dismissStaleGuard(exIdx) {
+      if (state.activeWorkout?.[exIdx]) {
+        state.activeWorkout[exIdx].staleGuardDismissed = true;
+        persist();
+        safeRender();
+      }
+    },
+
+    // Mid-Workout Joint-Safe Quick Swap
+    openQuickSwap(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      state.cardMenuOpen = null;
+      state.quickSwapModal = { open: true, exIdx, query: '' };
+      safeRender();
+    },
+
+    closeQuickSwap() {
+      if (state.quickSwapModal) state.quickSwapModal.open = false;
+      safeRender();
+    },
+
+    applyQuickSwap(exIdx, newExName, newCat = '') {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex || !newExName) return;
+      const oldName = ex.exercise;
+      const resolvedCat = newCat || ex.category || Object.keys(state.exercises || {}).find(c => (state.exercises[c] || []).includes(newExName)) || 'Isolation';
+      const targetDateKey = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
+
+      ex.exercise = newExName;
+      ex.category = resolvedCat;
+      ex.modifiers = [];
+      ex.jointDiscomfort = 0;
+      ex.showSwapPrompt = false;
+      ex.staleGuardDismissed = false;
+      delete ex.liveAnchorSync;
+      ex.fatigueWarning = false;
+
+      const anchorE1 = getBaseAnchorE1rm(newExName, []);
+      const freshSets = dispatchBuildSets(ex.scheme, anchorE1, 1.0, ex.tier || 'Main', newExName, [], {
+        dateKey: targetDateKey,
+        isGrounding: ex.isGrounding,
+        skipBackoffs: ex.skipBackoffs
+      });
+
+      const hasDone = (ex.sets || []).some(s => s && s.done);
+      if (hasDone) {
+        ex.sets = (ex.sets || []).map((oldS, idx) => oldS.done ? oldS : (freshSets[idx] || freshSets[freshSets.length - 1] || oldS));
+      } else {
+        ex.sets = freshSets;
+      }
+
+      if (state.quickSwapModal) state.quickSwapModal.open = false;
+      persist();
+      triggerCloudSync(1500);
+      triggerHaptic(50);
+      showToast(`Swapped ${oldName} → ${newExName} (scaled to ${anchorE1} lbs e1RM)`);
       safeRender();
     },
 
@@ -2991,9 +3141,12 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       if (!state.mesocycle || !state.mesocycle.length) return;
       const curIdx = Math.min(Math.max(0, Number(state.activeBlockIdx) || 0), state.mesocycle.length - 1);
       const curBlock = state.mesocycle[curIdx];
+      const isOpenEnded = Boolean(curBlock?.openEnded);
       const maxW = Math.max(1, Number(curBlock?.weeks) || 3);
       const nextW = (Number(state.activeWeek) || 1) + Number(delta);
-      if (nextW >= 1 && nextW <= maxW) {
+      if (isOpenEnded && nextW >= 1) {
+        state.activeWeek = nextW;
+      } else if (nextW >= 1 && nextW <= maxW) {
         state.activeWeek = nextW;
       } else if (nextW > maxW && curIdx < state.mesocycle.length - 1) {
         state.activeBlockIdx = curIdx + 1;
@@ -3007,6 +3160,17 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       }
       persist();
       window.pushToCloud(false);
+      safeRender();
+    },
+
+    toggleBlockOpenEnded(idx) {
+      if (!state.mesocycle || !state.mesocycle[idx]) return;
+      state.mesocycle[idx].openEnded = !state.mesocycle[idx].openEnded;
+      persist();
+      window.pushToCloud(false);
+      showToast(state.mesocycle[idx].openEnded
+        ? `${state.mesocycle[idx].phase}: Open-Ended Emerging Strategies ON`
+        : `${state.mesocycle[idx].phase}: Fixed ${state.mesocycle[idx].weeks}-Week Cap Restored`);
       safeRender();
     },
     addMacroBlock() {
