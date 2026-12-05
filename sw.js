@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apex-engine-cache-v5.2.3';
+const CACHE_NAME = 'apex-engine-cache-v5.2.4';
 
 const CORE_ASSETS = [
   './',
