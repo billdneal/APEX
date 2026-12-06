@@ -57,6 +57,7 @@
     const generateSetsFromBlueprint = window.generateSetsFromBlueprint;
     const currentRealTimePos = ctx.currentRealTimePos || getMesocyclePosition(new Date());
 
+    const alphaSort = (arr) => [...(arr || [])].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' }));
     let html = '';
 
       // 2. PROGRAMMING BUILDER SCREEN (Chassis Editor with "Save Changes")
@@ -139,7 +140,7 @@
     const hasOverride = Boolean(rawBp.phaseOverrides?.[activeScope]);
     const customSchemeKeys = Object.keys(state.schemeBlueprints || {}).filter(k => 
       !hypertrophySchemes.includes(k) && !strengthSchemes.includes(k)
-    );
+    ).sort((a, b) => String(state.schemeBlueprints[a]?.name || a).localeCompare(String(state.schemeBlueprints[b]?.name || b), undefined, { sensitivity: 'base' }));
     const repDisplayVal = Array.isArray(bp.reps) ? bp.reps.join(', ') : (bp.reps || 8);
     const rpeOpts = [6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0];
 
@@ -495,13 +496,13 @@
                     `).join('')}
                   ` : ''}
                   <div class="text-[9px] text-slate-500 uppercase font-bold pt-1">Hypertrophy Schemes</div>
-                  ${(hypertrophySchemes || []).map(s => `
+                  ${alphaSort(hypertrophySchemes).map(s => `
                     <button type="button" onclick="appActions.selectRecipeScheme('${s}')" class="w-full text-left p-2 rounded-xl border transition truncate tactile ${curScheme === s ? 'bg-blue-600 text-white font-bold border-blue-500 shadow' : 'bg-input text-slate-300 border-sub hover:bg-slate-800'}">
                       ${s}
                     </button>
                   `).join('')}
                   <div class="text-[9px] text-slate-500 uppercase font-bold pt-2">Strength & Neuromuscular Schemes</div>
-                  ${(strengthSchemes || []).map(s => `
+                  ${alphaSort(strengthSchemes).map(s => `
                     <button type="button" onclick="appActions.selectRecipeScheme('${s}')" class="w-full text-left p-2 rounded-xl border transition truncate tactile ${curScheme === s ? 'bg-blue-600 text-white font-bold border-blue-500 shadow' : 'bg-input text-slate-300 border-sub hover:bg-slate-800'}">
                       ${s}
                     </button>
@@ -541,7 +542,7 @@
         <select onchange="appActions.setBuilderPhaseScope(this.value)" class="bg-card border border-sub rounded-xl px-2.5 py-1 text-xs font-mono font-bold text-accent focus:outline-none">
           <option value="Global" ${activeScope === 'Global' ? 'selected' : ''}>🌐 Global Default (All Phases)</option>
           <optgroup label="Phase-Specific Overrides">
-            ${(availablePhases || []).map(ph => `
+            ${alphaSort(availablePhases).map(ph => `
               <option value="${ph}" ${activeScope === ph ? 'selected' : ''}>
                 ${ph} ${rawBp.phaseOverrides?.[ph] ? '★ (Overridden)' : ''}
               </option>
@@ -641,7 +642,7 @@
       // 7. MESOCYCLE BLOCKS SCREEN (With On-Demand Wizard Launcher)
       else if (state.screen === 'blocks') {
         const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const splitOptions = Object.keys(state.customSplitBlueprints || {});
+        const splitOptions = alphaSort(Object.keys(state.customSplitBlueprints || {}));
         
         const splitMatrixHtml = [1, 2, 3, 4, 5, 6, 0].map(dayIdx => `
           <div class="bg-input p-2 rounded-xl border border-sub flex items-center justify-between gap-2 text-xs font-mono w-full">
@@ -715,7 +716,7 @@
                     <span class="text-slate-400 shrink-0">Linked Split:</span>
                     <select onchange="appActions.updateBlockMeta(${idx}, 'linkedSplitSchedule', this.value)" class="flex-1 bg-input border border-sub rounded-lg px-2 py-0.5 text-[9.5px] font-bold text-slate-200 focus:outline-none truncate">
                       <option value="" ${!b.linkedSplitSchedule ? 'selected' : ''}>Keep Current Week</option>
-                      ${Object.keys(state.savedSplitSchedules || {}).map(sName => `<option value="${String(sName).replace(/"/g, '&quot;')}" ${b.linkedSplitSchedule === sName ? 'selected' : ''}>${sName}</option>`).join('')}
+                      ${alphaSort(Object.keys(state.savedSplitSchedules || {})).map(sName => `<option value="${String(sName).replace(/"/g, '&quot;')}" ${b.linkedSplitSchedule === sName ? 'selected' : ''}>${sName}</option>`).join('')}
                     </select>
                   </div>
                 ` : ''}
@@ -729,7 +730,7 @@
                 <div class="pt-1.5 border-t border-sub/40 space-y-1">
                   <div class="text-[8.5px] text-accent uppercase font-bold">Priority Muscles (Pick up to 2 → +1 Set; Others → MV)</div>
                   <div class="flex flex-wrap gap-1">
-                    ${(muscleGroupTaxonomy || []).map(m => {
+                    ${alphaSort(muscleGroupTaxonomy).map(m => {
                       const sel = Array.isArray(b.priorityMuscles) && b.priorityMuscles.includes(m);
                       return `<button type="button" onclick="appActions.toggleBlockPriorityMuscle(${idx}, '${m}')" class="px-1.5 py-0.5 rounded-md border text-[8.5px] font-bold tactile ${sel ? 'bg-blue-600 text-white border-blue-400 shadow' : 'bg-input text-slate-400 border-sub hover:text-white'}">${m}</button>`;
                     }).join('')}
@@ -828,7 +829,7 @@
                   </div>
                   ${Object.keys(state.savedSplitSchedules || {}).length > 0 ? `
                     <div class="flex flex-wrap gap-1 pt-0.5">
-                      ${Object.keys(state.savedSplitSchedules || {}).map(sName => `
+                      ${alphaSort(Object.keys(state.savedSplitSchedules || {})).map(sName => `
                         <span class="inline-flex items-center bg-input border border-sub rounded-lg px-2 py-0.5 text-[9.5px] text-slate-200 gap-1.5">
                           <button type="button" onclick="appActions.applySavedSplitSchedule('${String(sName).replace(/'/g, "\'")}')" class="hover:text-accent font-bold">${sName}</button>
                           <button type="button" onclick="appActions.deleteSavedSplitSchedule('${String(sName).replace(/'/g, "\'")}')" class="text-slate-500 hover:text-rose-400">×</button>
@@ -877,7 +878,7 @@
                   <div class="text-[10px] text-accent font-bold uppercase">+ Add Phase</div>
                   <div class="grid grid-cols-12 gap-1.5">
                     <select onchange="state.newBlockPhase = this.value" class="col-span-6 bg-input border border-sub rounded-xl p-1.5 text-white text-xs focus:outline-none">
-                      ${availablePhases.map(p => `<option value="${p}" ${state.newBlockPhase === p ? 'selected' : ''}>${p === 'DUP' ? 'Adaptive DUP' : p}</option>`).join('')}
+                      ${alphaSort(availablePhases).map(p => `<option value="${p}" ${state.newBlockPhase === p ? 'selected' : ''}>${p === 'DUP' ? 'Adaptive DUP' : p}</option>`).join('')}
                     </select>
                     <select onchange="state.newBlockWeeks = Number(this.value)" class="col-span-4 bg-input border border-sub rounded-xl p-1.5 text-white text-xs focus:outline-none">
                       ${[1, 2, 3, 4, 5, 6].map(w => `<option value="${w}" ${state.newBlockWeeks === w ? 'selected' : ''}>${w} Wks</option>`).join('')}
@@ -920,7 +921,7 @@
 
       // 8. MOVEMENT & MODIFIER REGISTRY SCREEN
       else if (state.screen === 'resources') {
-        const catKeys = Object.keys(state.exercises || {});
+        const catKeys = alphaSort(Object.keys(state.exercises || {}));
         const activeTab = state.resTab;
 
         html += `
@@ -967,9 +968,9 @@
                       <span>${cat}</span>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-0.5">
-                      ${(state.exercises[cat] || []).map(ex => {
+                      ${alphaSort(state.exercises[cat] || []).map(ex => {
                         const overrides = state.exerciseRepOverrides?.[ex] || {};
-                        const overrideKeys = Object.keys(overrides);
+                        const overrideKeys = alphaSort(Object.keys(overrides));
                         const isExpanded = state.activeRepOverrideEx === ex;
 
                         const badgesHtml = overrideKeys.map(k => {
@@ -1008,7 +1009,7 @@
                                 <div class="grid grid-cols-12 gap-1.5 items-center">
                                   <select onchange="state.overrideDraft.phase = this.value" class="col-span-5 bg-input border border-sub rounded-lg p-1.5 text-white text-[10px] focus:outline-none font-bold">
                                     <option value="All" ${state.overrideDraft.phase === 'All' ? 'selected' : ''}>All Phases / Locked</option>
-                                    ${availablePhases.map(ph => `<option value="${ph}" ${state.overrideDraft.phase === ph ? 'selected' : ''}>${ph}</option>`).join('')}
+                                    ${alphaSort(availablePhases).map(ph => `<option value="${ph}" ${state.overrideDraft.phase === ph ? 'selected' : ''}>${ph}</option>`).join('')}
                                   </select>
                                   <div class="col-span-4 flex items-center space-x-1">
                                     <input type="number" min="1" max="30" placeholder="Min" value="${state.overrideDraft.minReps || 8}" oninput="state.overrideDraft.minReps = this.value" class="w-1/2 bg-input border border-sub rounded-lg p-1 text-center text-white text-[10px] focus:outline-none font-bold">
@@ -1033,7 +1034,7 @@
                 <div class="text-[10px] text-accent font-bold uppercase">Add New Modifier Tag</div>
                 <div class="grid grid-cols-12 gap-1.5">
                   <select onchange="state.newModCat = this.value" class="col-span-5 bg-input border border-sub rounded-xl p-2 text-white text-xs focus:outline-none">
-                    ${(state.modifierCats || []).map(c => `<option value="${c.name}" ${state.newModCat === c.name ? 'selected' : ''}>${c.name}</option>`).join('')}
+                    ${[...(state.modifierCats || [])].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' })).map(c => `<option value="${c.name}" ${state.newModCat === c.name ? 'selected' : ''}>${c.name}</option>`).join('')}
                   </select>
                   <input type="text" placeholder="Tag name (e.g. 2ct Pause)..." value="${state.newModName || ''}" oninput="state.newModName = this.value" class="col-span-5 bg-input border border-sub rounded-xl p-2 text-white text-xs focus:outline-none">
                   <button type="button" onclick="appActions.addCustomModifier()" class="col-span-2 bg-blue-600 text-white font-bold rounded-xl text-xs flex items-center justify-center tactile shadow">+</button>
@@ -1041,14 +1042,14 @@
               </div>
 
               <div class="space-y-2.5 w-full pb-4">
-                ${(state.modifierCats || []).map(cat => `
+                ${[...(state.modifierCats || [])].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' })).map(cat => `
                   <div class="p-3 bg-card-sub rounded-2xl border border-sub space-y-2">
                     <div class="text-[10px] font-mono font-bold uppercase text-slate-400 border-b border-sub/60 pb-1 flex justify-between">
                       <span>${cat.name}</span>
                       <span class="text-slate-500 text-[9px]">${cat.opts.length} tags</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5 pt-0.5">
-                      ${cat.opts.map(opt => `
+                      ${alphaSort(cat.opts).map(opt => `
                         <span class="text-[10px] font-mono bg-input border border-sub px-2.5 py-1 rounded-xl text-slate-200 flex items-center space-x-1.5">
                           <span>${opt}</span>
                           <button type="button" onclick="appActions.deleteModifier('${cat.name}', '${opt}')" class="text-slate-500 hover:text-red-400 text-xs font-bold tactile">×</button>
@@ -1118,7 +1119,7 @@
                       <div class="text-[9px] text-slate-400">Automatically subtracted before calculating plates per sleeve</div>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                      ${Object.entries(eq.bars || {}).map(([barName, bWeight]) => `
+                      ${Object.entries(eq.bars || {}).sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' })).map(([barName, bWeight]) => `
                         <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1 text-center">
                           <div class="text-[9.5px] font-bold text-slate-200 truncate">${barName}</div>
                           <div class="flex items-center justify-center space-x-1">
@@ -1183,27 +1184,64 @@
           ? core.getCalorieAwareVolumeMultiplier()
           : { state: 'Maintenance', label: 'Maintenance Baseline', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/50' };
 
-        // Live Big 3 e1RM, BW Multipliers & IPF DOTS Score
-        const getBestLiftE1 = (exactNames, fallbackRegex) => {
-          let best = 0;
-          const allMap = { ...(state.anchorE1rms || {}), ...(state.e1rms || {}) };
-          exactNames.forEach(n => {
-            const v = Number(allMap[n]) || 0;
-            if (v > best) best = v;
-          });
-          if (best === 0 && fallbackRegex) {
-            Object.entries(allMap).forEach(([k, v]) => {
-              if (fallbackRegex.test(k) && Number(v) > best) best = Number(v);
+        // Live Big 3 e1RM (reads latest non-deload logged session across all variants; falls back to anchors only if unlogged)
+        const getCurrentLiftE1 = (matchRegex) => {
+          const allDatesDesc = Object.keys(state.dayLogs || {}).sort().reverse();
+          for (const dKey of allDatesDesc) {
+            const wk = state.dayLogs[dKey]?.workout;
+            if (!wk || !Array.isArray(wk.exercises)) continue;
+            if (wk.phase === 'Deload' || wk.isDeload || wk.isRecovery) continue;
+
+            let sessionBest = 0;
+            let bestVariant = '';
+            wk.exercises.forEach(exObj => {
+              const exName = exObj?.exercise || exObj?.name || '';
+              if (!exName || !matchRegex.test(exName)) return;
+              const cleanM = sanitizeModifiers(exObj.modifiers || []);
+              const vKey = core.getVariantKey ? core.getVariantKey(exName, cleanM) : exName;
+              (exObj.sets || []).forEach(s => {
+                if (!s || !s.done) return;
+                const w = Number(s.actualWeight) || 0;
+                const r = Number(s.actualReps) || 0;
+                const rpe = roundRpe(s.actualRpe || s.rpe || 8.0);
+                if (w <= 0 || r <= 0) return;
+                const est = typeof core.getUnifiedE1RM === 'function'
+                  ? core.getUnifiedE1RM(w, r, rpe, exName, dKey)
+                  : Math.round(w / (Math.max(30, getPct(r, rpe)) / 100));
+                if (est > sessionBest) {
+                  sessionBest = est;
+                  bestVariant = vKey;
+                }
+              });
             });
+            if (sessionBest > 0) {
+              return { e1: Math.round(sessionBest), date: dKey, variant: bestVariant, source: 'logged' };
+            }
           }
-          return Math.round(best);
+
+          // Fallback: highest matching anchor/e1RM across all variants (initial setup or unlogged lift)
+          let best = 0;
+          let bestKey = '';
+          const allMap = { ...(state.anchorE1rms || {}), ...(state.e1rms || {}) };
+          Object.entries(allMap).forEach(([k, v]) => {
+            if (matchRegex.test(k) && Number(v) > best) {
+              best = Number(v);
+              bestKey = k;
+            }
+          });
+          return { e1: Math.round(best), date: '', variant: bestKey, source: 'anchor' };
         };
-        const sqE1 = getBestLiftE1(['Squat'], /^Squat(\s|$|\[)/i);
-        const bpE1 = getBestLiftE1(['Bench Press'], /^Bench Press(\s|$|\[)/i);
-        const dlE1 = getBestLiftE1(['Deadlift (conv)', 'Deadlift (sumo)'], /^Deadlift/i);
+
+        const sqInfo = getCurrentLiftE1(/^Squat(\s|$|\[)/i);
+        const bpInfo = getCurrentLiftE1(/^Bench Press(\s|$|\[)/i);
+        const dlInfo = getCurrentLiftE1(/^Deadlift/i);
+        const sqE1 = sqInfo.e1;
+        const bpE1 = bpInfo.e1;
+        const dlE1 = dlInfo.e1;
         const big3Total = sqE1 + bpE1 + dlE1;
         const dotsScore = core.computeDotsScore ? core.computeDotsScore(big3Total, latestBw, curSex) : 0;
         const fmtMult = (e1) => (e1 > 0 && latestBw > 0) ? `${(e1 / latestBw).toFixed(2)}× BW` : '—';
+        const fmtLiftMeta = (info) => info.source === 'logged' ? `${info.date.slice(5).replace('-', '/')}` : 'Starter Anchor';
 
         // Auto-Surfaced 30-Day Orthopedic / Joint Watchlist
         const cutoff30 = Date.now() - (30 * 86400000);
@@ -1265,20 +1303,23 @@
 
               <!-- Big 3 + DOTS Relative Strength Strip -->
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                <div class="bg-input p-2 rounded-xl border border-sub">
+                <div class="bg-input p-2 rounded-xl border border-sub" title="${String(sqInfo.variant || 'Squat').replace(/"/g, '&quot;')}">
                   <div class="text-[8.5px] text-slate-400 uppercase font-bold">Squat e1RM</div>
                   <div class="text-xs font-black text-white mt-0.5">${sqE1 > 0 ? sqE1 + ' lbs' : '—'}</div>
                   <div class="text-[8.5px] text-accent">${fmtMult(sqE1)}</div>
+                  <div class="text-[7.5px] text-slate-500 truncate mt-0.5">${fmtLiftMeta(sqInfo)}</div>
                 </div>
-                <div class="bg-input p-2 rounded-xl border border-sub">
+                <div class="bg-input p-2 rounded-xl border border-sub" title="${String(bpInfo.variant || 'Bench Press').replace(/"/g, '&quot;')}">
                   <div class="text-[8.5px] text-slate-400 uppercase font-bold">Bench e1RM</div>
                   <div class="text-xs font-black text-white mt-0.5">${bpE1 > 0 ? bpE1 + ' lbs' : '—'}</div>
                   <div class="text-[8.5px] text-accent">${fmtMult(bpE1)}</div>
+                  <div class="text-[7.5px] text-slate-500 truncate mt-0.5">${fmtLiftMeta(bpInfo)}</div>
                 </div>
-                <div class="bg-input p-2 rounded-xl border border-sub">
+                <div class="bg-input p-2 rounded-xl border border-sub" title="${String(dlInfo.variant || 'Deadlift').replace(/"/g, '&quot;')}">
                   <div class="text-[8.5px] text-slate-400 uppercase font-bold">Deadlift e1RM</div>
                   <div class="text-xs font-black text-white mt-0.5">${dlE1 > 0 ? dlE1 + ' lbs' : '—'}</div>
                   <div class="text-[8.5px] text-accent">${fmtMult(dlE1)}</div>
+                  <div class="text-[7.5px] text-slate-500 truncate mt-0.5">${fmtLiftMeta(dlInfo)}</div>
                 </div>
                 <div class="bg-input p-2 rounded-xl border border-accent/40">
                   <div class="text-[8.5px] text-slate-400 uppercase font-bold">Total / DOTS</div>
@@ -1405,7 +1446,7 @@
 
         const matrix = state.phaseRepMatrix || defaultPhaseRepMatrix;
 
-        const phaseMatrixRows = availablePhases.map(ph => {
+        const phaseMatrixRows = alphaSort(availablePhases).map(ph => {
           const mNorm = normalizeRepBookends(matrix[ph]?.Main, defaultPhaseRepMatrix[ph]?.Main?.min || 4, defaultPhaseRepMatrix[ph]?.Main?.max || 6);
           const sNorm = normalizeRepBookends(matrix[ph]?.Secondary, defaultPhaseRepMatrix[ph]?.Secondary?.min || 6, defaultPhaseRepMatrix[ph]?.Secondary?.max || 8);
           const aNorm = normalizeRepBookends(matrix[ph]?.Assistance, defaultPhaseRepMatrix[ph]?.Assistance?.min || 10, defaultPhaseRepMatrix[ph]?.Assistance?.max || 15);
@@ -1438,7 +1479,7 @@
           `;
         }).join('');
 
-        const e1rmInputs = Object.keys(state.e1rms || {}).map(k => `
+        const e1rmInputs = alphaSort(Object.keys(state.e1rms || {})).map(k => `
           <div class="bg-input p-2 rounded-xl border border-sub flex justify-between items-center text-xs">
             <div>
               <div class="text-slate-300 truncate max-w-[170px] font-mono text-[11px] font-bold">${k}</div>
@@ -1520,7 +1561,7 @@
                 <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
                   <div class="text-[10px] text-accent font-bold uppercase">Base Surface Canvas Theme</div>
                   <div class="grid grid-cols-4 gap-1.5">
-                    ${availableThemes.map(th => `
+                    ${alphaSort(availableThemes).map(th => `
                       <button type="button" onclick="appActions.setTheme('${th}')" class="py-2 rounded-xl text-center font-bold text-[10px] transition tactile ${curTheme === th ? 'bg-blue-600 text-white shadow-lg' : 'bg-input text-slate-400 border border-sub hover:text-white'}">
                         ${th}
                       </button>
@@ -1534,7 +1575,7 @@
                     <div class="space-y-1">
                       <label class="text-[8.5px] text-slate-400 uppercase font-bold">UI &amp; Headings Font</label>
                       <select onchange="appActions.setFontFamily(this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-xs text-white font-bold focus:outline-none">
-                        ${['Inter', 'Space Grotesk', 'Chakra Petch', 'Rajdhani', 'Geist', 'Roboto', 'Cinzel', 'JetBrains Mono'].map(fn => `
+                        ${alphaSort(['Inter', 'Space Grotesk', 'Chakra Petch', 'Rajdhani', 'Geist', 'Roboto', 'Cinzel', 'JetBrains Mono']).map(fn => `
                           <option value="${fn}" ${curFont === fn ? 'selected' : ''}>${fn}</option>
                         `).join('')}
                       </select>
@@ -1545,7 +1586,7 @@
                         const curMono = state.settings?.monoFontFamily || (state.settings?.splitTypography ? 'JetBrains Mono' : 'Match UI');
                         return `
                           <select onchange="appActions.setMonoFontFamily(this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-xs text-accent font-bold focus:outline-none">
-                            ${['Match UI', 'JetBrains Mono', 'Fira Code', 'Space Mono', 'IBM Plex Mono', 'Share Tech Mono'].map(mf => `
+                            ${['Match UI', ...alphaSort(['JetBrains Mono', 'Fira Code', 'Space Mono', 'IBM Plex Mono', 'Share Tech Mono'])].map(mf => `
                               <option value="${mf}" ${curMono === mf ? 'selected' : ''}>${mf}</option>
                             `).join('')}
                           </select>
@@ -1824,7 +1865,7 @@
 
       // 11. SYSTEM CODEX SCREEN (Neutral Concepts & 1RM Math Breakdown)
       else if (state.screen === 'about') {
-        const phasesList = availablePhases.map(ph => `
+        const phasesList = alphaSort(availablePhases).map(ph => `
           <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
             <div class="text-xs font-bold text-white flex justify-between items-center">
               <span>${ph}</span>
@@ -1834,14 +1875,14 @@
           </div>
         `).join('');
 
-        const hSchemesList = (hypertrophySchemes || []).map(s => `
+        const hSchemesList = alphaSort(hypertrophySchemes).map(s => `
           <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
             <span class="text-xs font-bold text-accent">${s}</span>
             <p class="text-[10px] text-slate-400 leading-tight">${schemeDescriptions[s] || 'Autoregulated training prescription'}</p>
           </div>
         `).join('');
 
-        const sSchemesList = (strengthSchemes || []).map(s => `
+        const sSchemesList = alphaSort(strengthSchemes).map(s => `
           <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
             <span class="text-xs font-bold text-indigo-400">${s}</span>
             <p class="text-[10px] text-slate-400 leading-tight">${schemeDescriptions[s] || 'Autoregulated training prescription'}</p>
@@ -1982,7 +2023,7 @@
             </div>
 
             <div class="grid grid-cols-2 md:grid-cols-4 gap-1.5 font-mono text-xs">
-              ${programPresets.map(p => `
+              ${[...programPresets].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' })).map(p => `
                 <button type="button" onclick="appActions.selectProgramPreset('${p.id}')" class="p-2 rounded-xl border transition text-left tactile ${state.selectedProgramId === p.id ? 'bg-blue-600 text-white font-bold border-blue-500 shadow-lg' : 'bg-card-sub text-slate-300 border-sub hover:bg-slate-800'}">
                   <div class="truncate text-[11px] font-bold">${p.name}</div>
                   <div class="text-[9px] text-slate-400">${p.author}</div>
@@ -2034,7 +2075,7 @@
 
       // 13. SPLIT BLUEPRINT BUILDER SCREEN
       else if (state.screen === 'splits') {
-        const blueprintNames = Object.keys(state.customSplitBlueprints || {});
+        const blueprintNames = alphaSort(Object.keys(state.customSplitBlueprints || {}));
         const activeBlueprintName = state.editingBlueprintName || blueprintNames[0];
         const activeSlots = state.customSplitBlueprints?.[activeBlueprintName] || [];
 

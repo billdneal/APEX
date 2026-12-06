@@ -133,7 +133,7 @@
           ? core.getCalorieAwareVolumeMultiplier()
           : { factor: 1.0, state: 'Maintenance', label: 'Maintenance Baseline', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/50', bwVelocity: 0 };
 
-        const volumeBarsHtml = muscleGroupTaxonomy.map(m => {
+        const volumeBarsHtml = [...(muscleGroupTaxonomy || [])].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })).map(m => {
           const sets = Math.round((volScores[m] || 0) * 10) / 10;
           const baseT = thresholds[m] || { mv: 4, mev: 8, mav: 16, mrv: 22 };
           const mv = baseT.mv;

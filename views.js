@@ -48,6 +48,7 @@
     return `<svg class="${cls} inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
   }
   window.apexIcon = ic;
+  const alphaSort = (arr) => [...(arr || [])].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' }));
 
   const core = window.apexCore || {};
   const renderCustomRpeTool = window.renderCustomRpeTool || function() { return ''; };
@@ -2389,7 +2390,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         const activeSplitLabel = stagingCtx.splitOverride === '__BLANK__'
           ? 'Blank Slate'
           : (stagingCtx.splitOverride || calendarFocus);
-        const splitTemplateNames = Object.keys(state.customSplitBlueprints || {});
+        const splitTemplateNames = alphaSort(Object.keys(state.customSplitBlueprints || {}));
 
         const rollingReady = core.getRollingReadiness ? core.getRollingReadiness(targetDateKey, 3) : 85;
         const readyBand = getReadinessBand(rollingReady);
@@ -2440,10 +2441,10 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 <span class="text-slate-400 font-semibold">Rep Scheme:</span>
                 <select onchange="appActions.changeSlotScheme(${i}, this.value)" class="bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 focus:outline-none max-w-[240px] truncate font-bold">
                   <optgroup label="Hypertrophy Schemes">
-                    ${(hypertrophySchemes || []).map(s => `<option value="${s}" ${slot.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
+                    ${alphaSort(hypertrophySchemes).map(s => `<option value="${s}" ${slot.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
                   </optgroup>
                   <optgroup label="Strength & Force Schemes">
-                    ${(strengthSchemes || []).map(s => `<option value="${s}" ${slot.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
+                    ${alphaSort(strengthSchemes).map(s => `<option value="${s}" ${slot.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
                   </optgroup>
                 </select>
               </div>
@@ -2483,7 +2484,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                     <select onchange="appActions.setStagingPhase(this.value)" class="w-full bg-input border border-sub rounded-xl px-2.5 py-1.5 text-white font-bold text-[11px] focus:outline-none focus:border-accent">
                       <option value="__ACTIVE__" ${!stagingCtx.phaseOverride ? 'selected' : ''}>Active Block: ${stagedPos.phase} (W${curWeek})</option>
                       <optgroup label="Detour / Override Phase">
-                        ${(availablePhases || []).map(ph => `<option value="${ph}" ${stagingCtx.phaseOverride === ph ? 'selected' : ''}>${ph}</option>`).join('')}
+                        ${alphaSort(availablePhases).map(ph => `<option value="${ph}" ${stagingCtx.phaseOverride === ph ? 'selected' : ''}>${ph}</option>`).join('')}
                       </optgroup>
                     </select>
                   </div>
@@ -3409,20 +3410,20 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
 
       // Movement Config / Add Modal
       if (state.modal.open) {
-        const catOptions = Object.keys(state.exercises || {}).map(c => `
+        const catOptions = alphaSort(Object.keys(state.exercises || {})).map(c => `
           <option value="${c}" ${state.modal.cat === c ? 'selected' : ''}>${c}</option>
         `).join('');
 
-        const exOptions = (state.exercises[state.modal.cat] || []).map(e => `
+        const exOptions = alphaSort(state.exercises[state.modal.cat] || []).map(e => `
           <option value="${e}" ${state.modal.ex === e ? 'selected' : ''}>${e}</option>
         `).join('');
 
         const cleanModalMods = sanitizeModifiers(state.modal.mods);
-        const modifierSections = (state.modifierCats || []).map(cat => `
+        const modifierSections = [...(state.modifierCats || [])].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' })).map(cat => `
           <div class="space-y-1">
             <span class="text-[8px] font-mono uppercase text-slate-400 font-bold">${cat.name}</span>
             <div class="flex flex-wrap gap-1">
-              ${cat.opts.map(opt => `
+              ${alphaSort(cat.opts).map(opt => `
                 <button type="button" onclick="appActions.toggleMod('${opt}')" class="text-[9px] px-2 py-0.5 rounded-lg font-mono transition tactile ${cleanModalMods.includes(opt) ? 'bg-slate-200 text-black font-bold shadow' : 'bg-input text-slate-400 border border-sub'}">
                   ${opt}
                 </button>
@@ -3458,10 +3459,10 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                   <span class="text-slate-400 font-semibold uppercase">Prescription Scheme:</span>
                   <select onchange="appActions.setModalScheme(this.value)" class="bg-input border border-sub rounded-xl px-2.5 py-1 text-slate-200 focus:outline-none max-w-[210px] truncate font-bold text-xs">
                     <optgroup label="Hypertrophy Schemes">
-                      ${(hypertrophySchemes || []).map(s => `<option value="${s}" ${state.modal.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
+                      ${alphaSort(hypertrophySchemes).map(s => `<option value="${s}" ${state.modal.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
                     </optgroup>
                     <optgroup label="Strength & Force Schemes">
-                      ${(strengthSchemes || []).map(s => `<option value="${s}" ${state.modal.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
+                      ${alphaSort(strengthSchemes).map(s => `<option value="${s}" ${state.modal.scheme === s ? 'selected' : ''}>${s}</option>`).join('')}
                     </optgroup>
                   </select>
                 </div>
