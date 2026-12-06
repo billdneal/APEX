@@ -683,6 +683,222 @@ window.appActions.removeRpeMatrixSet = function(idx) {
   }
   if (window.apexCore) window.apexCore.getCalendarMicrocycleVolume = getCalendarMicrocycleVolume;
 
+  function computeDualGhostPacer(exName, cleanMods, targetLoad, targetRpe, livePeakE1, targetReps, completedSets, sessionDateKey) {
+    const meta = core.getExMeta ? core.getExMeta(exName) : { w: true, r: true, t: false, rpe: true };
+    if (!meta.t && !(meta.w && meta.r)) return null;
+
+    const variantKey = core.getVariantKey ? core.getVariantKey(exName, cleanMods) : exName;
+    const rawExact = (typeof getLiftHistory === 'function') ? getLiftHistory(exName, true, cleanMods, true) : [];
+    const exactFiltered = (rawExact || []).filter(h => h && h.date && normalizeDateKey(h.date) !== normalizeDateKey(sessionDateKey));
+    const useBaseFallback = exactFiltered.length === 0;
+    const history = useBaseFallback
+      ? ((typeof getLiftHistory === 'function') ? getLiftHistory(exName, false, [], true) : []).filter(h => h && h.date && normalizeDateKey(h.date) !== normalizeDateKey(sessionDateKey))
+      : exactFiltered;
+
+    if (!history.length) return null;
+
+    const cutoff90 = Date.now() - (90 * 86400000);
+    const fmtShortDate = (dKey) => (dKey && dKey.length >= 10) ? dKey.slice(5).replace('-', '/') : (dKey || '');
+    const fmtRpe = (r) => {
+      const q = roundRpe(r);
+      return q <= 5.5 ? '<6.0' : q.toFixed(1);
+    };
+
+    // Timed-only movements (e.g. Plank, Suitcase Carry)
+    if (meta.t && !meta.r) {
+      let best90Sec = 0, best90Date = '';
+      let bestAtSec = 0, bestAtDate = '';
+      history.forEach(h => {
+        const ep = dateKeyToEpoch(h.date);
+        (h.sets || []).forEach(s => {
+          if (!s || !s.done) return;
+          const sec = Number(s.actualTime) || 0;
+          if (sec <= 0) return;
+          if (sec > bestAtSec) { bestAtSec = sec; bestAtDate = h.date; }
+          if (ep >= cutoff90 && sec > best90Sec) { best90Sec = sec; best90Date = h.date; }
+        });
+      });
+      if (bestAtSec <= 0) return null;
+      const liveBestSec = Math.max(0, ...(completedSets || []).map(s => Number(s.actualTime) || 0));
+      const beat90 = liveBestSec > 0 && best90Sec > 0 && liveBestSec > best90Sec;
+      const beatAt = liveBestSec > 0 && liveBestSec > bestAtSec;
+      return {
+        mode: 'timed',
+        useBaseFallback,
+        statusLabel: beatAt ? `NEW AT PR (+${fmtTime(liveBestSec - bestAtSec)})` : (beat90 ? `90D Best (+${fmtTime(liveBestSec - best90Sec)})` : ''),
+        statusTone: (beatAt || beat90) ? 'text-emerald-400' : 'text-slate-400',
+        recent: {
+          title: '90D Best',
+          primary: best90Sec > 0 ? fmtTime(best90Sec) : 'No 90D log',
+          sub: best90Sec > 0 ? fmtShortDate(best90Date) : '—',
+          beaten: beat90
+        },
+        allTime: {
+          title: 'All-Time',
+          primary: fmtTime(bestAtSec),
+          sub: fmtShortDate(bestAtDate),
+          beaten: beatAt
+        }
+      };
+    }
+
+    // Weighted rep movements
+    const tReps = Math.max(1, Number(targetReps) || 5);
+    const isHypRange = tReps >= 6;
+
+    let best90E1 = 0, best90E1Set = null, best90E1Date = '';
+    let bestAtE1 = 0, bestAtE1Set = null, bestAtE1Date = '';
+    let best90Rep = null, best90RepDate = '';
+    let bestAtRep = null, bestAtRepDate = '';
+
+    const isBetterRepMatch = (cand, cur) => {
+      if (!cur) return true;
+      if (cand.w !== cur.w) return cand.w > cur.w;
+      if (cand.r !== cur.r) return cand.r > cur.r;
+      return cand.rpe < cur.rpe;
+    };
+
+    history.forEach(h => {
+      const ep = dateKeyToEpoch(h.date);
+      const in90 = ep >= cutoff90;
+      (h.sets || []).forEach(s => {
+        if (!s || !s.done) return;
+        const w = Number(s.actualWeight) || 0;
+        const r = Number(s.actualReps) || 0;
+        const rpe = roundRpe(s.actualRpe || s.rpe || 8.0);
+        if (w <= 0 || r <= 0) return;
+
+        const estE1 = typeof core.getUnifiedE1RM === 'function'
+          ? core.getUnifiedE1RM(w, r, rpe, exName, h.date)
+          : Math.round(w / (Math.max(30, getPct(r, rpe)) / 100));
+
+        const snap = { w, r, rpe, e1: estE1 };
+
+        if (estE1 > bestAtE1) {
+          bestAtE1 = estE1;
+          bestAtE1Set = snap;
+          bestAtE1Date = h.date;
+        }
+        if (in90 && estE1 > best90E1) {
+          best90E1 = estE1;
+          best90E1Set = snap;
+          best90E1Date = h.date;
+        }
+
+        // Rep-matched bucket for hypertrophy (sets at >= targetReps, capped within +4 reps to stay relevant)
+        if (isHypRange && r >= tReps && r <= tReps + 4) {
+          if (isBetterRepMatch(snap, bestAtRep)) {
+            bestAtRep = snap;
+            bestAtRepDate = h.date;
+          }
+          if (in90 && isBetterRepMatch(snap, best90Rep)) {
+            best90Rep = snap;
+            best90RepDate = h.date;
+          }
+        }
+      });
+    });
+
+    if (bestAtE1 <= 0) return null;
+
+    // Live set comparisons
+    const beat90E1 = livePeakE1 > 0 && best90E1 > 0 && livePeakE1 > best90E1;
+    const beatAtE1 = livePeakE1 > 0 && livePeakE1 > bestAtE1;
+
+    let liveBestRep = null;
+    if (isHypRange) {
+      (completedSets || []).forEach(s => {
+        if (!s || !s.done) return;
+        const w = Number(s.actualWeight) || 0;
+        const r = Number(s.actualReps) || 0;
+        const rpe = roundRpe(s.actualRpe || s.rpe || 8.0);
+        if (w > 0 && r >= tReps && r <= tReps + 4) {
+          const snap = { w, r, rpe };
+          if (isBetterRepMatch(snap, liveBestRep)) liveBestRep = snap;
+        }
+      });
+    }
+    const beat90Rep = Boolean(liveBestRep && best90Rep && isBetterRepMatch(liveBestRep, best90Rep));
+    const beatAtRep = Boolean(liveBestRep && bestAtRep && isBetterRepMatch(liveBestRep, bestAtRep));
+
+    // Readiness-aware pacing badge
+    const rollingRdy = core.getRollingReadiness ? core.getRollingReadiness(sessionDateKey, 3) : 80;
+    let statusLabel = '';
+    let statusTone = 'text-slate-400';
+
+    if (beatAtE1 || beatAtRep) {
+      statusLabel = beatAtE1 ? `NEW AT PR (+${livePeakE1 - bestAtE1} lbs)` : `NEW ${tReps}r+ AT PR`;
+      statusTone = 'text-emerald-400 font-bold';
+    } else if (beat90E1 || beat90Rep) {
+      statusLabel = beat90E1 ? `90D Best (+${livePeakE1 - best90E1} lbs)` : `90D ${tReps}r+ Best`;
+      statusTone = 'text-emerald-400 font-bold';
+    } else if (rollingRdy < 65) {
+      statusLabel = `Hold Baseline (${rollingRdy}% Rdy)`;
+      statusTone = 'text-slate-300';
+    } else if (useBaseFallback) {
+      statusLabel = 'Base Lift Ref';
+      statusTone = 'text-slate-400';
+    }
+
+    // Build Recent (90D) tile
+    let recentTile;
+    if (isHypRange && best90Rep) {
+      recentTile = {
+        title: `90D (${tReps}r+ Best)`,
+        primary: `${best90Rep.w}x${best90Rep.r}r @${fmtRpe(best90Rep.rpe)}`,
+        sub: `${best90Rep.e1} lbs e1RM • ${fmtShortDate(best90RepDate)}`,
+        beaten: beat90Rep || beat90E1
+      };
+    } else if (best90E1 > 0 && best90E1Set) {
+      const deltaTxt = livePeakE1 > 0
+        ? `${livePeakE1 >= best90E1 ? '+' : ''}${livePeakE1 - best90E1} lbs today`
+        : `${best90E1Set.w}x${best90E1Set.r}r @${fmtRpe(best90E1Set.rpe)} • ${fmtShortDate(best90E1Date)}`;
+      recentTile = {
+        title: '90D e1RM',
+        primary: `${best90E1} lbs`,
+        sub: deltaTxt,
+        beaten: beat90E1
+      };
+    } else {
+      recentTile = {
+        title: '90D Recent',
+        primary: 'No 90D log',
+        sub: 'Set fresh baseline',
+        beaten: false
+      };
+    }
+
+    // Build All-Time tile
+    let allTimeTile;
+    if (isHypRange && bestAtRep) {
+      allTimeTile = {
+        title: `All-Time (${tReps}r+)`,
+        primary: `${bestAtRep.w}x${bestAtRep.r}r @${fmtRpe(bestAtRep.rpe)}`,
+        sub: `${bestAtRep.e1} lbs e1RM • ${fmtShortDate(bestAtRepDate)}`,
+        beaten: beatAtRep || beatAtE1
+      };
+    } else {
+      const deltaAt = livePeakE1 > 0
+        ? `${livePeakE1 >= bestAtE1 ? '+' : ''}${livePeakE1 - bestAtE1} lbs vs AT`
+        : `${bestAtE1Set.w}x${bestAtE1Set.r}r @${fmtRpe(bestAtE1Set.rpe)} • ${fmtShortDate(bestAtE1Date)}`;
+      allTimeTile = {
+        title: 'All-Time e1RM',
+        primary: `${bestAtE1} lbs`,
+        sub: deltaAt,
+        beaten: beatAtE1
+      };
+    }
+
+    return {
+      mode: isHypRange ? 'hypertrophy' : 'strength',
+      useBaseFallback,
+      statusLabel,
+      statusTone,
+      recent: recentTile,
+      allTime: allTimeTile
+    };
+  }
+
   function renderRichChartSvg(dataPoints, unit = 'lbs', strokeColor = null) {
   strokeColor = 'var(--accent-primary, var(--accent, ' + (state.settings?.customAccent || '#ff4d00') + '))';
     const cleanPoints = (dataPoints || []).filter(p => p && typeof p.val === 'number' && !isNaN(p.val) && isFinite(p.val));
@@ -1569,8 +1785,8 @@ function renderBottomNav() {
 
           const nextOpenSet = (ex.sets || []).find(s => s && !s.done) || (ex.sets || [])[0] || {};
           const nextOpenReps = Number(nextOpenSet.actualReps) || parseInt(String(nextOpenSet.targetReps || '').split('-')[0], 10) || 0;
-          const ghostPacer = ((meta.t || (meta.w && meta.r)) && core.getGhostPacerForLift)
-            ? core.getGhostPacerForLift(ex.exercise, cleanMods, nextOpenSet.actualWeight || nextOpenSet.targetLoad || 0, nextOpenSet.targetRpe || 8.5, livePeakE1, nextOpenReps, completedSets)
+          const ghostPacer = (meta.t || (meta.w && meta.r))
+            ? computeDualGhostPacer(ex.exercise, cleanMods, nextOpenSet.actualWeight || nextOpenSet.targetLoad || 0, nextOpenSet.targetRpe || 8.5, livePeakE1, nextOpenReps, completedSets, sessionDateKey)
             : null;
 
           const setRows = (ex.sets || []).map((s, sIdx) => {
@@ -2231,9 +2447,23 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 </div>
                     
                     ${ghostPacer ? `
-                      <div class="px-2.5 py-1.5 mt-1 rounded-xl bg-input/70 border border-sub/70 flex items-center justify-between text-[9.5px] font-mono">
-                        <span class="text-slate-400 font-bold uppercase tracking-wider shrink-0">${ic('activity','w-3 h-3 text-slate-400 mr-1')}Ghost Pacer</span>
-                        <span class="${ghostPacer.deltaVs90 !== null && ghostPacer.deltaVs90 > 0 ? 'text-emerald-400 font-bold' : 'text-accent font-semibold'} text-right truncate ml-2">${ghostPacer.cue}</span>
+                      <div class="p-2 mt-1 rounded-xl bg-input/70 border border-sub/70 space-y-1.5 text-[9.5px] font-mono">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-slate-400 font-bold uppercase tracking-wider shrink-0">${ic('activity','w-3 h-3 text-slate-400 mr-1')}Ghost Pacer</span>
+                          ${ghostPacer.statusLabel ? `<span class="text-[9px] truncate ${ghostPacer.statusTone}">${ghostPacer.statusLabel}</span>` : ''}
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                          <div class="bg-card-sub/80 px-2 py-1 rounded-lg border ${ghostPacer.recent.beaten ? 'border-emerald-500/60' : 'border-sub/70'} min-w-0">
+                            <div class="text-[8px] text-slate-400 uppercase font-bold truncate">${ghostPacer.recent.title}</div>
+                            <div class="text-[10.5px] font-bold truncate ${ghostPacer.recent.beaten ? 'text-emerald-400' : 'text-accent'}">${ghostPacer.recent.primary}</div>
+                            <div class="text-[8px] text-slate-500 truncate">${ghostPacer.recent.sub}</div>
+                          </div>
+                          <div class="bg-card-sub/80 px-2 py-1 rounded-lg border ${ghostPacer.allTime.beaten ? 'border-emerald-500/60' : 'border-sub/70'} min-w-0">
+                            <div class="text-[8px] text-slate-400 uppercase font-bold truncate">${ghostPacer.allTime.title}</div>
+                            <div class="text-[10.5px] font-bold truncate ${ghostPacer.allTime.beaten ? 'text-emerald-400' : 'text-slate-200'}">${ghostPacer.allTime.primary}</div>
+                            <div class="text-[8px] text-slate-500 truncate">${ghostPacer.allTime.sub}</div>
+                          </div>
+                        </div>
                       </div>
                     ` : ''}
 
