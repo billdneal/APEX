@@ -742,20 +742,27 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       };
     }
 
-    // Weighted rep movements
+    // Weighted rep movements: scaled nearby rep-zone (±2 for 1-5r, ±3 for 6-9r, ±5 for 10+r)
     const tReps = Math.max(1, Number(targetReps) || 5);
-    const isHypRange = tReps >= 6;
+    const tRpe = roundRpe(targetRpe || 8.5);
+    const repMargin = tReps <= 5 ? 2 : (tReps <= 9 ? 3 : 5);
+    const minZoneRep = Math.max(1, tReps - repMargin);
+    const maxZoneRep = tReps + repMargin;
+    const zoneLabel = `${minZoneRep}-${maxZoneRep}r`;
+    const targetPct = Math.max(30, getPct(tReps, tRpe));
 
+    let best90Zone = null, best90ZoneDate = '';
+    let bestAtZone = null, bestAtZoneDate = '';
     let best90E1 = 0, best90E1Set = null, best90E1Date = '';
     let bestAtE1 = 0, bestAtE1Set = null, bestAtE1Date = '';
-    let best90Rep = null, best90RepDate = '';
-    let bestAtRep = null, bestAtRepDate = '';
 
-    const isBetterRepMatch = (cand, cur) => {
+    const isBetterZoneBench = (cand, cur) => {
       if (!cur) return true;
-      if (cand.w !== cur.w) return cand.w > cur.w;
-      if (cand.r !== cur.r) return cand.r > cur.r;
-      return cand.rpe < cur.rpe;
+      if (cand.e1 !== cur.e1) return cand.e1 > cur.e1;
+      const candDist = Math.abs(cand.r - tReps);
+      const curDist = Math.abs(cur.r - tReps);
+      if (candDist !== curDist) return candDist < curDist;
+      return cand.w > cur.w;
     };
 
     history.forEach(h => {
@@ -785,15 +792,14 @@ window.appActions.removeRpeMatrixSet = function(idx) {
           best90E1Date = h.date;
         }
 
-        // Rep-matched bucket for hypertrophy (sets at >= targetReps, capped within +4 reps to stay relevant)
-        if (isHypRange && r >= tReps && r <= tReps + 4) {
-          if (isBetterRepMatch(snap, bestAtRep)) {
-            bestAtRep = snap;
-            bestAtRepDate = h.date;
+        if (r >= minZoneRep && r <= maxZoneRep) {
+          if (isBetterZoneBench(snap, bestAtZone)) {
+            bestAtZone = snap;
+            bestAtZoneDate = h.date;
           }
-          if (in90 && isBetterRepMatch(snap, best90Rep)) {
-            best90Rep = snap;
-            best90RepDate = h.date;
+          if (in90 && isBetterZoneBench(snap, best90Zone)) {
+            best90Zone = snap;
+            best90ZoneDate = h.date;
           }
         }
       });
@@ -801,36 +807,41 @@ window.appActions.removeRpeMatrixSet = function(idx) {
 
     if (bestAtE1 <= 0) return null;
 
-    // Live set comparisons
-    const beat90E1 = livePeakE1 > 0 && best90E1 > 0 && livePeakE1 > best90E1;
-    const beatAtE1 = livePeakE1 > 0 && livePeakE1 > bestAtE1;
+    // Live set peak within the nearby rep zone (falls back to overall livePeakE1 if no sets inside zone)
+    let liveZonePeakE1 = 0;
+    (completedSets || []).forEach(s => {
+      if (!s || !s.done) return;
+      const w = Number(s.actualWeight) || 0;
+      const r = Number(s.actualReps) || 0;
+      const rpe = roundRpe(s.actualRpe || s.rpe || 8.0);
+      if (w > 0 && r >= minZoneRep && r <= maxZoneRep) {
+        const est = typeof core.getUnifiedE1RM === 'function'
+          ? core.getUnifiedE1RM(w, r, rpe, exName, sessionDateKey)
+          : Math.round(w / (Math.max(30, getPct(r, rpe)) / 100));
+        if (est > liveZonePeakE1) liveZonePeakE1 = est;
+      }
+    });
+    const compareLiveE1 = liveZonePeakE1 > 0 ? liveZonePeakE1 : livePeakE1;
 
-    let liveBestRep = null;
-    if (isHypRange) {
-      (completedSets || []).forEach(s => {
-        if (!s || !s.done) return;
-        const w = Number(s.actualWeight) || 0;
-        const r = Number(s.actualReps) || 0;
-        const rpe = roundRpe(s.actualRpe || s.rpe || 8.0);
-        if (w > 0 && r >= tReps && r <= tReps + 4) {
-          const snap = { w, r, rpe };
-          if (isBetterRepMatch(snap, liveBestRep)) liveBestRep = snap;
-        }
-      });
-    }
-    const beat90Rep = Boolean(liveBestRep && best90Rep && isBetterRepMatch(liveBestRep, best90Rep));
-    const beatAtRep = Boolean(liveBestRep && bestAtRep && isBetterRepMatch(liveBestRep, bestAtRep));
+    const ref90E1 = best90Zone ? best90Zone.e1 : best90E1;
+    const refAtE1 = bestAtZone ? bestAtZone.e1 : bestAtE1;
+    const beat90 = compareLiveE1 > 0 && ref90E1 > 0 && compareLiveE1 > ref90E1;
+    const beatAt = compareLiveE1 > 0 && refAtE1 > 0 && compareLiveE1 > refAtE1;
 
     // Readiness-aware pacing badge
     const rollingRdy = core.getRollingReadiness ? core.getRollingReadiness(sessionDateKey, 3) : 80;
     let statusLabel = '';
     let statusTone = 'text-slate-400';
 
-    if (beatAtE1 || beatAtRep) {
-      statusLabel = beatAtE1 ? `NEW AT PR (+${livePeakE1 - bestAtE1} lbs)` : `NEW ${tReps}r+ AT PR`;
+    if (beatAt) {
+      statusLabel = bestAtZone
+        ? `NEW ${zoneLabel} AT PR (+${compareLiveE1 - refAtE1} lbs)`
+        : `NEW AT PR (+${compareLiveE1 - refAtE1} lbs)`;
       statusTone = 'text-emerald-400 font-bold';
-    } else if (beat90E1 || beat90Rep) {
-      statusLabel = beat90E1 ? `90D Best (+${livePeakE1 - best90E1} lbs)` : `90D ${tReps}r+ Best`;
+    } else if (beat90) {
+      statusLabel = best90Zone
+        ? `90D ${zoneLabel} Best (+${compareLiveE1 - ref90E1} lbs)`
+        : `90D Best (+${compareLiveE1 - ref90E1} lbs)`;
       statusTone = 'text-emerald-400 font-bold';
     } else if (rollingRdy < 65) {
       statusLabel = `Hold Baseline (${rollingRdy}% Rdy)`;
@@ -840,28 +851,35 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       statusTone = 'text-slate-400';
     }
 
+    // Translates a nearby-zone benchmark into today's prescribed reps & RPE
+    const formatBenchSub = (snap, dKey) => {
+      const shortD = fmtShortDate(dKey);
+      if (snap.r === tReps && roundRpe(snap.rpe) === tRpe) {
+        return `${snap.e1} lbs e1RM • ${shortD}`;
+      }
+      const eqLoad = roundLoad(snap.e1 * (targetPct / 100));
+      return `≈ ${eqLoad}x${tReps}r @${fmtRpe(tRpe)} • ${shortD}`;
+    };
+
     // Build Recent (90D) tile
     let recentTile;
-    if (isHypRange && best90Rep) {
+    if (best90Zone) {
       recentTile = {
-        title: `90D (${tReps}r+ Best)`,
-        primary: `${best90Rep.w}x${best90Rep.r}r @${fmtRpe(best90Rep.rpe)}`,
-        sub: `${best90Rep.e1} lbs e1RM • ${fmtShortDate(best90RepDate)}`,
-        beaten: beat90Rep || beat90E1
+        title: `90D (${zoneLabel})`,
+        primary: `${best90Zone.w}x${best90Zone.r}r @${fmtRpe(best90Zone.rpe)}`,
+        sub: formatBenchSub(best90Zone, best90ZoneDate),
+        beaten: beat90
       };
     } else if (best90E1 > 0 && best90E1Set) {
-      const deltaTxt = livePeakE1 > 0
-        ? `${livePeakE1 >= best90E1 ? '+' : ''}${livePeakE1 - best90E1} lbs today`
-        : `${best90E1Set.w}x${best90E1Set.r}r @${fmtRpe(best90E1Set.rpe)} • ${fmtShortDate(best90E1Date)}`;
       recentTile = {
-        title: '90D e1RM',
-        primary: `${best90E1} lbs`,
-        sub: deltaTxt,
-        beaten: beat90E1
+        title: '90D (All Reps)',
+        primary: `${best90E1Set.w}x${best90E1Set.r}r @${fmtRpe(best90E1Set.rpe)}`,
+        sub: formatBenchSub(best90E1Set, best90E1Date),
+        beaten: beat90
       };
     } else {
       recentTile = {
-        title: '90D Recent',
+        title: `90D (${zoneLabel})`,
         primary: 'No 90D log',
         sub: 'Set fresh baseline',
         beaten: false
@@ -870,27 +888,24 @@ window.appActions.removeRpeMatrixSet = function(idx) {
 
     // Build All-Time tile
     let allTimeTile;
-    if (isHypRange && bestAtRep) {
+    if (bestAtZone) {
       allTimeTile = {
-        title: `All-Time (${tReps}r+)`,
-        primary: `${bestAtRep.w}x${bestAtRep.r}r @${fmtRpe(bestAtRep.rpe)}`,
-        sub: `${bestAtRep.e1} lbs e1RM • ${fmtShortDate(bestAtRepDate)}`,
-        beaten: beatAtRep || beatAtE1
+        title: `All-Time (${zoneLabel})`,
+        primary: `${bestAtZone.w}x${bestAtZone.r}r @${fmtRpe(bestAtZone.rpe)}`,
+        sub: formatBenchSub(bestAtZone, bestAtZoneDate),
+        beaten: beatAt
       };
     } else {
-      const deltaAt = livePeakE1 > 0
-        ? `${livePeakE1 >= bestAtE1 ? '+' : ''}${livePeakE1 - bestAtE1} lbs vs AT`
-        : `${bestAtE1Set.w}x${bestAtE1Set.r}r @${fmtRpe(bestAtE1Set.rpe)} • ${fmtShortDate(bestAtE1Date)}`;
       allTimeTile = {
-        title: 'All-Time e1RM',
-        primary: `${bestAtE1} lbs`,
-        sub: deltaAt,
-        beaten: beatAtE1
+        title: 'All-Time (All Reps)',
+        primary: `${bestAtE1Set.w}x${bestAtE1Set.r}r @${fmtRpe(bestAtE1Set.rpe)}`,
+        sub: formatBenchSub(bestAtE1Set, bestAtE1Date),
+        beaten: beatAt
       };
     }
 
     return {
-      mode: isHypRange ? 'hypertrophy' : 'strength',
+      mode: tReps >= 6 ? 'hypertrophy' : 'strength',
       useBaseFallback,
       statusLabel,
       statusTone,
