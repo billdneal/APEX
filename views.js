@@ -851,11 +851,17 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       statusTone = 'text-slate-400';
     }
 
-    // Translates a nearby-zone benchmark into today's prescribed reps & RPE
+    // Formats primary line with active-model e1RM and translates nearby-zone benchmark to today's target
+    const formatBenchPrimary = (snap) => {
+      const e1Num = Math.round(Number(snap.e1) || 0);
+      const setStr = `${snap.w}x${snap.r}r @${fmtRpe(snap.rpe)}`;
+      return e1Num > 0 ? `${setStr} = ${e1Num}` : setStr;
+    };
+
     const formatBenchSub = (snap, dKey) => {
       const shortD = fmtShortDate(dKey);
       if (snap.r === tReps && roundRpe(snap.rpe) === tRpe) {
-        return `${snap.e1} lbs e1RM • ${shortD}`;
+        return `Exact match • ${shortD}`;
       }
       const eqLoad = roundLoad(snap.e1 * (targetPct / 100));
       return `≈ ${eqLoad}x${tReps}r @${fmtRpe(tRpe)} • ${shortD}`;
@@ -866,14 +872,14 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     if (best90Zone) {
       recentTile = {
         title: `90D (${zoneLabel})`,
-        primary: `${best90Zone.w}x${best90Zone.r}r @${fmtRpe(best90Zone.rpe)}`,
+        primary: formatBenchPrimary(best90Zone),
         sub: formatBenchSub(best90Zone, best90ZoneDate),
         beaten: beat90
       };
     } else if (best90E1 > 0 && best90E1Set) {
       recentTile = {
         title: '90D (All Reps)',
-        primary: `${best90E1Set.w}x${best90E1Set.r}r @${fmtRpe(best90E1Set.rpe)}`,
+        primary: formatBenchPrimary(best90E1Set),
         sub: formatBenchSub(best90E1Set, best90E1Date),
         beaten: beat90
       };
@@ -891,14 +897,14 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     if (bestAtZone) {
       allTimeTile = {
         title: `All-Time (${zoneLabel})`,
-        primary: `${bestAtZone.w}x${bestAtZone.r}r @${fmtRpe(bestAtZone.rpe)}`,
+        primary: formatBenchPrimary(bestAtZone),
         sub: formatBenchSub(bestAtZone, bestAtZoneDate),
         beaten: beatAt
       };
     } else {
       allTimeTile = {
         title: 'All-Time (All Reps)',
-        primary: `${bestAtE1Set.w}x${bestAtE1Set.r}r @${fmtRpe(bestAtE1Set.rpe)}`,
+        primary: formatBenchPrimary(bestAtE1Set),
         sub: formatBenchSub(bestAtE1Set, bestAtE1Date),
         beaten: beatAt
       };
