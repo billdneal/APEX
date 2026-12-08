@@ -668,7 +668,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
           const doneSets = (exObj.sets || []).filter(s => s && s.done);
           if (doneSets.length > 0) {
             const weightedSetCount = doneSets.reduce((sum, s) => sum + rpeWeight(s), 0);
-            const attribution = exerciseMuscleMap[exObj.exercise] || { 'Back / Lats': 1.0 };
+            const attribution = core.getMuscleAttribution ? core.getMuscleAttribution(exObj.exercise, exObj.category) : (exerciseMuscleMap[exObj.exercise] || {});
             Object.keys(attribution).forEach(muscle => {
               if (totals[muscle] !== undefined) {
                 totals[muscle] += weightedSetCount * (attribution[muscle] || 0);
@@ -1182,6 +1182,96 @@ function renderBottomNav() {
   `;
 }
 
+  function renderMuscleBodyMapSvg({ mode = 'volume', values = {}, thresholds = {}, calFactor = 1.0, selectedMuscle = null, onClickFn = '', overrideKeys = [] } = {}) {
+    const getFill = (m) => {
+      const val = values[m];
+      if (mode === 'soreness') {
+        if (val === null || val === undefined || isNaN(Number(val))) return '#334155';
+        const s = Number(val);
+        if (s <= 1.8) return '#f43f5e';
+        if (s <= 2.6) return '#f59e0b';
+        if (s <= 3.6) return '#38bdf8';
+        return '#10b981';
+      }
+      const sets = Number(val) || 0;
+      const baseT = thresholds[m] || { mv: 4, mev: 8, mav: 16, mrv: 22 };
+      const mv = baseT.mv;
+      const mev = baseT.mev;
+      const mav = Math.max(mev + 2, Math.round(baseT.mav * calFactor));
+      const mrv = Math.max(mav + 2, Math.round(baseT.mrv * calFactor));
+      if (sets < mv) return '#334155';
+      if (sets < mev) return '#d97706';
+      if (sets <= mav) return '#10b981';
+      if (sets <= mrv) return '#6366f1';
+      return '#f43f5e';
+    };
+
+    const getTip = (m) => {
+      const val = values[m];
+      if (mode === 'soreness') {
+        return `${m}: ${val !== null && val !== undefined ? Number(val).toFixed(1) + '/5' : 'Unlogged'}`;
+      }
+      return `${m}: ${Math.round((Number(val) || 0) * 10) / 10} sets`;
+    };
+
+    const grp = (muscle, innerSvg) => {
+      const fill = getFill(muscle);
+      const isSel = selectedMuscle === muscle;
+      const isOv = Array.isArray(overrideKeys) && overrideKeys.includes(muscle);
+      const stroke = isSel ? '#ffffff' : (isOv ? '#38bdf8' : 'rgba(15,23,42,0.85)');
+      const sw = isSel ? '1.8' : (isOv ? '1.3' : '0.9');
+      const clickAttr = onClickFn ? `onclick="${onClickFn}('${muscle.replace(/'/g, "\'")}')"` : '';
+      return `<g class="cursor-pointer transition-opacity hover:opacity-90" ${clickAttr} fill="${fill}" stroke="${stroke}" stroke-width="${sw}"><title>${getTip(muscle)}</title>${innerSvg}</g>`;
+    };
+
+    return `
+      <div class="w-full flex flex-col items-center">
+        <svg class="w-full max-w-[330px] h-auto select-none" viewBox="0 0 320 222" xmlns="http://www.w3.org/2000/svg">
+          <text x="80" y="12" fill="#94a3b8" font-size="8.5" font-weight="bold" text-anchor="middle" font-family="monospace">FRONT</text>
+          <text x="240" y="12" fill="#94a3b8" font-size="8.5" font-weight="bold" text-anchor="middle" font-family="monospace">BACK</text>
+
+          <!-- FRONT SILHOUETTE (Neutral Head, Neck, Forearms, Shins) -->
+          <g fill="#1e293b" stroke="#475569" stroke-width="0.8">
+            <circle cx="80" cy="25" r="8.5" />
+            <rect x="76" y="33" width="8" height="7" rx="2" />
+            <path d="M40,95 L49,95 L45,123 L37,123 Z" />
+            <path d="M120,95 L111,95 L115,123 L123,123 Z" />
+            <path d="M63,166 L75,166 L74,205 L65,205 Z" />
+            <path d="M97,166 L85,166 L86,205 L95,205 Z" />
+          </g>
+
+          <!-- FRONT MUSCLE ZONES -->
+          ${grp('Traps', '<path d="M74,35 L60,41 L74,43 Z"/><path d="M86,35 L100,41 L86,43 Z"/>')}
+          ${grp('Front Delts', '<ellipse cx="55" cy="51" rx="6.5" ry="9" /><ellipse cx="105" cy="51" rx="6.5" ry="9" />')}
+          ${grp('Side/Rear Delts', '<path d="M48,45 C44,49 44,56 48,60 L51,57 C49,53 49,49 51,46 Z"/><path d="M112,45 C116,49 116,56 112,60 L109,57 C111,53 111,49 109,46 Z"/>')}
+          ${grp('Chest', '<path d="M61,44 L78.5,44 L78.5,67 L61,63 Z"/><path d="M99,44 L81.5,44 L81.5,67 L99,63 Z"/>')}
+          ${grp('Biceps', '<rect x="42" y="61" width="10" height="32" rx="4.5" /><rect x="108" y="61" width="10" height="32" rx="4.5" />')}
+          ${grp('Core', '<path d="M64,69 L96,69 L93,109 L67,109 Z"/>')}
+          ${grp('Quads', '<path d="M61,113 L78,113 L76,164 L63,164 Z"/><path d="M99,113 L82,113 L84,164 L97,164 Z"/>')}
+
+          <!-- BACK SILHOUETTE (Neutral Head, Neck, Forearms, Feet) -->
+          <g fill="#1e293b" stroke="#475569" stroke-width="0.8">
+            <circle cx="240" cy="25" r="8.5" />
+            <rect x="236" y="33" width="8" height="7" rx="2" />
+            <path d="M200,95 L209,95 L205,123 L197,123 Z" />
+            <path d="M280,95 L271,95 L275,123 L283,123 Z" />
+            <path d="M225,202 L234,202 L234,211 L224,211 Z" />
+            <path d="M255,202 L246,202 L246,211 L256,211 Z" />
+          </g>
+
+          <!-- BACK MUSCLE ZONES -->
+          ${grp('Traps', '<path d="M223,41 L240,34 L257,41 L249,68 L240,76 L231,68 Z"/>')}
+          ${grp('Side/Rear Delts', '<ellipse cx="215" cy="51" rx="7" ry="9" /><ellipse cx="265" cy="51" rx="7" ry="9" />')}
+          ${grp('Back / Lats', '<path d="M220,56 L231,68 L238,78 L238,99 L223,95 Z"/><path d="M260,56 L249,68 L242,78 L242,99 L257,95 Z"/>')}
+          ${grp('Triceps', '<rect x="202" y="61" width="10" height="32" rx="4.5" /><rect x="268" y="61" width="10" height="32" rx="4.5" />')}
+          ${grp('Glutes', '<path d="M221,102 L239,102 L239,126 L221,124 Z"/><path d="M259,102 L241,102 L241,126 L259,124 Z"/>')}
+          ${grp('Hamstrings', '<path d="M222,128 L238,128 L236,165 L224,165 Z"/><path d="M258,128 L242,128 L244,165 L256,165 Z"/>')}
+          ${grp('Calves', '<path d="M224,168 L236,168 L234,200 L226,200 Z"/><path d="M256,168 L244,168 L246,200 L254,200 Z"/>')}
+        </svg>
+      </div>
+    `;
+  }
+
   // Shared View Helpers Export for views-manage.js & views-insights.js
   window.apexViewHelpers = {
     ic,
@@ -1192,6 +1282,7 @@ function renderBottomNav() {
     getCalendarWeekBounds,
     getCalendarMicrocycleVolume,
     renderRichChartSvg,
+    renderMuscleBodyMapSvg,
     defaultPhaseRepMatrix,
     exerciseMuscleMap
   };
@@ -2887,6 +2978,113 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 <span class="text-[9px] px-2 py-0.5 rounded-md font-bold border ${band.badge}">${band.desc}</span>
               </div>
               <div class="space-y-2">${metricPills}</div>
+
+              ${(() => {
+                const pinMap = (state.formMetrics.muscleSoreness && typeof state.formMetrics.muscleSoreness === 'object') ? state.formMetrics.muscleSoreness : {};
+                const pinKeys = Object.keys(pinMap);
+                const isOpen = Boolean(state.checkinPinpointOpen || pinKeys.length > 0);
+                const sMode = state.settings?.checkinSorenessMode || 'chips';
+                const selM = state.checkinSelectedMuscle || null;
+
+                const resolvedValues = {};
+                (muscleGroupTaxonomy || []).forEach(m => {
+                  resolvedValues[m] = core.getMuscleSorenessFromMetrics
+                    ? core.getMuscleSorenessFromMetrics(state.formMetrics, m)
+                    : 4;
+                });
+
+                const scoreColor = (v) => {
+                  if (v <= 1.8) return 'text-rose-400';
+                  if (v <= 2.6) return 'text-amber-300';
+                  if (v <= 3.6) return 'text-sky-300';
+                  return 'text-emerald-400';
+                };
+
+                return `
+                  <div class="pt-2 border-t border-sub/60 space-y-2.5">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                      <button type="button" onclick="appActions.toggleCheckinPinpoint()" class="text-left flex items-center gap-1.5 text-[10.5px] font-bold text-accent hover:text-white tactile">
+                        <span>${isOpen ? '▼' : '▶'}</span>
+                        <span>Pinpoint Specific Muscles ${pinKeys.length ? `(${pinKeys.length} Custom)` : '(Optional)'}</span>
+                      </button>
+                      ${isOpen ? `
+                        <div class="flex items-center space-x-1 bg-input p-0.5 rounded-xl border border-sub text-[9.5px]">
+                          <button type="button" onclick="appActions.setCheckinSorenessMode('chips')" class="px-2 py-0.5 rounded-lg font-bold tactile ${sMode === 'chips' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Chips</button>
+                          <button type="button" onclick="appActions.setCheckinSorenessMode('map')" class="px-2 py-0.5 rounded-lg font-bold tactile ${sMode === 'map' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Body Map</button>
+                        </div>
+                      ` : ''}
+                    </div>
+
+                    ${isOpen ? `
+                      <div class="bg-input/60 p-2.5 rounded-2xl border border-sub space-y-2.5">
+                        <div class="flex justify-between items-center text-[9px] text-slate-400">
+                          <span>Overrides regional Push/Pull/Legs for any muscle that feels different</span>
+                          ${pinKeys.length ? `<button type="button" onclick="appActions.clearAllMuscleSorenessPinpoints()" class="text-rose-400 hover:text-rose-300 underline font-bold shrink-0 ml-2">Clear All</button>` : ''}
+                        </div>
+
+                        ${sMode === 'map' ? `
+                          ${renderMuscleBodyMapSvg({
+                            mode: 'soreness',
+                            values: resolvedValues,
+                            selectedMuscle: selM,
+                            onClickFn: 'appActions.selectCheckinMapMuscle',
+                            overrideKeys: pinKeys
+                          })}
+                          <div class="flex flex-wrap justify-center gap-2 text-[8.5px] text-slate-400">
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>1 Severe</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>2 Heavy</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span>3 Mod</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>4-5 Fresh</span>
+                          </div>
+                          ${selM ? `
+                            <div class="bg-card-sub p-2.5 rounded-xl border border-accent/60 space-y-1.5">
+                              <div class="flex justify-between items-center text-[10px]">
+                                <span class="font-bold text-white">${selM}</span>
+                                <span class="text-slate-400">${pinMap[selM] ? `Custom: <b class="${scoreColor(pinMap[selM])}">${pinMap[selM]}/5</b>` : `Regional: <b class="${scoreColor(resolvedValues[selM])}">${resolvedValues[selM]}/5</b>`}</span>
+                              </div>
+                              <div class="flex gap-1">
+                                ${[1, 2, 3, 4, 5].map(pt => `
+                                  <button type="button" onclick="appActions.setMuscleSorenessPinpoint('${selM.replace(/'/g, "\'")}', ${pt})" class="flex-1 py-1.5 rounded-lg text-[10.5px] font-bold border tactile ${Number(pinMap[selM]) === pt ? 'bg-blue-600 text-white border-blue-400 shadow' : 'bg-input text-slate-300 border-sub hover:text-white'}">${pt}</button>
+                                `).join('')}
+                                ${pinMap[selM] ? `<button type="button" onclick="appActions.setMuscleSorenessPinpoint('${selM.replace(/'/g, "\'")}', 0)" class="px-2 py-1.5 rounded-lg text-[9.5px] bg-input border border-sub text-slate-400 hover:text-rose-400 font-bold tactile">Reset</button>` : ''}
+                              </div>
+                            </div>
+                          ` : `<div class="text-center text-[9.5px] text-slate-400 py-0.5">Tap any muscle on the diagram to set a 1–5 override</div>`}
+                        ` : `
+                          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                            ${alphaSort(muscleGroupTaxonomy).map(m => {
+                              const hasPin = pinMap[m] !== undefined;
+                              const curVal = hasPin ? pinMap[m] : resolvedValues[m];
+                              const isSel = selM === m;
+                              return `
+                                <button type="button" onclick="appActions.selectCheckinMapMuscle('${m.replace(/'/g, "\'")}')"
+                                  class="px-2 py-1.5 rounded-xl border text-left flex justify-between items-center gap-1 transition tactile ${isSel ? 'bg-blue-600/25 border-accent text-white' : (hasPin ? 'bg-card-sub border-accent/60 text-white' : 'bg-card-sub/60 border-sub text-slate-300 hover:text-white')}">
+                                  <span class="text-[9.5px] font-bold truncate">${m}</span>
+                                  <span class="text-[9.5px] font-black shrink-0 ${scoreColor(curVal)}">${curVal !== null ? curVal : '—'}${hasPin ? '★' : ''}</span>
+                                </button>
+                              `;
+                            }).join('')}
+                          </div>
+                          ${selM ? `
+                            <div class="bg-card-sub p-2.5 rounded-xl border border-accent/60 space-y-1.5">
+                              <div class="flex justify-between items-center text-[10px]">
+                                <span class="font-bold text-white">${selM}</span>
+                                <span class="text-slate-400">${pinMap[selM] ? `Custom: <b class="${scoreColor(pinMap[selM])}">${pinMap[selM]}/5</b>` : `Regional: <b class="${scoreColor(resolvedValues[selM])}">${resolvedValues[selM]}/5</b>`}</span>
+                              </div>
+                              <div class="flex gap-1">
+                                ${[1, 2, 3, 4, 5].map(pt => `
+                                  <button type="button" onclick="appActions.setMuscleSorenessPinpoint('${selM.replace(/'/g, "\'")}', ${pt})" class="flex-1 py-1.5 rounded-lg text-[10.5px] font-bold border tactile ${Number(pinMap[selM]) === pt ? 'bg-blue-600 text-white border-blue-400 shadow' : 'bg-input text-slate-300 border-sub hover:text-white'}">${pt}</button>
+                                `).join('')}
+                                ${pinMap[selM] ? `<button type="button" onclick="appActions.setMuscleSorenessPinpoint('${selM.replace(/'/g, "\'")}', 0)" class="px-2 py-1.5 rounded-lg text-[9.5px] bg-input border border-sub text-slate-400 hover:text-rose-400 font-bold tactile">Reset</button>` : ''}
+                              </div>
+                            </div>
+                          ` : ''}
+                        `}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              })()}
             </div>
 
             <button type="button" onclick="appActions.saveCheckin()" class="w-full py-3 bg-blue-600 hover:bg-blue-500 font-bold rounded-2xl text-xs text-white transition tactile shadow-lg font-mono">

@@ -972,6 +972,10 @@
                         const overrides = state.exerciseRepOverrides?.[ex] || {};
                         const overrideKeys = alphaSort(Object.keys(overrides));
                         const isExpanded = state.activeRepOverrideEx === ex;
+                        const isMuscleOpen = state.activeMuscleOverrideEx === ex;
+                        const hasCustomMuscle = Boolean(state.settings?.exerciseMuscleOverrides?.[ex]);
+                        const activeMuscleMap = core.getMuscleAttribution ? core.getMuscleAttribution(ex, cat) : (exerciseMuscleMap[ex] || {});
+                        const muscleEntries = Object.entries(activeMuscleMap).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
                         const badgesHtml = overrideKeys.map(k => {
                           const ov = normalizeRepBookends(overrides[k], 8, 12);
@@ -984,22 +988,62 @@
                           `;
                         }).join('');
 
+                        const safeEx = String(ex).replace(/'/g, "\'");
+
                         return `
                           <div class="bg-input border border-sub p-2.5 rounded-xl space-y-1.5 text-[11px] font-mono">
-                            <div class="flex items-center justify-between">
-                              <span class="text-slate-200 font-bold truncate max-w-[170px]">${ex}</span>
-                              <div class="flex items-center space-x-1">
-                                <button type="button" onclick="appActions.toggleExRepOverride('${ex}')" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold tactile ${isExpanded ? 'bg-blue-600 text-white border-blue-500' : 'bg-card-sub text-slate-300 border-sub hover:text-white'}">
+                            <div class="flex items-center justify-between gap-1">
+                              <span class="text-slate-200 font-bold truncate">${ex}</span>
+                              <div class="flex items-center space-x-1 shrink-0">
+                                <button type="button" onclick="appActions.toggleExMuscleOverride('${safeEx}')" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold tactile ${isMuscleOpen ? 'bg-blue-600 text-white border-blue-500' : (hasCustomMuscle ? 'bg-card-sub text-accent border-accent/60' : 'bg-card-sub text-slate-300 border-sub hover:text-white')}">
+                                  Muscles
+                                </button>
+                                <button type="button" onclick="appActions.toggleExRepOverride('${safeEx}')" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold tactile ${isExpanded ? 'bg-blue-600 text-white border-blue-500' : 'bg-card-sub text-slate-300 border-sub hover:text-white'}">
                                   ${ic('target','w-3 h-3 mr-0.5')}Reps
                                 </button>
-                                <button type="button" onclick="appActions.deleteExercise('${cat}', '${ex}')" class="text-slate-500 hover:text-red-400 text-xs px-1 font-bold tactile">×</button>
+                                <button type="button" onclick="appActions.deleteExercise('${cat}', '${safeEx}')" class="text-slate-500 hover:text-red-400 text-xs px-1 font-bold tactile">×</button>
                               </div>
                             </div>
 
+                            ${muscleEntries.length ? `
+                              <div class="flex flex-wrap gap-1 items-center pt-0.5">
+                                ${muscleEntries.map(([mName, w]) => `
+                                  <span class="px-1.5 py-0.2 rounded text-[8px] border ${w >= 1.0 ? 'bg-emerald-950/50 border-emerald-700/70 text-emerald-300 font-bold' : 'bg-card-sub border-sub text-slate-400'}">${mName} ${w}×</span>
+                                `).join('')}
+                              </div>
+                            ` : `<div class="text-[8.5px] text-slate-500">No muscles assigned — tap Muscles to map</div>`}
+
                             ${overrideKeys.length ? `
                               <div class="flex flex-wrap gap-1 items-center pt-0.5">
-                                <span class="text-[8px] text-slate-500 uppercase font-bold">Overrides:</span>
+                                <span class="text-[8px] text-slate-500 uppercase font-bold">Rep Overrides:</span>
                                 ${badgesHtml}
+                              </div>
+                            ` : ''}
+
+                            ${isMuscleOpen ? `
+                              <div class="mt-2 pt-2 border-t border-sub/60 space-y-2 bg-card-sub/90 p-2 rounded-xl border border-accent/40">
+                                <div class="flex justify-between items-center">
+                                  <span class="text-[9px] text-accent font-bold uppercase">Tap Muscle to Cycle (Off → 1.0 → 0.75 → 0.5)</span>
+                                  ${hasCustomMuscle ? `<button type="button" onclick="appActions.resetExMuscleOverride('${safeEx}')" class="text-[9px] text-rose-400 hover:text-rose-300 underline font-bold">Reset</button>` : ''}
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                                  ${alphaSort(muscleGroupTaxonomy).map(m => {
+                                    const w = Number(activeMuscleMap[m]) || 0;
+                                    const cls = w >= 1.0
+                                      ? 'bg-emerald-600/30 border-emerald-500 text-emerald-200 font-bold'
+                                      : (w >= 0.75
+                                        ? 'bg-blue-600/30 border-blue-500 text-blue-200 font-bold'
+                                        : (w > 0
+                                          ? 'bg-indigo-600/25 border-indigo-500/70 text-indigo-200 font-bold'
+                                          : 'bg-input border-sub text-slate-500 hover:text-slate-200'));
+                                    return `
+                                      <button type="button" onclick="appActions.cycleExMuscleWeight('${safeEx}', '${m.replace(/'/g, "\'")}')" class="px-1.5 py-1 rounded-lg border text-[9px] flex justify-between items-center gap-1 transition tactile ${cls}">
+                                        <span class="truncate">${m}</span>
+                                        <span class="shrink-0">${w > 0 ? w + '×' : '—'}</span>
+                                      </button>
+                                    `;
+                                  }).join('')}
+                                </div>
                               </div>
                             ` : ''}
 

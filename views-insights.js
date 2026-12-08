@@ -18,7 +18,8 @@
       parseVariantKey = (k) => ({ baseName: k, mods: [] }),
       getCalendarWeekBounds = () => ({ monTime: 0, sunTime: Infinity, rangeLabel: '' }),
       getCalendarMicrocycleVolume = () => ({}),
-      renderRichChartSvg = () => ''
+      renderRichChartSvg = () => '',
+      renderMuscleBodyMapSvg = () => ''
     } = vh;
     const {
       fmtTime = (sec) => {
@@ -162,8 +163,11 @@
 
           const pctOfMrv = Math.min(100, Math.round((sets / (mrv || 25)) * 100));
 
+          const barDomId = 'vol-bar-' + String(m).replace(/[^a-z0-9]/gi, '_').toLowerCase();
+          const isFocused = state.analyticsFocusedMuscle === m;
+          const sore7d = core.getRollingMuscleSoreness ? core.getRollingMuscleSoreness(7)[m] : null;
           return `
-            <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1.5 font-mono text-xs">
+            <div id="${barDomId}" class="bg-input p-2.5 rounded-2xl border ${isFocused ? 'border-accent ring-1 ring-accent shadow-md' : 'border-sub'} space-y-1.5 font-mono text-xs transition">
               <div class="flex justify-between items-center">
                 <span class="font-bold text-white">${m}</span>
                 <div class="text-[10px] space-x-2">
@@ -179,6 +183,7 @@
                 <span>MEV: ${mev}</span>
                 <span>MAV: ${mav}</span>
                 <span>MRV: ${mrv}</span>
+                ${sore7d !== null ? `<span class="${sore7d <= 2.6 ? 'text-amber-300 font-bold' : 'text-emerald-400'}">7D Sore: ${sore7d}/5</span>` : ''}
               </div>
             </div>
           `;
@@ -642,6 +647,48 @@
                     <span class="text-slate-400">@8.0+ = 1.0 • @7.5 = 0.9 • @7.0 = 0.8 • @6.0 = 0.5 • &lt;6.0 = 0.35</span>
                   </div>
                 ` : ''}
+
+                ${(() => {
+                  const mapMode = state.analyticsVolumeMapMode || 'volume';
+                  const sore7dMap = core.getRollingMuscleSoreness ? core.getRollingMuscleSoreness(7) : {};
+                  const mapVals = mapMode === 'soreness' ? sore7dMap : volScores;
+                  return `
+                    <div class="bg-input/60 p-3 rounded-2xl border border-sub space-y-2">
+                      <div class="flex flex-wrap justify-between items-center gap-2">
+                        <span class="text-[9.5px] text-slate-300 font-bold uppercase">Body Heat Map <span class="text-slate-500 font-normal">(Tap muscle to jump)</span></span>
+                        <div class="flex bg-card-sub p-0.5 rounded-xl border border-sub text-[9.5px]">
+                          <button type="button" onclick="appActions.setAnalyticsVolumeMapMode('volume')" class="px-2.5 py-0.5 rounded-lg font-bold tactile ${mapMode === 'volume' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Volume</button>
+                          <button type="button" onclick="appActions.setAnalyticsVolumeMapMode('soreness')" class="px-2.5 py-0.5 rounded-lg font-bold tactile ${mapMode === 'soreness' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">7D Soreness</button>
+                        </div>
+                      </div>
+                      ${renderMuscleBodyMapSvg({
+                        mode: mapMode,
+                        values: mapVals,
+                        thresholds,
+                        calFactor: calMod.factor,
+                        selectedMuscle: state.analyticsFocusedMuscle || null,
+                        onClickFn: 'appActions.focusVolumeMuscle'
+                      })}
+                      ${mapMode === 'volume' ? `
+                        <div class="flex flex-wrap justify-center gap-2.5 text-[8.5px] text-slate-400 pt-0.5">
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-600"></span>&lt;MV</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>MV–MEV</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Optimal MAV</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-500"></span>MAV–MRV</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Over MRV</span>
+                        </div>
+                      ` : `
+                        <div class="flex flex-wrap justify-center gap-2.5 text-[8.5px] text-slate-400 pt-0.5">
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>≤1.8 Severe</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>≤2.6 Heavy</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span>≤3.6 Mod</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>&gt;3.6 Fresh</span>
+                          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-600"></span>No Data</span>
+                        </div>
+                      `}
+                    </div>
+                  `;
+                })()}
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   ${volumeBarsHtml}

@@ -259,8 +259,154 @@
       'Lu Raise': { 'Side/Rear Delts': 1.0, 'Traps': 0.5 },
       'Tricep Extension': { 'Triceps': 1.0 },
       'Tricep Pushdowns': { 'Triceps': 1.0 },
-      'Calf Raise': { 'Calves': 1.0 }
+      'Calf Raise': { 'Calves': 1.0 },
+      'Hatfield Squat': { 'Quads': 1.0, 'Glutes': 0.75 },
+      'Goblet Squat': { 'Quads': 1.0, 'Glutes': 0.5, 'Core': 0.5 },
+      'Meadows Row': { 'Back / Lats': 1.0, 'Biceps': 0.5, 'Traps': 0.5 },
+      'Seal Row': { 'Back / Lats': 1.0, 'Biceps': 0.5, 'Traps': 0.5 },
+      'Flies': { 'Chest': 1.0, 'Front Delts': 0.5 },
+      'Chest Fly': { 'Chest': 1.0, 'Front Delts': 0.5 },
+      'Cable Fly': { 'Chest': 1.0, 'Front Delts': 0.5 },
+      'JM Press': { 'Triceps': 1.0, 'Chest': 0.5 },
+      'Landmine Press': { 'Front Delts': 1.0, 'Chest': 0.5, 'Triceps': 0.5 },
+      'Pull Through': { 'Glutes': 1.0, 'Hamstrings': 0.75 },
+      'Pallof Press': { 'Core': 1.0 },
+      'Good Morning': { 'Hamstrings': 1.0, 'Glutes': 0.75, 'Back / Lats': 0.5 },
+      'Leg Press': { 'Quads': 1.0, 'Glutes': 0.5 },
+      'Skullcrushers': { 'Triceps': 1.0 },
+      'Preacher Curl': { 'Biceps': 1.0 },
+      'Rear Delt Fly': { 'Side/Rear Delts': 1.0, 'Traps': 0.5 }
     };
+
+    const categoryMuscleFallbacks = {
+      'Knee Dominant': { 'Quads': 1.0, 'Glutes': 0.5 },
+      'Hip Dominant': { 'Hamstrings': 1.0, 'Glutes': 0.75 },
+      'Horizontal Push': { 'Chest': 1.0, 'Triceps': 0.5, 'Front Delts': 0.5 },
+      'Vertical Push': { 'Front Delts': 1.0, 'Triceps': 0.75 },
+      'Horizontal Pull': { 'Back / Lats': 1.0, 'Biceps': 0.5, 'Traps': 0.5 },
+      'Vertical Pull': { 'Back / Lats': 1.0, 'Biceps': 0.5, 'Traps': 0.5 },
+      'Core': { 'Core': 1.0 }
+    };
+
+    function getMuscleAttribution(exName, categoryHint = null) {
+      const cleanName = String(exName || '').trim();
+      if (!cleanName) return {};
+
+      // Layer 1: Custom User Override (stored in settings for automatic Supabase sync)
+      const customOv = state.settings?.exerciseMuscleOverrides?.[cleanName];
+      if (customOv && typeof customOv === 'object' && Object.keys(customOv).length > 0) {
+        return customOv;
+      }
+
+      // Layer 2: Exact or case-insensitive match in built-in map
+      if (exerciseMuscleMap[cleanName]) return exerciseMuscleMap[cleanName];
+      const lower = cleanName.toLowerCase();
+      for (const k of Object.keys(exerciseMuscleMap)) {
+        if (k.toLowerCase() === lower) return exerciseMuscleMap[k];
+      }
+
+      // Layer 2.5: Smart keyword fallback for custom exercises
+      if (/ (fly|flies|pec deck|crossover) /i.test(lower)) {
+        return / rear /i.test(lower) ? { 'Side/Rear Delts': 1.0, 'Traps': 0.5 } : { 'Chest': 1.0, 'Front Delts': 0.5 };
+      }
+      if (/ (squat|leg press|leg ext|lunge|split squat|step[- ]?up) /i.test(lower)) {
+        return / ext/i.test(lower) ? { 'Quads': 1.0 } : { 'Quads': 1.0, 'Glutes': 0.5 };
+      }
+      if (/ (leg curl|nordic|ghr|glute ham) /i.test(lower)) return { 'Hamstrings': 1.0 };
+      if (/ (deadlift|rdl|sldl|good morning|pull through|hyperextension|back ext) /i.test(lower)) {
+        return { 'Hamstrings': 1.0, 'Glutes': 0.75, 'Back / Lats': 0.5 };
+      }
+      if (/ (hip thrust|glute bridge|kickback) /i.test(lower)) return { 'Glutes': 1.0, 'Hamstrings': 0.5 };
+      if (/ (calf|calves) /i.test(lower)) return { 'Calves': 1.0 };
+      if (/ (military|ohp|overhead|shoulder press|arnold|landmine press|z[- ]?press) /i.test(lower)) {
+        return { 'Front Delts': 1.0, 'Triceps': 0.75, 'Side/Rear Delts': 0.5 };
+      }
+      if (/ (bench|floor press|spoto|dip|dips|push[- ]?up|chest press) /i.test(lower)) {
+        return / incline /i.test(lower)
+          ? { 'Chest': 1.0, 'Front Delts': 0.75, 'Triceps': 0.5 }
+          : { 'Chest': 1.0, 'Triceps': 0.5, 'Front Delts': 0.5 };
+      }
+      if (/ (tricep|pushdown|skull|jm press|french press|overhead ext|kickback) /i.test(lower)) return { 'Triceps': 1.0 };
+      if (/ (curl|hammer|preacher|spider|bayesian) /i.test(lower)) return { 'Biceps': 1.0 };
+      if (/ (lateral|lu raise|face pull|rear delt|upright|y[- ]?raise) /i.test(lower)) {
+        return { 'Side/Rear Delts': 1.0, 'Traps': 0.5 };
+      }
+      if (/ (shrug|kelso) /i.test(lower)) return { 'Traps': 1.0 };
+      if (/ (row|pull[- ]?up|chin[- ]?up|pull[- ]?down|pulldown|lat|pullover) /i.test(lower)) {
+        return { 'Back / Lats': 1.0, 'Biceps': 0.5, 'Traps': 0.5 };
+      }
+      if (/ (ab|plank|crunch|pallof|carry|carries|core|leg raise|woodchop|dead bug) /i.test(lower)) {
+        return { 'Core': 1.0 };
+      }
+
+      // Layer 3: Category fallback from Exercise Catalog
+      let resolvedCat = categoryHint;
+      if (!resolvedCat && state.exercises) {
+        for (const [cat, list] of Object.entries(state.exercises)) {
+          if (Array.isArray(list) && list.includes(cleanName)) {
+            resolvedCat = cat;
+            break;
+          }
+        }
+      }
+      if (resolvedCat && categoryMuscleFallbacks[resolvedCat]) {
+        return categoryMuscleFallbacks[resolvedCat];
+      }
+      return {};
+    }
+
+    function getMuscleSorenessFromMetrics(metrics, muscle) {
+      if (!metrics || !muscle) return null;
+      const pinpoint = metrics.muscleSoreness?.[muscle];
+      if (pinpoint !== undefined && pinpoint !== null && Number(pinpoint) > 0) {
+        return Number(pinpoint);
+      }
+      const push = Number(metrics.pushSoreness) || 0;
+      const pull = Number(metrics.pullSoreness) || 0;
+      const legs = Number(metrics.legSoreness) || 0;
+
+      if (['Chest', 'Front Delts', 'Triceps'].includes(muscle)) return push || null;
+      if (['Back / Lats', 'Biceps', 'Traps'].includes(muscle)) return pull || null;
+      if (['Quads', 'Hamstrings', 'Glutes', 'Calves'].includes(muscle)) return legs || null;
+      if (muscle === 'Side/Rear Delts') {
+        if (push && pull) return Math.round(((push + pull) / 2) * 10) / 10;
+        return push || pull || null;
+      }
+      if (muscle === 'Core') {
+        if (legs && pull) return Math.round(((legs + pull) / 2) * 10) / 10;
+        return legs || pull || null;
+      }
+      return null;
+    }
+
+    function getRollingMuscleSoreness(days = 7) {
+      const sums = {};
+      const counts = {};
+      muscleGroupTaxonomy.forEach(m => { sums[m] = 0; counts[m] = 0; });
+
+      const cutoff = Date.now() - (days * 86400000);
+      Object.keys(state.dayLogs || {}).forEach(dKey => {
+        const parts = dKey.split('-').map(Number);
+        if (parts.length < 3) return;
+        const ep = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0).getTime();
+        if (ep < cutoff) return;
+        const metrics = state.dayLogs[dKey]?.recovery?.metrics;
+        if (!metrics) return;
+        muscleGroupTaxonomy.forEach(m => {
+          const val = getMuscleSorenessFromMetrics(metrics, m);
+          if (val !== null && val > 0) {
+            sums[m] += val;
+            counts[m] += 1;
+          }
+        });
+      });
+
+      const out = {};
+      muscleGroupTaxonomy.forEach(m => {
+        out[m] = counts[m] > 0 ? Math.round((sums[m] / counts[m]) * 10) / 10 : null;
+      });
+      return out;
+    }
 
     const landmarkThresholds = {
       Natural: {
@@ -1928,7 +2074,7 @@ function persist() {
     // Joint-Safe Quick Swap Recommender: returns same-category & same-primary-muscle alternatives
     function getJointSafeSwapSuggestions(exName, category = '') {
       const targetName = String(exName || '').trim();
-      const targetMuscles = Object.keys(exerciseMuscleMap[targetName] || {});
+      const targetMuscles = Object.keys(getMuscleAttribution(targetName, category) || {});
       const primaryMuscle = targetMuscles[0] || '';
 
       // Identify movements with recent joint discomfort >= 2 in last 30 days
@@ -1966,7 +2112,7 @@ function persist() {
         Object.entries(allCats).forEach(([cat, list]) => {
           (list || []).forEach(name => {
             if (!name || seen.has(name)) return;
-            const mMap = exerciseMuscleMap[name] || {};
+            const mMap = getMuscleAttribution(name, cat) || {};
             if (mMap[primaryMuscle] && mMap[primaryMuscle] >= 0.75) {
               seen.add(name);
               const hasE1 = Boolean(state.anchorE1rms?.[name] || state.e1rms?.[name]);
@@ -3037,7 +3183,7 @@ function renderRpeMatrixTable(profile) {
           workout.exercises.forEach(exObj => {
             const completedSets = (exObj.sets || []).filter(s => s && s.done).length;
             if (completedSets > 0) {
-              const attribution = exerciseMuscleMap[exObj.exercise] || { 'Back / Lats': 1.0 };
+              const attribution = getMuscleAttribution(exObj.exercise, exObj.category);
               Object.keys(attribution).forEach(muscle => {
                 if (totals[muscle] !== undefined) {
                   totals[muscle] += completedSets * attribution[muscle];
@@ -3119,22 +3265,16 @@ function renderRpeMatrixTable(profile) {
       blockLogs.forEach(k => {
         const log = state.dayLogs[k];
         if (log?.recovery?.metrics) {
-          const { pushSoreness, pullSoreness, legSoreness } = log.recovery.metrics;
-          if (pushSoreness) {
-            ['Chest', 'Front Delts', 'Triceps'].forEach(m => muscleSoreness[m].push(Number(pushSoreness)));
-          }
-          if (pullSoreness) {
-            ['Back / Lats', 'Biceps', 'Traps'].forEach(m => muscleSoreness[m].push(Number(pullSoreness)));
-          }
-          if (legSoreness) {
-            ['Quads', 'Hamstrings', 'Glutes', 'Calves'].forEach(m => muscleSoreness[m].push(Number(legSoreness)));
-          }
+          muscleGroupTaxonomy.forEach(m => {
+            const sVal = getMuscleSorenessFromMetrics(log.recovery.metrics, m);
+            if (sVal !== null && sVal > 0) muscleSoreness[m].push(sVal);
+          });
         }
         if (log?.workout?.exercises) {
           log.workout.exercises.forEach(exObj => {
             const completedSets = (exObj.sets || []).filter(s => s && s.done).length;
             if (completedSets > 0) {
-              const attribution = exerciseMuscleMap[exObj.exercise] || { 'Back / Lats': 1.0 };
+              const attribution = getMuscleAttribution(exObj.exercise, exObj.category);
               Object.keys(attribution).forEach(muscle => {
                 if (muscleVolume[muscle] !== undefined) {
                   muscleVolume[muscle] += completedSets * (attribution[muscle] || 0);
@@ -4065,6 +4205,9 @@ function renderRpeMatrixTable(profile) {
       defaultSchemeRecipes,
       muscleGroupTaxonomy,
       exerciseMuscleMap,
+      getMuscleAttribution,
+      getMuscleSorenessFromMetrics,
+      getRollingMuscleSoreness,
       landmarkThresholds,
       metricDescs,
       programPresets,

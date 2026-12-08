@@ -1129,7 +1129,8 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       if (l && l.recovery && l.recovery.metrics) {
         state.formMetrics = {
           ...state.formMetrics,
-          ...l.recovery.metrics
+          ...l.recovery.metrics,
+          muscleSoreness: l.recovery.metrics.muscleSoreness ? { ...l.recovery.metrics.muscleSoreness } : {}
         };
       } else {
         state.formMetrics.sleep = 3;
@@ -1139,6 +1140,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         state.formMetrics.energy = 4;
         state.formMetrics.stress = 4;
         state.formMetrics.motivation = 4;
+        state.formMetrics.muscleSoreness = {};
       }
 
       state.dateActionModal = { open: true, d: state.selectedDay };
@@ -1208,6 +1210,14 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const score = getReadinessScore();
       const band = getReadinessBand(score);
 
+      const cleanPinpoints = {};
+      if (state.formMetrics.muscleSoreness && typeof state.formMetrics.muscleSoreness === 'object') {
+        Object.entries(state.formMetrics.muscleSoreness).forEach(([m, v]) => {
+          const num = Number(v);
+          if (num >= 1 && num <= 5) cleanPinpoints[m] = num;
+        });
+      }
+
       state.dayLogs[k].recovery = {
         score: score,
         band: band.name,
@@ -1218,7 +1228,8 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           legSoreness: state.formMetrics.legSoreness,
           energy: state.formMetrics.energy,
           stress: state.formMetrics.stress,
-          motivation: state.formMetrics.motivation
+          motivation: state.formMetrics.motivation,
+          ...(Object.keys(cleanPinpoints).length ? { muscleSoreness: cleanPinpoints } : {})
         }
       };
 
@@ -1228,6 +1239,98 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       triggerHaptic(60);
       state.screen = 'calendar';
       safeRender();
+    },
+
+    setCheckinSorenessMode(mode) {
+      if (!state.settings) state.settings = {};
+      state.settings.checkinSorenessMode = (mode === 'map') ? 'map' : 'chips';
+      persist();
+      safeRender();
+    },
+
+    toggleCheckinPinpoint() {
+      state.checkinPinpointOpen = !state.checkinPinpointOpen;
+      safeRender();
+    },
+
+    selectCheckinMapMuscle(muscle) {
+      state.checkinSelectedMuscle = (state.checkinSelectedMuscle === muscle) ? null : muscle;
+      safeRender();
+    },
+
+    setMuscleSorenessPinpoint(muscle, val) {
+      if (!state.formMetrics.muscleSoreness || typeof state.formMetrics.muscleSoreness !== 'object') {
+        state.formMetrics.muscleSoreness = {};
+      }
+      const num = Number(val);
+      if (!num || num < 1 || num > 5) {
+        delete state.formMetrics.muscleSoreness[muscle];
+      } else {
+        state.formMetrics.muscleSoreness[muscle] = num;
+      }
+      persist();
+      triggerCloudSync(2500);
+      safeRender();
+    },
+
+    clearAllMuscleSorenessPinpoints() {
+      state.formMetrics.muscleSoreness = {};
+      state.checkinSelectedMuscle = null;
+      persist();
+      safeRender();
+    },
+
+    toggleExMuscleOverride(exName) {
+      state.activeMuscleOverrideEx = (state.activeMuscleOverrideEx === exName) ? null : exName;
+      if (state.activeMuscleOverrideEx) state.activeRepOverrideEx = null;
+      safeRender();
+    },
+
+    cycleExMuscleWeight(exName, muscle) {
+      if (!state.settings) state.settings = {};
+      if (!state.settings.exerciseMuscleOverrides) state.settings.exerciseMuscleOverrides = {};
+      const current = state.settings.exerciseMuscleOverrides[exName]
+        ? { ...state.settings.exerciseMuscleOverrides[exName] }
+        : { ...(core.getMuscleAttribution ? core.getMuscleAttribution(exName) : {}) };
+
+      const curVal = Number(current[muscle]) || 0;
+      const nextVal = curVal === 0 ? 1.0 : (curVal >= 1.0 ? 0.75 : (curVal >= 0.75 ? 0.5 : 0));
+      if (nextVal === 0) {
+        delete current[muscle];
+      } else {
+        current[muscle] = nextVal;
+      }
+      state.settings.exerciseMuscleOverrides[exName] = current;
+      persist();
+      triggerCloudSync(1500);
+      safeRender();
+    },
+
+    resetExMuscleOverride(exName) {
+      if (state.settings?.exerciseMuscleOverrides) {
+        delete state.settings.exerciseMuscleOverrides[exName];
+      }
+      persist();
+      triggerCloudSync(1500);
+      showToast(`Reset muscle map for ${exName}`);
+      safeRender();
+    },
+
+    setAnalyticsVolumeMapMode(mode) {
+      state.analyticsVolumeMapMode = (mode === 'soreness') ? 'soreness' : 'volume';
+      safeRender();
+    },
+
+    focusVolumeMuscle(muscle) {
+      state.analyticsFocusedMuscle = (state.analyticsFocusedMuscle === muscle) ? null : muscle;
+      safeRender();
+      if (state.analyticsFocusedMuscle) {
+        setTimeout(() => {
+          const id = 'vol-bar-' + String(muscle).replace(/[^a-z0-9]/gi, '_').toLowerCase();
+          const el = document.getElementById(id);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 40);
+      }
     },
 
     // Workout Staging & Templates (Supports Plan, Catch-Up, Custom Detour, and Blank Slate)
