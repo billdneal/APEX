@@ -52,6 +52,45 @@
     return Number(state.profile?.bodyweight) || 195;
   }
 
+  // Unknown-is-not-zero numeric helpers
+  function parseOptionalNum(val) {
+    if (val === null || val === undefined || val === '') return null;
+    if (typeof val === 'string' && val.trim() === '') return null;
+    const n = Number(val);
+    return isNaN(n) ? null : Math.max(0, n);
+  }
+
+  function parseOptionalInt(val) {
+    const n = parseOptionalNum(val);
+    return n === null ? null : Math.round(n);
+  }
+
+  function fmtMacro(val, suffix = '') {
+    return (val === null || val === undefined || isNaN(Number(val))) ? `—${suffix}` : `${Math.round(Number(val))}${suffix}`;
+  }
+
+  function daysBetweenKeys(fromKey, toKey) {
+    if (!fromKey || !toKey) return Infinity;
+    const [y1, m1, d1] = String(fromKey).split('-').map(Number);
+    const [y2, m2, d2] = String(toKey).split('-').map(Number);
+    if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return Infinity;
+    const ms1 = new Date(y1, m1 - 1, d1, 12, 0, 0).getTime();
+    const ms2 = new Date(y2, m2 - 1, d2, 12, 0, 0).getTime();
+    return Math.floor((ms2 - ms1) / 86400000);
+  }
+
+  function buildMacrosForKcal(kcalVal, goalMode = null) {
+    const mode = goalMode || state.settings?.nutritionGoal?.mode || 'maintain';
+    const g = NUTRITION_GOALS[mode] || NUTRITION_GOALS.maintain;
+    const bw = getLatestBwForNutrition();
+    const kcal = Math.max(1400, Math.round(Number(kcalVal) / 25) * 25);
+    const p = Math.round((bw * g.pPerLb) / 5) * 5;
+    const f = Math.max(45, Math.round((bw * g.fPerLb) / 5) * 5);
+    const remKcal = Math.max(0, kcal - (p * 4) - (f * 9));
+    const c = Math.max(50, Math.round((remKcal / 4) / 5) * 5);
+    return { kcal, p, c, f, mode, bw };
+  }
+
   function calculateAutoMacroTargets(goalMode = null) {
     const mode = goalMode || state.settings?.nutritionGoal?.mode || 'maintain';
     const g = NUTRITION_GOALS[mode] || NUTRITION_GOALS.maintain;
@@ -63,31 +102,82 @@
       ? `Adaptive TDEE (${tdee.estimatedTdee} kcal • ${tdee.confidence})`
       : `Initial Estimate (${bw} lbs × 14.5 = ${baseTdee} kcal)`;
 
-    const kcal = Math.max(1400, Math.round((baseTdee + g.kcalDelta) / 25) * 25);
-    const p = Math.round((bw * g.pPerLb) / 5) * 5;
-    const f = Math.max(45, Math.round((bw * g.fPerLb) / 5) * 5);
-    const remKcal = Math.max(0, kcal - (p * 4) - (f * 9));
-    const c = Math.max(50, Math.round((remKcal / 4) / 5) * 5);
-
-    return { kcal, p, c, f, mode, sourceLabel, baseTdee, bw };
+    const macros = buildMacrosForKcal(baseTdee + g.kcalDelta, mode);
+    return { ...macros, sourceLabel, baseTdee };
   }
 
   function getNutritionTargets() {
     const goalCfg = state.settings?.nutritionGoal || { mode: 'maintain', autoSync: true };
-    if (goalCfg.autoSync !== false) {
-      return calculateAutoMacroTargets(goalCfg.mode);
-    }
-    const t = state.settings?.nutritionTargets || {};
+    const checkinCfg = state.settings?.nutritionCheckin || {};
+    const stored = state.settings?.nutritionTargets || {};
     const autoFb = calculateAutoMacroTargets(goalCfg.mode);
+
+    if (goalCfg.autoSync !== false) {
+      // Keep approved weekly targets stable between check-ins instead of jumping silently every day
+      if (Number(stored.kcal) > 0 && Number(stored.p) > 0) {
+        const lbl = checkinCfg.lastApprovedDate
+          ? `Approved Check-In (${checkinCfg.lastApprovedDate})`
+          : autoFb.sourceLabel;
+        return {
+          kcal: Number(stored.kcal),
+          p: Number(stored.p),
+          c: Number(stored.c) || autoFb.c,
+          f: Number(stored.f) || autoFb.f,
+          mode: goalCfg.mode || 'maintain',
+          sourceLabel: lbl,
+          baseTdee: autoFb.baseTdee,
+          bw: autoFb.bw
+        };
+      }
+      return autoFb;
+    }
+
     return {
-      kcal: Number(t.kcal) || autoFb.kcal,
-      p: Number(t.p) || autoFb.p,
-      c: Number(t.c) || autoFb.c,
-      f: Number(t.f) || autoFb.f,
+      kcal: Number(stored.kcal) || autoFb.kcal,
+      p: Number(stored.p) || autoFb.p,
+      c: Number(stored.c) || autoFb.c,
+      f: Number(stored.f) || autoFb.f,
       mode: goalCfg.mode || 'maintain',
       sourceLabel: 'Manual Override',
       baseTdee: autoFb.baseTdee,
       bw: autoFb.bw
+    };
+  }
+
+  // Damped Weekly TDEE Check-In: moves halfway toward newly measured expenditure with explicit approval
+  function computeWeeklyTdeeCheckin() {
+    const tdee = computeAdaptiveTdee(21);
+    if (!tdee.ready) return { available: false, due: false, reason: 'calibrating', tdee };
+
+    const cur = getNutritionTargets();
+    const mode = cur.mode || 'maintain';
+    const g = NUTRITION_GOALS[mode] || NUTRITION_GOALS.maintain;
+    const rawTargetKcal = Math.max(1400, Math.round((tdee.estimatedTdee + g.kcalDelta) / 25) * 25);
+    const curKcal = Number(cur.kcal) || rawTargetKcal;
+    const halfStepKcal = Math.max(1400, Math.round((curKcal + ((rawTargetKcal - curKcal) * 0.5)) / 25) * 25);
+    const deltaKcal = halfStepKcal - curKcal;
+
+    const cfg = state.settings?.nutritionCheckin || {};
+    const todayKey = getTodayKey();
+    const lastActionDate = [cfg.lastApprovedDate, cfg.lastDismissedDate].filter(Boolean).sort().pop() || null;
+    const daysSinceLast = lastActionDate ? daysBetweenKeys(lastActionDate, todayKey) : Infinity;
+    const autoSyncOn = state.settings?.nutritionGoal?.autoSync !== false;
+    const due = autoSyncOn && daysSinceLast >= 7 && Math.abs(deltaKcal) >= 25;
+    const nextInDays = lastActionDate ? Math.max(0, 7 - daysSinceLast) : 0;
+
+    return {
+      available: true,
+      due,
+      daysSinceLast,
+      nextInDays,
+      lastActionDate,
+      tdee,
+      mode,
+      curKcal,
+      rawTargetKcal,
+      proposedKcal: halfStepKcal,
+      deltaKcal,
+      proposedMacros: buildMacrosForKcal(halfStepKcal, mode)
     };
   }
 
@@ -113,7 +203,15 @@
     if (!state.dayLogs) state.dayLogs = {};
     if (!state.dayLogs[k]) state.dayLogs[k] = {};
     if (!state.dayLogs[k].nutrition) {
-      state.dayLogs[k].nutrition = { entries: [], totals: { kcal: 0, p: 0, c: 0, f: 0 } };
+      state.dayLogs[k].nutrition = {
+        entries: [],
+        totals: { kcal: 0, p: 0, c: 0, f: 0 },
+        unknownFields: { p: false, c: false, f: false },
+        incomplete: false
+      };
+    }
+    if (state.dayLogs[k].nutrition.incomplete === undefined) {
+      state.dayLogs[k].nutrition.incomplete = false;
     }
     recalcDayTotals(k);
     return state.dayLogs[k].nutrition;
@@ -123,11 +221,15 @@
     const nut = state.dayLogs?.[dateKey]?.nutrition;
     if (!nut) return;
     const entries = Array.isArray(nut.entries) ? nut.entries : [];
+    const unknownFields = { p: false, c: false, f: false };
     const totals = entries.reduce((acc, item) => {
       acc.kcal += Number(item.kcal) || 0;
-      acc.p += Number(item.p) || 0;
-      acc.c += Number(item.c) || 0;
-      acc.f += Number(item.f) || 0;
+      if (item.p === null || item.p === undefined) unknownFields.p = true;
+      else acc.p += Number(item.p) || 0;
+      if (item.c === null || item.c === undefined) unknownFields.c = true;
+      else acc.c += Number(item.c) || 0;
+      if (item.f === null || item.f === undefined) unknownFields.f = true;
+      else acc.f += Number(item.f) || 0;
       return acc;
     }, { kcal: 0, p: 0, c: 0, f: 0 });
     nut.totals = {
@@ -136,6 +238,7 @@
       c: Math.round(totals.c),
       f: Math.round(totals.f)
     };
+    nut.unknownFields = unknownFields;
   }
 
   function formatServingInfo(qty, servingUnit) {
@@ -165,24 +268,31 @@
       servingUnit = m ? m[1].trim() : rawInfo;
     }
 
-    const per = entry?.perServing && typeof entry.perServing === 'object'
+    const srcPer = (entry?.perServing && typeof entry.perServing === 'object')
+      ? entry.perServing
+      : (entry?.snapshot?.perServing && typeof entry.snapshot.perServing === 'object' ? entry.snapshot.perServing : null);
+
+    const divOrNull = (v) => (v === null || v === undefined || isNaN(Number(v))) ? null : (Number(v) / qty);
+    const keepOrNull = (v) => (v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+
+    const per = srcPer
       ? {
-          kcal: Number(entry.perServing.kcal) || 0,
-          p: Number(entry.perServing.p) || 0,
-          c: Number(entry.perServing.c) || 0,
-          f: Number(entry.perServing.f) || 0
+          kcal: Number(srcPer.kcal) || 0,
+          p: keepOrNull(srcPer.p),
+          c: keepOrNull(srcPer.c),
+          f: keepOrNull(srcPer.f)
         }
       : {
           kcal: (Number(entry?.kcal) || 0) / qty,
-          p: (Number(entry?.p) || 0) / qty,
-          c: (Number(entry?.c) || 0) / qty,
-          f: (Number(entry?.f) || 0) / qty
+          p: divOrNull(entry?.p),
+          c: divOrNull(entry?.c),
+          f: divOrNull(entry?.f)
         };
 
     return { qty, servingUnit: servingUnit || '', perServing: per };
   }
 
-  // Adaptive TDEE Engine (MacroFactor-Style with Noise & Minimum-Day Guardrails)
+  // Adaptive TDEE Engine (MacroFactor-Style with Noise, Incomplete-Day & Minimum-Day Guardrails)
   function computeAdaptiveTdee(windowDays = 21) {
     const nowMs = Date.now();
     const todayKey = getTodayKey();
@@ -200,9 +310,19 @@
       .filter(k => Number(state.dayLogs[k]?.weight) > 0)
       .map(k => ({ date: k, ms: toMs(k), w: Number(state.dayLogs[k].weight) }));
 
-    // Exclude today (in-progress) and partial logs (<800 kcal) so half-logged days never tank TDEE
+    let excludedIncompleteDays = 0;
+    // Exclude today (in-progress), days explicitly flagged Incomplete ("At Least"), and partial logs (<800 kcal)
     const kcalPts = dates
-      .filter(k => k < todayKey && Number(state.dayLogs[k]?.nutrition?.totals?.kcal) >= 800)
+      .filter(k => {
+        if (k >= todayKey) return false;
+        const nut = state.dayLogs[k]?.nutrition;
+        if (!nut) return false;
+        if (nut.incomplete) {
+          excludedIncompleteDays += 1;
+          return false;
+        }
+        return Number(nut.totals?.kcal) >= 800;
+      })
       .map(k => ({ date: k, ms: toMs(k), kcal: Number(state.dayLogs[k].nutrition.totals.kcal) }));
 
     const minKcalDays = 10;
@@ -218,7 +338,8 @@
         bwDays: bwPts.length,
         kcalDays: kcalPts.length,
         spanDays,
-        message: `Calibrating: Need ${minKcalDays} completed calorie days (${kcalPts.length}/${minKcalDays}) and ${minBwDays} weigh-ins (${bwPts.length}/${minBwDays}) across ≥${minSpanDays} days (${spanDays}/${minSpanDays}d) to unlock Adaptive TDEE.`
+        excludedIncompleteDays,
+        message: `Calibrating: Need ${minKcalDays} completed calorie days (${kcalPts.length}/${minKcalDays}) and ${minBwDays} weigh-ins (${bwPts.length}/${minBwDays}) across ≥${minSpanDays} days (${spanDays}/${minSpanDays}d) to unlock Adaptive TDEE.${excludedIncompleteDays > 0 ? ` (${excludedIncompleteDays} incomplete day${excludedIncompleteDays === 1 ? '' : 's'} excluded.)` : ''}`
       };
     }
 
@@ -251,6 +372,7 @@
       weeklyBwDelta,
       bwDays: bwPts.length,
       kcalDays: kcalPts.length,
+      excludedIncompleteDays,
       confidence
     };
   }
@@ -282,9 +404,9 @@
       name: cleanName,
       serving: String(item.serving || '1 serving').trim() || '1 serving',
       kcal: Math.max(0, Math.round(Number(item.kcal) || 0)),
-      p: Math.max(0, Math.round(Number(item.p) || 0)),
-      c: Math.max(0, Math.round(Number(item.c) || 0)),
-      f: Math.max(0, Math.round(Number(item.f) || 0)),
+      p: parseOptionalInt(item.p),
+      c: parseOptionalInt(item.c),
+      f: parseOptionalInt(item.f),
       upc: cleanUpc || (existingIdx >= 0 ? (meals[existingIdx].upc || '') : ''),
       source: item.source || (existingIdx >= 0 ? meals[existingIdx].source : 'manual')
     };
@@ -315,9 +437,9 @@
             name: String(e.name).trim(),
             serving: meta.servingUnit || '1 serving',
             kcal: Math.max(0, Math.round(meta.perServing.kcal)),
-            p: Math.max(0, Math.round(meta.perServing.p)),
-            c: Math.max(0, Math.round(meta.perServing.c)),
-            f: Math.max(0, Math.round(meta.perServing.f)),
+            p: parseOptionalInt(meta.perServing.p),
+            c: parseOptionalInt(meta.perServing.c),
+            f: parseOptionalInt(meta.perServing.f),
             upc: cleanUpc,
             source: e.source || 'manual',
             lastDate: dKey,
@@ -357,12 +479,13 @@
               <span class="truncate">${r.name}</span>
               ${r.source === 'barcode' ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
             </div>
-            <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${r.p}P / ${r.c}C / ${r.f}F</div>
+            <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${fmtMacro(r.p, 'P')} / ${fmtMacro(r.c, 'C')} / ${fmtMacro(r.f, 'F')}</div>
           </div>
           <div class="flex items-center space-x-1 shrink-0">
             <button type="button" onclick="appActions.favoriteRecentFood(${idx})" title="${isFav ? 'In Favorites' : 'Save to Favorites'}" class="p-1 ${isFav ? 'text-accent' : 'text-slate-500 hover:text-accent'} tactile">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : '★'}</button>
             <input type="number" id="nut-recent-qty-${idx}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
-            <button type="button" onclick="appActions.logRecentFood(${idx})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
+            <button type="button" onclick="appActions.stageRecentFood(${idx})" title="Queue into Multi-Add Tray" class="px-2 py-1 bg-card-sub hover:bg-blue-600 hover:text-white border border-accent/50 text-accent rounded-lg font-bold text-[10px] tactile">+ Tray</button>
+            <button type="button" onclick="appActions.logRecentFood(${idx})" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">Log</button>
           </div>
         </div>
       `;
@@ -380,15 +503,291 @@
             <span class="truncate">${m.name}</span>
             ${m.upc ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
           </div>
-          <div class="text-[9px] text-slate-400">${m.serving ? m.serving + ' • ' : ''}${m.kcal} kcal • ${m.p}P / ${m.c}C / ${m.f}F</div>
+          <div class="text-[9px] text-slate-400">${m.serving ? m.serving + ' • ' : ''}${m.kcal} kcal • ${fmtMacro(m.p, 'P')} / ${fmtMacro(m.c, 'C')} / ${fmtMacro(m.f, 'F')}</div>
         </div>
         <div class="flex items-center space-x-1 shrink-0">
           <input type="number" id="nut-saved-qty-${m.id}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
-          <button type="button" onclick="appActions.logSavedMeal('${m.id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
+          <button type="button" onclick="appActions.stageSavedMeal('${m.id}')" title="Queue into Multi-Add Tray" class="px-2 py-1 bg-card-sub hover:bg-blue-600 hover:text-white border border-accent/50 text-accent rounded-lg font-bold text-[10px] tactile">+ Tray</button>
+          <button type="button" onclick="appActions.logSavedMeal('${m.id}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[10px] tactile">Log</button>
           <button type="button" onclick="appActions.deleteSavedMeal('${m.id}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
         </div>
       </div>
     `).join('');
+  }
+
+  // Fuzzy token matcher for Gemini Meal-to-Database Resolution ("The Model Suggests, the Database Counts")
+  function tokenizeFoodName(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(t => t.length >= 2 && !['with', 'and', 'the', 'for', 'cooked', 'raw', 'plain', 'fresh', 'of'].includes(t));
+  }
+
+  function findBestLocalFoodMatch(queryText, list) {
+    const qNorm = String(queryText || '').trim().toLowerCase();
+    const qTokens = tokenizeFoodName(qNorm);
+    if (!qTokens.length || !Array.isArray(list) || !list.length) return null;
+
+    let bestItem = null;
+    let bestScore = 0;
+
+    list.forEach(item => {
+      const nameNorm = String(item?.name || '').trim().toLowerCase();
+      if (!nameNorm) return;
+      if (nameNorm === qNorm) {
+        bestItem = item;
+        bestScore = 1.0;
+        return;
+      }
+      const iTokens = tokenizeFoodName(nameNorm);
+      if (!iTokens.length) return;
+      let hits = 0;
+      qTokens.forEach(qt => {
+        if (iTokens.some(it => it === qt || it.includes(qt) || qt.includes(it))) hits += 1;
+      });
+      const score = hits / Math.max(qTokens.length, Math.min(iTokens.length, qTokens.length + 2));
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = item;
+      }
+    });
+
+    return bestScore >= 0.65 ? bestItem : null;
+  }
+
+  async function resolveParsedMealItemToDb(parsedItem) {
+    const query = String(parsedItem.searchQuery || parsedItem.name || '').trim();
+    const qty = Math.max(0.1, Math.round((Number(parsedItem.qty) || 1) * 100) / 100);
+    const unit = String(parsedItem.unit || parsedItem.serving || '1 serving').trim();
+
+    // 1. Check user's Favorites (Saved Meals) first
+    const favMatch = findBestLocalFoodMatch(query, getSavedMeals());
+    if (favMatch) {
+      return {
+        name: favMatch.name,
+        serving: favMatch.serving || unit,
+        qty,
+        kcal: Number(favMatch.kcal) || 0,
+        p: parseOptionalInt(favMatch.p),
+        c: parseOptionalInt(favMatch.c),
+        f: parseOptionalInt(favMatch.f),
+        upc: favMatch.upc || '',
+        source: 'ai_db',
+        sourceBadge: 'Favorites'
+      };
+    }
+
+    // 2. Check user's Recent Logged Foods (last 45 days)
+    const recentMatch = findBestLocalFoodMatch(query, getRecentLoggedFoods(50));
+    if (recentMatch) {
+      return {
+        name: recentMatch.name,
+        serving: recentMatch.serving || unit,
+        qty,
+        kcal: Number(recentMatch.kcal) || 0,
+        p: parseOptionalInt(recentMatch.p),
+        c: parseOptionalInt(recentMatch.c),
+        f: parseOptionalInt(recentMatch.f),
+        upc: recentMatch.upc || '',
+        source: 'ai_db',
+        sourceBadge: 'Recent'
+      };
+    }
+
+    // 3. Query USDA FoodData Central authoritative records
+    const usdaKey = localStorage.getItem('apex_usda_key') || 'DEMO_KEY';
+    try {
+      const url = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(usdaKey)}&query=${encodeURIComponent(query)}&pageSize=3`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        const food = (data.foods || [])[0];
+        if (food) {
+          const getNOpt = (num) => {
+            const found = (food.foodNutrients || []).find(n => String(n.nutrientNumber) === String(num));
+            return (found && found.value !== undefined && found.value !== null && !isNaN(Number(found.value)))
+              ? Math.max(0, Math.round(Number(found.value)))
+              : null;
+          };
+          const p = getNOpt('203');
+          const c = getNOpt('205');
+          const f = getNOpt('204');
+          let kcal = getNOpt('208') ?? getNOpt('957');
+          if (kcal === null && (p !== null || c !== null || f !== null)) {
+            kcal = Math.round(((p || 0) * 4) + ((c || 0) * 4) + ((f || 0) * 9));
+          }
+          if (kcal !== null && kcal > 0) {
+            const brand = food.brandOwner ? ` (${food.brandOwner})` : '';
+            const dbServing = food.servingSize ? `${food.servingSize} ${food.servingSizeUnit || 'g'}` : '100g';
+            return {
+              name: `${food.description}${brand}`.slice(0, 65),
+              serving: dbServing,
+              qty,
+              kcal,
+              p, c, f,
+              upc: '',
+              source: 'usda',
+              sourceBadge: 'USDA'
+            };
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('USDA resolve fallback for', query, e);
+    }
+
+    // 4. Explicit AI Estimate fallback (only when no database match exists)
+    const pEst = parseOptionalInt(parsedItem.estP);
+    const cEst = parseOptionalInt(parsedItem.estC);
+    const fEst = parseOptionalInt(parsedItem.estF);
+    const kcalEst = Math.max(0, Math.round(Number(parsedItem.estKcal) || (((pEst || 0) * 4) + ((cEst || 0) * 4) + ((fEst || 0) * 9))));
+    return {
+      name: String(parsedItem.name || query || 'Food Item').trim(),
+      serving: unit,
+      qty: 1,
+      kcal: kcalEst,
+      p: pEst,
+      c: cEst,
+      f: fEst,
+      upc: '',
+      source: 'ai',
+      sourceBadge: 'AI Est'
+    };
+  }
+
+  function renderMultiAddTrayHtml() {
+    const ui = state.nutritionUi;
+    const tray = Array.isArray(ui.tray) ? ui.tray : [];
+    if (!tray.length) return '';
+
+    const sum = tray.reduce((acc, it) => {
+      const q = Math.max(0.05, Number(it.qty) || 1);
+      acc.kcal += (Number(it.kcal) || 0) * q;
+      if (it.p !== null && it.p !== undefined) acc.p += Number(it.p) * q; else acc.unkP = true;
+      if (it.c !== null && it.c !== undefined) acc.c += Number(it.c) * q; else acc.unkC = true;
+      if (it.f !== null && it.f !== undefined) acc.f += Number(it.f) * q; else acc.unkF = true;
+      return acc;
+    }, { kcal: 0, p: 0, c: 0, f: 0, unkP: false, unkC: false, unkF: false });
+
+    const badgeStyle = (b) => {
+      if (b === 'Favorites') return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50';
+      if (b === 'Recent') return 'bg-teal-500/20 text-teal-300 border-teal-500/50';
+      if (b === 'USDA') return 'bg-blue-500/20 text-blue-300 border-blue-500/50';
+      if (b === 'Barcode') return 'bg-indigo-500/20 text-indigo-300 border-indigo-500/50';
+      return 'bg-amber-500/15 text-slate-300 border-sub';
+    };
+
+    return `
+      <div class="bg-card-sub p-3.5 rounded-3xl border border-accent/60 space-y-2.5 font-mono text-xs shadow-xl">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub/60 pb-2">
+          <div>
+            <span class="text-[10px] text-accent font-bold uppercase">Multi-Add Staging Tray (${tray.length})</span>
+            <div class="text-[9.5px] text-slate-300 mt-0.5">
+              <b class="text-white">${Math.round(sum.kcal)} kcal</b> • <span class="text-blue-300">${sum.unkP ? '≥' : ''}${Math.round(sum.p)}P</span> / <span class="text-emerald-300">${sum.unkC ? '≥' : ''}${Math.round(sum.c)}C</span> / <span class="text-amber-300">${sum.unkF ? '≥' : ''}${Math.round(sum.f)}F</span>
+            </div>
+          </div>
+          <div class="flex items-center space-x-1.5">
+            <select onchange="appActions.setNutritionMealSlot(this.value)" class="bg-input border border-sub rounded-lg px-2 py-1 text-[10px] text-accent font-bold">
+              ${MEAL_SLOTS.map(m => `<option value="${m}" ${ui.mealSlot === m ? 'selected' : ''}>${m}</option>`).join('')}
+            </select>
+            <button type="button" onclick="appActions.clearFoodTray()" class="px-2 py-1 bg-input border border-sub rounded-lg text-[9.5px] text-slate-400 hover:text-rose-400 font-bold tactile">Clear</button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+          ${tray.map(it => {
+            const q = Math.max(0.05, Number(it.qty) || 1);
+            const tKcal = Math.round((Number(it.kcal) || 0) * q);
+            const tP = (it.p === null || it.p === undefined) ? null : Math.round(Number(it.p) * q);
+            const tC = (it.c === null || it.c === undefined) ? null : Math.round(Number(it.c) * q);
+            const tF = (it.f === null || it.f === undefined) ? null : Math.round(Number(it.f) * q);
+            return `
+              <div class="bg-input p-2 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10px]">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-bold text-white truncate">${it.name}</span>
+                    ${it.sourceBadge ? `<span class="text-[8px] px-1.5 py-0.2 rounded border font-bold shrink-0 ${badgeStyle(it.sourceBadge)}">${it.sourceBadge}</span>` : ''}
+                  </div>
+                  <div class="text-[9px] text-slate-400 mt-0.5">
+                    ${it.serving ? it.serving + ' • ' : ''}<b class="text-slate-200">${tKcal} kcal</b> • ${fmtMacro(tP, 'P')} / ${fmtMacro(tC, 'C')} / ${fmtMacro(tF, 'F')}
+                  </div>
+                </div>
+                <div class="flex items-center space-x-1 shrink-0">
+                  <button type="button" onclick="appActions.stepTrayItemQty('${it.trayId}', -0.25)" class="w-5 h-6 bg-card-sub border border-sub rounded text-slate-300 hover:text-white font-bold tactile">−</button>
+                  <input type="number" step="0.25" min="0.25" value="${q}" onchange="appActions.updateTrayItemQty('${it.trayId}', this.value)" class="w-11 h-6 bg-card-sub border border-sub rounded text-center text-accent font-bold text-[10px]">
+                  <button type="button" onclick="appActions.stepTrayItemQty('${it.trayId}', 0.25)" class="w-5 h-6 bg-card-sub border border-sub rounded text-accent hover:text-white font-bold tactile">+</button>
+                  <button type="button" onclick="appActions.removeTrayItem('${it.trayId}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <button type="button" onclick="appActions.commitFoodTray()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs shadow-lg tactile">
+          ✓ Commit All (${tray.length}) to ${ui.mealSlot} (${Math.round(sum.kcal)} kcal)
+        </button>
+      </div>
+    `;
+  }
+
+  function renderWeeklyCheckinCardHtml(forceShow = false) {
+    const ck = computeWeeklyTdeeCheckin();
+    if (!ck.available) return '';
+    if (!ck.due && !forceShow) return '';
+
+    const sign = ck.deltaKcal > 0 ? '+' : '';
+    const hasShift = Math.abs(ck.deltaKcal) >= 25;
+
+    return `
+      <div class="bg-card-sub p-3.5 rounded-3xl border ${ck.due ? 'border-accent/70' : 'border-sub'} space-y-2.5 font-mono text-xs shadow-xl">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub/60 pb-2">
+          <div>
+            <span class="text-[10px] text-accent font-bold uppercase">Weekly TDEE Check-In (Half-Step Damped)</span>
+            <div class="text-[9px] text-slate-400 mt-0.5">
+              Measured from ${ck.tdee.kcalDays} full days (${ck.tdee.avgKcal} kcal avg) &amp; ${ck.tdee.bwDays} weigh-ins (${ck.tdee.weeklyBwDelta > 0 ? '+' : ''}${ck.tdee.weeklyBwDelta} lb/wk)
+            </div>
+          </div>
+          <span class="text-[9px] px-2 py-0.5 rounded-lg border font-bold ${ck.due ? 'bg-accent/20 text-accent border-accent/60' : 'bg-input text-slate-400 border-sub'}">
+            ${ck.due ? 'Review Ready' : (ck.nextInDays > 0 ? `Next in ${ck.nextInDays}d` : 'On Target')}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+          <div class="bg-input p-2 rounded-xl border border-sub">
+            <div class="text-[8px] text-slate-400 uppercase">Current</div>
+            <div class="text-xs font-bold text-slate-200 mt-0.5">${ck.curKcal} kcal</div>
+          </div>
+          <div class="bg-input p-2 rounded-xl border border-sub">
+            <div class="text-[8px] text-slate-400 uppercase">Measured (${NUTRITION_GOALS[ck.mode]?.label || ck.mode})</div>
+            <div class="text-xs font-bold text-slate-300 mt-0.5">${ck.rawTargetKcal} kcal</div>
+          </div>
+          <div class="bg-input p-2 rounded-xl border border-accent/50">
+            <div class="text-[8px] text-accent uppercase font-bold">Half-Step</div>
+            <div class="text-xs font-black text-white mt-0.5">${ck.proposedKcal} kcal</div>
+            <div class="text-[8.5px] ${ck.deltaKcal > 0 ? 'text-emerald-400' : (ck.deltaKcal < 0 ? 'text-amber-300' : 'text-slate-400')} font-bold">${sign}${ck.deltaKcal} kcal</div>
+          </div>
+        </div>
+
+        ${hasShift ? `
+          <div class="text-[9.5px] text-slate-300 bg-input/70 px-2.5 py-1.5 rounded-xl border border-sub/60">
+            Proposed: <b class="text-white">${ck.proposedMacros.kcal} kcal</b> • <span class="text-blue-300">${ck.proposedMacros.p}P</span> / <span class="text-emerald-300">${ck.proposedMacros.c}C</span> / <span class="text-amber-300">${ck.proposedMacros.f}F</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="appActions.approveWeeklyCheckin()" class="py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-[10.5px] tactile shadow">
+              ✓ Approve (${sign}${ck.deltaKcal} kcal)
+            </button>
+            <button type="button" onclick="appActions.dismissWeeklyCheckin()" class="py-2 bg-input hover:bg-slate-800 border border-sub text-slate-300 font-bold rounded-xl text-[10.5px] tactile">
+              Hold Current (7d)
+            </button>
+          </div>
+        ` : `
+          <div class="text-[9.5px] text-emerald-300 text-center py-0.5">
+            ✓ Active target (${ck.curKcal} kcal) is already aligned within 25 kcal of measured expenditure (${ck.tdee.estimatedTdee} kcal TDEE).
+          </div>
+        `}
+      </div>
+    `;
   }
 
   // Ephemeral UI state for Nutrition screen
@@ -409,9 +808,11 @@
     mealSlot: 'Lunch',
     editingId: null,
     recipeBuilderOpen: false,
-    recipeLoading: false
+    recipeLoading: false,
+    tray: []
   };
   if (state.nutritionUi.autoSaveBarcode === undefined) state.nutritionUi.autoSaveBarcode = true;
+  if (!Array.isArray(state.nutritionUi.tray)) state.nutritionUi.tray = [];
 
   let qrScannerInstance = null;
 
@@ -429,11 +830,14 @@
     const name = document.getElementById('nut-manual-name')?.value?.trim() || '';
     const serving = document.getElementById('nut-manual-serving')?.value?.trim() || '1 serving';
     const qty = Math.max(0.1, Number(document.getElementById('nut-manual-qty')?.value) || 1);
-    const rawKcal = Number(document.getElementById('nut-manual-kcal')?.value) || 0;
-    const pPer = Math.max(0, Number(document.getElementById('nut-manual-p')?.value) || 0);
-    const cPer = Math.max(0, Number(document.getElementById('nut-manual-c')?.value) || 0);
-    const fPer = Math.max(0, Number(document.getElementById('nut-manual-f')?.value) || 0);
-    const kcalPer = rawKcal > 0 ? rawKcal : Math.round((pPer * 4) + (cPer * 4) + (fPer * 9));
+    const rawKcal = parseOptionalNum(document.getElementById('nut-manual-kcal')?.value);
+    const pPer = parseOptionalNum(document.getElementById('nut-manual-p')?.value);
+    const cPer = parseOptionalNum(document.getElementById('nut-manual-c')?.value);
+    const fPer = parseOptionalNum(document.getElementById('nut-manual-f')?.value);
+    const anyMacro = (pPer !== null || cPer !== null || fPer !== null);
+    const kcalPer = (rawKcal !== null && rawKcal > 0)
+      ? rawKcal
+      : (anyMacro ? Math.round(((pPer || 0) * 4) + ((cPer || 0) * 4) + ((fPer || 0) * 9)) : 0);
 
     return {
       name,
@@ -444,9 +848,9 @@
       cPer,
       fPer,
       kcalTotal: Math.round(kcalPer * qty),
-      pTotal: Math.round(pPer * qty),
-      cTotal: Math.round(cPer * qty),
-      fTotal: Math.round(fPer * qty)
+      pTotal: pPer === null ? null : Math.round(pPer * qty),
+      cTotal: cPer === null ? null : Math.round(cPer * qty),
+      fTotal: fPer === null ? null : Math.round(fPer * qty)
     };
   }
 
@@ -658,46 +1062,230 @@
       const el = document.getElementById('nut-manual-preview');
       if (!el) return;
       const f = readManualForm();
-      el.innerHTML = `<span class="text-slate-400">${f.qty} × ${f.serving} =</span> <b class="text-white">${f.kcalTotal} kcal</b> • <span class="text-blue-300">${f.pTotal}P</span> / <span class="text-emerald-300">${f.cTotal}C</span> / <span class="text-amber-300">${f.fTotal}F</span>`;
+      el.innerHTML = `<span class="text-slate-400">${f.qty} × ${f.serving} =</span> <b class="text-white">${f.kcalTotal} kcal</b> • <span class="text-blue-300">${fmtMacro(f.pTotal, 'P')}</span> / <span class="text-emerald-300">${fmtMacro(f.cTotal, 'C')}</span> / <span class="text-amber-300">${fmtMacro(f.fTotal, 'F')}</span>`;
     },
 
-    addNutritionEntry(entry, qtyOverride = null) {
+    toggleDayIncomplete() {
       const k = getSelectedDateKey();
       const nut = getDayNutrition(k);
-      const qty = Math.max(0.05, Number(qtyOverride !== null ? qtyOverride : (entry.qty || 1)) || 1);
-      const servingUnit = String(entry.serving || '').trim();
+      nut.incomplete = !nut.incomplete;
+      toast(nut.incomplete ? `${k} marked Incomplete ("At Least") — excluded from TDEE` : `${k} marked Complete`);
+      saveAndSync();
+    },
+
+    approveWeeklyCheckin() {
+      const ck = computeWeeklyTdeeCheckin();
+      if (!ck.available) {
+        toast('Adaptive TDEE is still calibrating.');
+        return;
+      }
+      if (!state.settings) state.settings = {};
+      if (!state.settings.nutritionGoal) state.settings.nutritionGoal = { mode: ck.mode, autoSync: true };
+      state.settings.nutritionGoal.autoSync = true;
+      state.settings.nutritionTargets = {
+        kcal: ck.proposedMacros.kcal,
+        p: ck.proposedMacros.p,
+        c: ck.proposedMacros.c,
+        f: ck.proposedMacros.f
+      };
+      state.settings.nutritionCheckin = {
+        ...(state.settings.nutritionCheckin || {}),
+        lastApprovedDate: getTodayKey(),
+        approvedKcal: ck.proposedMacros.kcal,
+        approvedTdee: ck.tdee.estimatedTdee
+      };
+      const sign = ck.deltaKcal > 0 ? '+' : '';
+      toast(`Weekly Check-In approved (${sign}${ck.deltaKcal} kcal → ${ck.proposedMacros.kcal} kcal)`);
+      saveAndSync();
+    },
+
+    dismissWeeklyCheckin() {
+      if (!state.settings) state.settings = {};
+      state.settings.nutritionCheckin = {
+        ...(state.settings.nutritionCheckin || {}),
+        lastDismissedDate: getTodayKey()
+      };
+      toast('Holding current targets for 7 days.');
+      saveAndSync();
+    },
+
+    stageFoodToTray(item, qtyOverride = null) {
+      if (!Array.isArray(state.nutritionUi.tray)) state.nutritionUi.tray = [];
+      const qty = Math.max(0.05, Math.round((Number(qtyOverride !== null ? qtyOverride : (item.qty || 1)) || 1) * 100) / 100);
+      const sourceBadge = item.sourceBadge || (item.source === 'barcode' ? 'Barcode' : (item.source === 'usda' ? 'USDA' : (item.source === 'ai' ? 'AI Est' : '')));
+      state.nutritionUi.tray.push({
+        trayId: 'tray_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+        name: String(item.name || 'Food Item').trim(),
+        serving: String(item.serving || '1 serving').trim(),
+        qty,
+        kcal: Math.max(0, Number(item.kcal) || 0),
+        p: parseOptionalNum(item.p),
+        c: parseOptionalNum(item.c),
+        f: parseOptionalNum(item.f),
+        upc: String(item.upc || '').replace(/\D/g, ''),
+        source: item.source || 'manual',
+        sourceBadge
+      });
+      toast(`Queued "${item.name}" (${state.nutritionUi.tray.length} in tray)`);
+      if (typeof window.render === 'function') window.render();
+    },
+
+    stageRecentFood(idx) {
+      const filter = String(state.nutritionUi.recentFilter || '').trim().toLowerCase();
+      const list = getRecentLoggedFoods(50).filter(r => !filter || r.name.toLowerCase().includes(filter));
+      const item = list[idx];
+      if (!item) return;
+      const qty = Math.max(0.1, Number(document.getElementById(`nut-recent-qty-${idx}`)?.value) || 1);
+      window.appActions.stageFoodToTray({ ...item, sourceBadge: 'Recent' }, qty);
+    },
+
+    stageSavedMeal(mealIdOrIdx) {
+      const meals = getSavedMeals();
+      const item = typeof mealIdOrIdx === 'number' ? meals[mealIdOrIdx] : meals.find(m => m.id === mealIdOrIdx);
+      if (!item) return;
+      const qtyEl = document.getElementById(`nut-saved-qty-${item.id}`) || document.getElementById(`nut-saved-qty-${mealIdOrIdx}`);
+      const qty = Math.max(0.1, Number(qtyEl?.value) || 1);
+      window.appActions.stageFoodToTray({ ...item, sourceBadge: 'Favorites' }, qty);
+    },
+
+    stageUsdaResult(idx) {
+      const item = state.nutritionUi.searchResults?.[idx];
+      if (!item) return;
+      const qty = Math.max(0.1, Number(document.getElementById(`nut-usda-qty-${idx}`)?.value) || 1);
+      window.appActions.stageFoodToTray({ ...item, source: 'usda', sourceBadge: 'USDA' }, qty);
+    },
+
+    stageManualFoodFromForm(saveToLibrary = false) {
+      const f = readManualForm();
+      if (!f.name) { toast('Enter a food or meal name.'); return; }
+      if (saveToLibrary) {
+        upsertFavoriteMeal({
+          name: f.name,
+          serving: f.serving,
+          kcal: Math.round(f.kcalPer),
+          p: f.pPer === null ? null : Math.round(f.pPer),
+          c: f.cPer === null ? null : Math.round(f.cPer),
+          f: f.fPer === null ? null : Math.round(f.fPer),
+          source: 'manual'
+        }, true);
+      }
+      window.appActions.stageFoodToTray({
+        name: f.name,
+        serving: f.serving,
+        kcal: f.kcalPer,
+        p: f.pPer,
+        c: f.cPer,
+        f: f.fPer,
+        source: 'manual',
+        sourceBadge: saveToLibrary ? 'Favorites' : 'Manual'
+      }, f.qty);
+    },
+
+    updateTrayItemQty(trayId, newQty) {
+      const it = (state.nutritionUi.tray || []).find(t => t.trayId === trayId);
+      if (!it) return;
+      it.qty = Math.max(0.05, Math.round((Number(newQty) || 1) * 100) / 100);
+      if (typeof window.render === 'function') window.render();
+    },
+
+    stepTrayItemQty(trayId, delta) {
+      const it = (state.nutritionUi.tray || []).find(t => t.trayId === trayId);
+      if (!it) return;
+      it.qty = Math.max(0.25, Math.round(((Number(it.qty) || 1) + Number(delta)) * 100) / 100);
+      if (typeof window.render === 'function') window.render();
+    },
+
+    removeTrayItem(trayId) {
+      state.nutritionUi.tray = (state.nutritionUi.tray || []).filter(t => t.trayId !== trayId);
+      if (typeof window.render === 'function') window.render();
+    },
+
+    clearFoodTray() {
+      state.nutritionUi.tray = [];
+      if (typeof window.render === 'function') window.render();
+    },
+
+    commitFoodTray() {
+      const tray = Array.isArray(state.nutritionUi.tray) ? state.nutritionUi.tray : [];
+      if (!tray.length) return;
+      const k = getSelectedDateKey();
+      const targetMeal = normalizeMealSlot(state.nutritionUi.mealSlot || 'Lunch');
+      let totalKcal = 0;
+
+      tray.forEach(it => {
+        const q = Math.max(0.05, Number(it.qty) || 1);
+        totalKcal += Math.round((Number(it.kcal) || 0) * q);
+        window.appActions.addNutritionEntry({ ...it, meal: targetMeal }, q, { silent: true });
+      });
+
+      const count = tray.length;
+      state.nutritionUi.tray = [];
+      state.nutritionUi.view = 'diary';
+      recalcDayTotals(k);
+      toast(`Logged ${count} item${count === 1 ? '' : 's'} to ${targetMeal} (${totalKcal} kcal)`);
+      saveAndSync();
+    },
+
+    addNutritionEntry(entry, qtyOverride = null, opts = {}) {
+      const k = getSelectedDateKey();
+      const nut = getDayNutrition(k);
+      const qty = Math.max(0.05, Math.round((Number(qtyOverride !== null ? qtyOverride : (entry.qty || 1)) || 1) * 100) / 100);
+      const servingUnit = String(entry.serving || entry.servingUnit || '').trim();
       const servingText = formatServingInfo(qty, servingUnit);
+      const cleanName = String(entry.name || 'Food Item').trim();
+      const cleanUpc = String(entry.upc || '').replace(/\D/g, '');
 
       const baseKcal = Number(entry.kcal) || 0;
-      const baseP = Number(entry.p) || 0;
-      const baseC = Number(entry.c) || 0;
-      const baseF = Number(entry.f) || 0;
+      const baseP = parseOptionalNum(entry.p);
+      const baseC = parseOptionalNum(entry.c);
+      const baseF = parseOptionalNum(entry.f);
 
       // If qtyOverride is passed, base values are per-serving; otherwise they are already totals for qty
       const mult = qtyOverride !== null ? qty : 1;
       const perServing = qtyOverride !== null
         ? { kcal: baseKcal, p: baseP, c: baseC, f: baseF }
-        : { kcal: baseKcal / qty, p: baseP / qty, c: baseC / qty, f: baseF / qty };
+        : {
+            kcal: baseKcal / qty,
+            p: baseP === null ? null : (baseP / qty),
+            c: baseC === null ? null : (baseC / qty),
+            f: baseF === null ? null : (baseF / qty)
+          };
+
+      // Immutable value snapshot frozen at log time (edits to Favorites never rewrite historical logs)
+      const snapshot = {
+        name: cleanName,
+        servingUnit,
+        perServing: { kcal: perServing.kcal, p: perServing.p, c: perServing.c, f: perServing.f },
+        upc: cleanUpc,
+        source: entry.source || 'manual',
+        sourceBadge: entry.sourceBadge || '',
+        capturedAt: new Date().toISOString()
+      };
 
       nut.entries.push({
-        id: 'food_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-        name: String(entry.name || 'Food Item').trim(),
+        id: 'food_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+        name: cleanName,
         qty,
         servingUnit,
         servingInfo: servingText,
-        perServing,
+        perServing: { ...perServing },
+        snapshot,
         meal: normalizeMealSlot(entry.meal || state.nutritionUi.mealSlot || 'Lunch'),
         kcal: Math.max(0, Math.round(baseKcal * mult)),
-        p: Math.max(0, Math.round(baseP * mult)),
-        c: Math.max(0, Math.round(baseC * mult)),
-        f: Math.max(0, Math.round(baseF * mult)),
-        upc: String(entry.upc || '').replace(/\D/g, ''),
+        p: baseP === null ? null : Math.max(0, Math.round(baseP * mult)),
+        c: baseC === null ? null : Math.max(0, Math.round(baseC * mult)),
+        f: baseF === null ? null : Math.max(0, Math.round(baseF * mult)),
+        upc: cleanUpc,
         source: entry.source || 'manual',
+        sourceBadge: entry.sourceBadge || '',
         ts: Date.now()
       });
-      recalcDayTotals(k);
-      toast(`Logged ${entry.name} (${Math.round(baseKcal * mult)} kcal)`);
-      saveAndSync();
+
+      if (!opts.silent) {
+        recalcDayTotals(k);
+        toast(`Logged ${cleanName} (${Math.round(baseKcal * mult)} kcal)`);
+        saveAndSync();
+      }
     },
 
     deleteNutritionEntry(entryId) {
@@ -743,9 +1331,9 @@
         if (el) el.value = Math.max(0, Math.round(v));
       };
       setVal(`nut-edit-kcal-${entryId}`, per.kcal * q);
-      setVal(`nut-edit-p-${entryId}`, per.p * q);
-      setVal(`nut-edit-c-${entryId}`, per.c * q);
-      setVal(`nut-edit-f-${entryId}`, per.f * q);
+      if (per.p !== null) setVal(`nut-edit-p-${entryId}`, per.p * q);
+      if (per.c !== null) setVal(`nut-edit-c-${entryId}`, per.c * q);
+      if (per.f !== null) setVal(`nut-edit-f-${entryId}`, per.f * q);
     },
 
     stepEditedNutritionQty(entryId, delta) {
@@ -768,30 +1356,34 @@
       const meal = document.getElementById(`nut-edit-meal-${entryId}`)?.value || item.meal;
       const qtyInput = Number(document.getElementById(`nut-edit-qty-${entryId}`)?.value);
       const newQty = (qtyInput > 0) ? Math.round(qtyInput * 100) / 100 : meta.qty;
-      const kcal = Number(document.getElementById(`nut-edit-kcal-${entryId}`)?.value);
-      const p = Number(document.getElementById(`nut-edit-p-${entryId}`)?.value);
-      const c = Number(document.getElementById(`nut-edit-c-${entryId}`)?.value);
-      const f = Number(document.getElementById(`nut-edit-f-${entryId}`)?.value);
+      const kcalRaw = parseOptionalNum(document.getElementById(`nut-edit-kcal-${entryId}`)?.value);
+      const pRaw = parseOptionalInt(document.getElementById(`nut-edit-p-${entryId}`)?.value);
+      const cRaw = parseOptionalInt(document.getElementById(`nut-edit-c-${entryId}`)?.value);
+      const fRaw = parseOptionalInt(document.getElementById(`nut-edit-f-${entryId}`)?.value);
 
       if (name) item.name = name;
       item.meal = normalizeMealSlot(meal);
-      item.p = Math.max(0, Math.round(isNaN(p) ? item.p : p));
-      item.c = Math.max(0, Math.round(isNaN(c) ? item.c : c));
-      item.f = Math.max(0, Math.round(isNaN(f) ? item.f : f));
-      item.kcal = Math.max(0, Math.round(!isNaN(kcal) && kcal > 0 ? kcal : ((item.p * 4) + (item.c * 4) + (item.f * 9))));
+      item.p = pRaw;
+      item.c = cRaw;
+      item.f = fRaw;
+      item.kcal = Math.max(0, Math.round(kcalRaw !== null && kcalRaw > 0 ? kcalRaw : (((item.p || 0) * 4) + ((item.c || 0) * 4) + ((item.f || 0) * 9))));
 
-      // Preserve exact per-serving baseline if user only scaled qty; recalculate if macros were manually overridden
       const expectedKcal = Math.round(meta.perServing.kcal * newQty);
-      const expectedP = Math.round(meta.perServing.p * newQty);
-      const expectedC = Math.round(meta.perServing.c * newQty);
-      const expectedF = Math.round(meta.perServing.f * newQty);
+      const expectedP = meta.perServing.p === null ? null : Math.round(meta.perServing.p * newQty);
+      const expectedC = meta.perServing.c === null ? null : Math.round(meta.perServing.c * newQty);
+      const expectedF = meta.perServing.f === null ? null : Math.round(meta.perServing.f * newQty);
       const macrosManuallyEdited = (item.kcal !== expectedKcal || item.p !== expectedP || item.c !== expectedC || item.f !== expectedF);
 
       item.qty = newQty;
       item.servingUnit = meta.servingUnit;
       item.servingInfo = formatServingInfo(newQty, meta.servingUnit);
       item.perServing = macrosManuallyEdited
-        ? { kcal: item.kcal / newQty, p: item.p / newQty, c: item.c / newQty, f: item.f / newQty }
+        ? {
+            kcal: item.kcal / newQty,
+            p: item.p === null ? null : (item.p / newQty),
+            c: item.c === null ? null : (item.c / newQty),
+            f: item.f === null ? null : (item.f / newQty)
+          }
         : meta.perServing;
 
       state.nutritionUi.editingId = null;
@@ -1024,10 +1616,10 @@ ${ingText}`
       toast('USDA FoodData API Key saved');
     },
 
-    async aiQuickLogFood() {
+    async aiQuickLogFood(imagePayload = null) {
       const inputEl = document.getElementById('nut-ai-input');
-      const text = inputEl?.value?.trim();
-      if (!text || state.nutritionUi.aiLoading) return;
+      const text = inputEl?.value?.trim() || '';
+      if ((!text && !imagePayload) || state.nutritionUi.aiLoading) return;
 
       const apiKey = localStorage.getItem('apex_gemini_key') || state.profile?.geminiApiKey || '';
       const model = localStorage.getItem('apex_gemini_model') || 'gemini-3.5-flash-lite';
@@ -1040,19 +1632,28 @@ ${ingText}`
       if (typeof window.render === 'function') window.render();
 
       try {
+        const parts = [{
+          text: `Identify each distinct food item and portion in this meal so our app can look up authoritative macros in Favorites/USDA.
+Return clean search terms (searchQuery) for database matching, numeric serving multiplier (qty), unit description (unit), and fallback macro estimates ONLY for cases where no database match exists.
+${text ? 'Meal description: ' + text : 'Analyze the attached meal photo.'}`
+        }];
+        if (imagePayload && imagePayload.base64) {
+          parts.push({
+            inlineData: {
+              mimeType: imagePayload.mimeType || 'image/jpeg',
+              data: imagePayload.base64
+            }
+          });
+        }
+
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{
-              role: 'user',
-              parts: [{
-                text: `Parse this meal description into accurate USDA-aligned nutrition macros.\nMeal: ${text}`
-              }]
-            }],
+            contents: [{ role: 'user', parts }],
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 800,
+              maxOutputTokens: 900,
               responseMimeType: 'application/json',
               responseSchema: {
                 type: 'OBJECT',
@@ -1063,13 +1664,15 @@ ${ingText}`
                       type: 'OBJECT',
                       properties: {
                         name: { type: 'STRING' },
-                        serving: { type: 'STRING' },
-                        kcal: { type: 'NUMBER' },
-                        p: { type: 'NUMBER' },
-                        c: { type: 'NUMBER' },
-                        f: { type: 'NUMBER' }
+                        searchQuery: { type: 'STRING' },
+                        qty: { type: 'NUMBER' },
+                        unit: { type: 'STRING' },
+                        estKcal: { type: 'NUMBER' },
+                        estP: { type: 'NUMBER' },
+                        estC: { type: 'NUMBER' },
+                        estF: { type: 'NUMBER' }
                       },
-                      required: ['name', 'serving', 'kcal', 'p', 'c', 'f']
+                      required: ['name', 'searchQuery', 'qty', 'unit', 'estKcal', 'estP', 'estC', 'estF']
                     }
                   }
                 },
@@ -1085,38 +1688,41 @@ ${ingText}`
         const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
         const parsed = JSON.parse(cleaned);
         const items = Array.isArray(parsed.items) ? parsed.items : [];
-        if (!items.length) throw new Error('No food items parsed.');
+        if (!items.length) throw new Error('No food items identified.');
 
-        const k = getSelectedDateKey();
-        const nut = getDayNutrition(k);
-        items.forEach(it => {
-          const kcal = Math.max(0, Math.round(Number(it.kcal) || 0));
-          const p = Math.max(0, Math.round(Number(it.p) || 0));
-          const c = Math.max(0, Math.round(Number(it.c) || 0));
-          const f = Math.max(0, Math.round(Number(it.f) || 0));
-          const servingUnit = it.serving ? String(it.serving).trim() : '';
-          nut.entries.push({
-            id: 'ai_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-            name: String(it.name || 'Food'),
-            qty: 1,
-            servingUnit,
-            servingInfo: formatServingInfo(1, servingUnit),
-            perServing: { kcal, p, c, f },
-            meal: normalizeMealSlot(state.nutritionUi.mealSlot || 'Lunch'),
-            kcal, p, c, f,
-            source: 'ai',
-            ts: Date.now()
+        // Model Suggests, Database Counts: resolve each item against Favorites -> Recents -> USDA -> AI Est fallback
+        const resolved = await Promise.all(items.map(it => resolveParsedMealItemToDb(it)));
+        if (!Array.isArray(state.nutritionUi.tray)) state.nutritionUi.tray = [];
+        resolved.forEach(r => {
+          state.nutritionUi.tray.push({
+            trayId: 'tray_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+            ...r
           });
         });
-        recalcDayTotals(k);
-        toast(`AI logged ${items.length} item(s) to ${state.nutritionUi.mealSlot}`);
+        if (inputEl) inputEl.value = '';
+        const dbHits = resolved.filter(r => r.sourceBadge !== 'AI Est').length;
+        toast(`Staged ${resolved.length} item(s) in tray (${dbHits} DB matched) — review & commit`);
       } catch (err) {
         console.error('AI Quick-Log Error:', err);
         toast(`AI Parse Error: ${err.message}`);
       } finally {
         state.nutritionUi.aiLoading = false;
-        saveAndSync();
+        if (typeof window.render === 'function') window.render();
       }
+    },
+
+    aiQuickLogPhoto(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const resStr = String(reader.result || '');
+        const commaIdx = resStr.indexOf(',');
+        const base64 = commaIdx >= 0 ? resStr.slice(commaIdx + 1) : resStr;
+        window.appActions.aiQuickLogFood({ base64, mimeType: file.type || 'image/jpeg' });
+      };
+      reader.readAsDataURL(file);
+      if (event.target) event.target.value = '';
     },
 
     async searchUsdaFoods() {
@@ -1136,18 +1742,23 @@ ${ingText}`
         state.nutritionUi.searchResults = (data.foods || []).map(food => {
           const getN = (num) => {
             const found = (food.foodNutrients || []).find(n => String(n.nutrientNumber) === String(num));
-            return found ? Math.round(Number(found.value) || 0) : 0;
+            return (found && found.value !== undefined && found.value !== null && !isNaN(Number(found.value)))
+              ? Math.max(0, Math.round(Number(found.value)))
+              : null;
           };
-          const kcal = getN('208') || getN('957') || 0;
           const p = getN('203');
           const c = getN('205');
           const f = getN('204');
+          const rawKcal = getN('208') ?? getN('957');
+          const kcal = rawKcal !== null ? rawKcal : Math.round(((p || 0) * 4) + ((c || 0) * 4) + ((f || 0) * 9));
           const brand = food.brandOwner ? ` (${food.brandOwner})` : '';
           return {
             name: `${food.description}${brand}`.slice(0, 65),
             serving: food.servingSize ? `${food.servingSize} ${food.servingSizeUnit || 'g'}` : '100g',
-            kcal: kcal || Math.round((p * 4) + (c * 4) + (f * 9)),
-            p, c, f
+            kcal,
+            p, c, f,
+            source: 'usda',
+            sourceBadge: 'USDA'
           };
         });
       } catch (err) {
@@ -1167,7 +1778,7 @@ ${ingText}`
       // Fast-path: if this UPC is already in Favorites, log immediately with your saved macros
       const cachedFav = getSavedMeals().find(m => m.upc && String(m.upc).replace(/\D/g, '') === upc);
       if (cachedFav) {
-        window.appActions.addNutritionEntry(cachedFav, qty);
+        window.appActions.addNutritionEntry({ ...cachedFav, sourceBadge: 'Favorites' }, qty);
         state.nutritionUi.view = 'diary';
         if (typeof window.render === 'function') window.render();
         return;
@@ -1186,17 +1797,19 @@ ${ingText}`
         const n = prod.nutriments || {};
         const name = prod.product_name || `UPC ${upc}`;
         const serving = prod.serving_size || '100g';
-        const kcal = Math.round(Number(n['energy-kcal_serving'] || n['energy-kcal_100g'] || 0));
-        const p = Math.round(Number(n.proteins_serving || n.proteins_100g || 0));
-        const c = Math.round(Number(n.carbohydrates_serving || n.carbohydrates_100g || 0));
-        const f = Math.round(Number(n.fat_serving || n.fat_100g || 0));
+        const rawKcal = parseOptionalInt(n['energy-kcal_serving'] ?? n['energy-kcal_100g']);
+        const p = parseOptionalInt(n.proteins_serving ?? n.proteins_100g);
+        const c = parseOptionalInt(n.carbohydrates_serving ?? n.carbohydrates_100g);
+        const f = parseOptionalInt(n.fat_serving ?? n.fat_100g);
+        const kcal = rawKcal !== null ? rawKcal : Math.round(((p || 0) * 4) + ((c || 0) * 4) + ((f || 0) * 9));
         const finalItem = {
           name,
           serving,
-          kcal: kcal || Math.round((p * 4) + (c * 4) + (f * 9)),
+          kcal,
           p, c, f,
           upc,
-          source: 'barcode'
+          source: 'barcode',
+          sourceBadge: 'Barcode'
         };
         if (state.nutritionUi.autoSaveBarcode !== false) {
           upsertFavoriteMeal(finalItem, true);
@@ -1366,15 +1979,15 @@ ${ingText}`
                         </div>
                         <div class="space-y-0.5">
                           <div class="text-[8px] text-blue-300 text-center uppercase">P (g)</div>
-                          <input type="number" id="nut-edit-p-${e.id}" value="${e.p}" placeholder="P" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-blue-300 text-[10px] font-bold">
+                          <input type="number" id="nut-edit-p-${e.id}" value="${e.p !== null && e.p !== undefined ? e.p : ''}" placeholder="—" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-blue-300 text-[10px] font-bold">
                         </div>
                         <div class="space-y-0.5">
                           <div class="text-[8px] text-emerald-300 text-center uppercase">C (g)</div>
-                          <input type="number" id="nut-edit-c-${e.id}" value="${e.c}" placeholder="C" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-emerald-300 text-[10px] font-bold">
+                          <input type="number" id="nut-edit-c-${e.id}" value="${e.c !== null && e.c !== undefined ? e.c : ''}" placeholder="—" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-emerald-300 text-[10px] font-bold">
                         </div>
                         <div class="space-y-0.5">
                           <div class="text-[8px] text-amber-300 text-center uppercase">F (g)</div>
-                          <input type="number" id="nut-edit-f-${e.id}" value="${e.f}" placeholder="F" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-amber-300 text-[10px] font-bold">
+                          <input type="number" id="nut-edit-f-${e.id}" value="${e.f !== null && e.f !== undefined ? e.f : ''}" placeholder="—" class="w-full bg-card-sub border border-sub rounded-lg py-1 text-center text-amber-300 text-[10px] font-bold">
                         </div>
                       </div>
                       <div class="flex justify-end space-x-1.5">
@@ -1389,7 +2002,7 @@ ${ingText}`
                     <div class="min-w-0 pr-2">
                       <div class="font-bold text-white truncate">${e.name}</div>
                       <div class="text-[9px] text-slate-400 mt-0.5">
-                        ${e.servingInfo ? `<span class="text-slate-300">${e.servingInfo}</span> • ` : ''}<span class="text-blue-300">${e.p}P</span> / <span class="text-emerald-300">${e.c}C</span> / <span class="text-amber-300">${e.f}F</span>
+                        ${e.servingInfo ? `<span class="text-slate-300">${e.servingInfo}</span> • ` : ''}<span class="text-blue-300">${fmtMacro(e.p, 'P')}</span> / <span class="text-emerald-300">${fmtMacro(e.c, 'C')}</span> / <span class="text-amber-300">${fmtMacro(e.f, 'F')}</span>${e.sourceBadge ? ` • <span class="text-slate-500">${e.sourceBadge}</span>` : ''}
                       </div>
                     </div>
                     <div class="flex items-center space-x-1 shrink-0">
@@ -1470,25 +2083,33 @@ ${ingText}`
 
                 <!-- Right Side: Totals + P/C/F Bars -->
                 <div class="flex-1 min-w-0 space-y-2">
-                  <div class="flex justify-between items-baseline">
-                    <span class="text-[9px] text-slate-400 uppercase font-bold">${NUTRITION_GOALS[targets.mode]?.label || 'Maintain'}</span>
-                    <span class="text-[11px] font-bold text-white">${nut.totals.kcal} <span class="text-slate-400 font-normal">/ ${targets.kcal}</span></span>
+                  <div class="flex justify-between items-center gap-1.5">
+                    <span class="text-[9px] text-slate-400 uppercase font-bold truncate">${NUTRITION_GOALS[targets.mode]?.label || 'Maintain'}</span>
+                    <span class="text-[11px] font-bold text-white shrink-0">${nut.incomplete ? '≥ ' : ''}${nut.totals.kcal} <span class="text-slate-400 font-normal">/ ${targets.kcal}</span></span>
                   </div>
                   <div class="space-y-1.5">
                     <div class="space-y-0.5">
-                      <div class="flex justify-between text-[9px]"><span class="text-blue-300 font-bold">Protein</span><span class="text-slate-200">${nut.totals.p} / ${targets.p}g</span></div>
+                      <div class="flex justify-between text-[9px]"><span class="text-blue-300 font-bold">Protein</span><span class="text-slate-200">${(nut.incomplete || nut.unknownFields?.p) ? '≥ ' : ''}${nut.totals.p} / ${targets.p}g</span></div>
                       <div class="w-full h-1.5 bg-input rounded-full overflow-hidden"><div class="h-full bg-blue-500 rounded-full" style="width: ${pct(nut.totals.p, targets.p)}%"></div></div>
                     </div>
                     <div class="space-y-0.5">
-                      <div class="flex justify-between text-[9px]"><span class="text-emerald-300 font-bold">Carbs</span><span class="text-slate-200">${nut.totals.c} / ${targets.c}g</span></div>
+                      <div class="flex justify-between text-[9px]"><span class="text-emerald-300 font-bold">Carbs</span><span class="text-slate-200">${(nut.incomplete || nut.unknownFields?.c) ? '≥ ' : ''}${nut.totals.c} / ${targets.c}g</span></div>
                       <div class="w-full h-1.5 bg-input rounded-full overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width: ${pct(nut.totals.c, targets.c)}%"></div></div>
                     </div>
                     <div class="space-y-0.5">
-                      <div class="flex justify-between text-[9px]"><span class="text-amber-300 font-bold">Fat</span><span class="text-slate-200">${nut.totals.f} / ${targets.f}g</span></div>
+                      <div class="flex justify-between text-[9px]"><span class="text-amber-300 font-bold">Fat</span><span class="text-slate-200">${(nut.incomplete || nut.unknownFields?.f) ? '≥ ' : ''}${nut.totals.f} / ${targets.f}g</span></div>
                       <div class="w-full h-1.5 bg-input rounded-full overflow-hidden"><div class="h-full bg-amber-500 rounded-full" style="width: ${pct(nut.totals.f, targets.f)}%"></div></div>
                     </div>
                   </div>
                 </div>
+              </div>
+              <div class="mt-2.5 pt-2 border-t border-sub/50 flex flex-wrap justify-between items-center gap-2 text-[9px]">
+                <span class="${nut.incomplete ? 'text-amber-300 font-bold' : 'text-slate-400'}">
+                  ${nut.incomplete ? 'At Least (Incomplete Day — Excluded from Adaptive TDEE)' : 'Complete Day (Included in Adaptive TDEE)'}
+                </span>
+                <button type="button" onclick="appActions.toggleDayIncomplete()" class="px-2 py-0.5 rounded-lg border font-bold tactile ${nut.incomplete ? 'bg-amber-500/20 border-amber-500/60 text-amber-200' : 'bg-input border-sub text-slate-400 hover:text-white'}">
+                  ${nut.incomplete ? '✓ Mark Complete' : 'Mark Incomplete'}
+                </button>
               </div>
             </div>
           `;
@@ -1531,18 +2152,28 @@ ${ingText}`
             `;
           })() : ''}
 
-          <!-- Single-Line AI Quick-Log Bar -->
+          ${renderWeeklyCheckinCardHtml(false)}
+          ${renderMultiAddTrayHtml()}
+
+          <!-- Gemini Meal-to-Database Quick Logger (Model Suggests, Database Counts) -->
           <div class="bg-card-sub p-3 rounded-3xl border border-sub space-y-2 font-mono text-xs shadow-md">
-            <div class="flex justify-between items-center">
-              <span class="text-[9.5px] text-accent font-bold uppercase">✦ AI Quick-Log</span>
-              <select onchange="appActions.setNutritionMealSlot(this.value)" class="bg-input border border-sub rounded-lg px-2 py-0.5 text-[10px] text-white font-bold">
+            <div class="flex justify-between items-center gap-2">
+              <div>
+                <span class="text-[9.5px] text-accent font-bold uppercase">✦ AI Meal-to-Database</span>
+                <span class="text-[8.5px] text-slate-400 ml-1.5 hidden sm:inline">Extracts foods → matches Favorites / USDA → Tray</span>
+              </div>
+              <select onchange="appActions.setNutritionMealSlot(this.value)" class="bg-input border border-sub rounded-lg px-2 py-0.5 text-[10px] text-white font-bold shrink-0">
                 ${MEAL_SLOTS.map(m => `<option value="${m}" ${ui.mealSlot === m ? 'selected' : ''}>${m}</option>`).join('')}
               </select>
             </div>
-            <div class="flex gap-2">
-              <input type="text" id="nut-ai-input" placeholder="e.g. 8 oz 93/7 ground turkey, 1 cup rice, 1 tbsp oil" class="flex-1 bg-input border border-sub rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-accent" onkeydown="if(event.key==='Enter') appActions.aiQuickLogFood()">
-              <button type="button" onclick="appActions.aiQuickLogFood()" ${ui.aiLoading ? 'disabled' : ''} class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs tactile shrink-0">
-                ${ui.aiLoading ? '...' : 'Log'}
+            <div class="flex gap-1.5">
+              <input type="text" id="nut-ai-input" placeholder="Describe meal (e.g. 8 oz ground turkey, 1 cup rice)..." class="flex-1 bg-input border border-sub rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-accent" onkeydown="if(event.key==='Enter') appActions.aiQuickLogFood()">
+              <label title="Parse meal from photo" class="px-2.5 py-2 bg-input hover:bg-slate-800 border border-sub text-slate-200 rounded-xl flex items-center justify-center cursor-pointer tactile shrink-0">
+                ${window.apexIcon ? window.apexIcon('camera','w-3.5 h-3.5') : '📷'}
+                <input type="file" accept="image/*" capture="environment" onchange="appActions.aiQuickLogPhoto(event)" class="hidden">
+              </label>
+              <button type="button" onclick="appActions.aiQuickLogFood()" ${ui.aiLoading ? 'disabled' : ''} class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs tactile shrink-0">
+                ${ui.aiLoading ? '...' : 'Parse'}
               </button>
             </div>
           </div>
@@ -1564,6 +2195,8 @@ ${ingText}`
               ← Back to Diary
             </button>
           </div>
+
+          ${renderMultiAddTrayHtml()}
 
           <!-- 4-Tab Add Food Switcher -->
           <div class="grid grid-cols-4 gap-1 p-1 bg-input rounded-2xl border border-sub font-mono text-[10px]">
@@ -1632,9 +2265,10 @@ ${ingText}`
                 <span class="text-slate-400">1 × 1 serving =</span> <b class="text-white">0 kcal</b> • <span class="text-blue-300">0P</span> / <span class="text-emerald-300">0C</span> / <span class="text-amber-300">0F</span>
               </div>
 
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" onclick="appActions.addManualFoodFromForm(false)" class="py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs tactile shadow">+ Log to ${ui.mealSlot}</button>
-                <button type="button" onclick="appActions.addManualFoodFromForm(true)" class="py-2.5 bg-input hover:bg-slate-800 border border-sub text-emerald-300 font-bold rounded-xl text-xs tactile"><span class="inline-flex items-center justify-center gap-1">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : ''}<span>Save & Log</span></span></button>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" onclick="appActions.stageManualFoodFromForm(false)" class="py-2.5 bg-card-sub hover:bg-blue-600 hover:text-white border border-accent/60 text-accent font-bold rounded-xl text-[11px] tactile">+ Tray</button>
+                <button type="button" onclick="appActions.addManualFoodFromForm(false)" class="py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-[11px] tactile shadow">Log Now</button>
+                <button type="button" onclick="appActions.addManualFoodFromForm(true)" class="py-2.5 bg-input hover:bg-slate-800 border border-sub text-emerald-300 font-bold rounded-xl text-[11px] tactile"><span class="inline-flex items-center justify-center gap-1">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : ''}<span>Save & Log</span></span></button>
               </div>
             </div>
           ` : ''}
@@ -1676,12 +2310,13 @@ ${ingText}`
                   <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center gap-2 text-[10px]">
                     <div class="min-w-0 flex-1">
                       <div class="font-bold text-white truncate">${r.name}</div>
-                      <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${r.p}P / ${r.c}C / ${r.f}F</div>
+                      <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${fmtMacro(r.p, 'P')} / ${fmtMacro(r.c, 'C')} / ${fmtMacro(r.f, 'F')}</div>
                     </div>
                     <div class="flex items-center space-x-1 shrink-0">
                       <button type="button" onclick="appActions.favoriteUsdaResult(${idx})" title="Save to Favorites" class="p-1 ${isMealInFavorites(r.name) ? 'text-accent' : 'text-slate-500 hover:text-accent'} tactile">${window.apexIcon ? window.apexIcon('star','w-3.5 h-3.5') : '★'}</button>
                       <input type="number" id="nut-usda-qty-${idx}" step="0.25" min="0.25" value="1" class="w-11 bg-card-sub border border-sub rounded-lg py-1 text-center text-accent font-bold text-[10px]">
-                      <button type="button" onclick="appActions.logUsdaResult(${idx})" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[10px] tactile">+ Log</button>
+                      <button type="button" onclick="appActions.stageUsdaResult(${idx})" title="Queue into Multi-Add Tray" class="px-2 py-1 bg-card-sub hover:bg-blue-600 hover:text-white border border-accent/50 text-accent rounded-lg font-bold text-[10px] tactile">+ Tray</button>
+                      <button type="button" onclick="appActions.logUsdaResult(${idx})" class="px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[10px] tactile">Log</button>
                     </div>
                   </div>
                 `).join('')}
@@ -1794,6 +2429,7 @@ ${ingText}`
             </div>
           </div>
 
+          ${renderWeeklyCheckinCardHtml(true)}
           ${window.renderAdaptiveTdeeCard()}
         ` : ''}
       </main>
@@ -1802,4 +2438,5 @@ ${ingText}`
 
   window.apexCore = window.apexCore || {};
   window.apexCore.computeAdaptiveTdee = computeAdaptiveTdee;
+  window.apexCore.computeWeeklyTdeeCheckin = computeWeeklyTdeeCheckin;
 })();
