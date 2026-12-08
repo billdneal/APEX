@@ -1182,11 +1182,12 @@ function renderBottomNav() {
   `;
 }
 
+  // Anatomical Front/Back Body Heat Map (MIT-Clean, Zero-Dependency Offline SVG)
   function renderMuscleBodyMapSvg({ mode = 'volume', values = {}, thresholds = {}, calFactor = 1.0, selectedMuscle = null, onClickFn = '', overrideKeys = [] } = {}) {
     const getFill = (m) => {
       const val = values[m];
       if (mode === 'soreness') {
-        if (val === null || val === undefined || isNaN(Number(val))) return '#334155';
+        if (val === null || val === undefined || isNaN(Number(val))) return '#293548';
         const s = Number(val);
         if (s <= 1.8) return '#f43f5e';
         if (s <= 2.6) return '#f59e0b';
@@ -1199,7 +1200,7 @@ function renderBottomNav() {
       const mev = baseT.mev;
       const mav = Math.max(mev + 2, Math.round(baseT.mav * calFactor));
       const mrv = Math.max(mav + 2, Math.round(baseT.mrv * calFactor));
-      if (sets < mv) return '#334155';
+      if (sets < mv) return '#293548';
       if (sets < mev) return '#d97706';
       if (sets <= mav) return '#10b981';
       if (sets <= mrv) return '#6366f1';
@@ -1218,55 +1219,47 @@ function renderBottomNav() {
       const fill = getFill(muscle);
       const isSel = selectedMuscle === muscle;
       const isOv = Array.isArray(overrideKeys) && overrideKeys.includes(muscle);
-      const stroke = isSel ? '#ffffff' : (isOv ? '#38bdf8' : 'rgba(15,23,42,0.85)');
-      const sw = isSel ? '1.8' : (isOv ? '1.3' : '0.9');
-      const clickAttr = onClickFn ? `onclick="${onClickFn}('${muscle.replace(/'/g, "\'")}')"` : '';
-      return `<g class="cursor-pointer transition-opacity hover:opacity-90" ${clickAttr} fill="${fill}" stroke="${stroke}" stroke-width="${sw}"><title>${getTip(muscle)}</title>${innerSvg}</g>`;
+      const stroke = isSel ? '#ffffff' : (isOv ? '#38bdf8' : 'rgba(9,13,22,0.88)');
+      const sw = isSel ? '1.9' : (isOv ? '1.35' : '1.05');
+      const safeM = String(muscle).replace(/'/g, "\\'");
+      const clickAttr = onClickFn ? `onclick="${onClickFn}('${safeM}')"` : '';
+      return `<g class="cursor-pointer transition-opacity hover:opacity-85" ${clickAttr} fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"><title>${getTip(muscle)}</title>${innerSvg}</g>`;
     };
 
     return `
       <div class="w-full flex flex-col items-center">
-        <svg class="w-full max-w-[330px] h-auto select-none" viewBox="0 0 320 222" xmlns="http://www.w3.org/2000/svg">
-          <text x="80" y="12" fill="#94a3b8" font-size="8.5" font-weight="bold" text-anchor="middle" font-family="monospace">FRONT</text>
-          <text x="240" y="12" fill="#94a3b8" font-size="8.5" font-weight="bold" text-anchor="middle" font-family="monospace">BACK</text>
+        <svg class="w-full max-w-[360px] h-auto select-none" viewBox="0 0 400 385" xmlns="http://www.w3.org/2000/svg">
+          <text x="100" y="14" fill="#94a3b8" font-size="10" font-weight="bold" letter-spacing="1.2" text-anchor="middle" font-family="monospace">FRONT</text>
+          <text x="300" y="14" fill="#94a3b8" font-size="10" font-weight="bold" letter-spacing="1.2" text-anchor="middle" font-family="monospace">BACK</text>
 
-          <!-- FRONT SILHOUETTE (Neutral Head, Neck, Forearms, Shins) -->
-          <g fill="#1e293b" stroke="#475569" stroke-width="0.8">
-            <circle cx="80" cy="25" r="8.5" />
-            <rect x="76" y="33" width="8" height="7" rx="2" />
-            <path d="M40,95 L49,95 L45,123 L37,123 Z" />
-            <path d="M120,95 L111,95 L115,123 L123,123 Z" />
-            <path d="M63,166 L75,166 L74,205 L65,205 Z" />
-            <path d="M97,166 L85,166 L86,205 L95,205 Z" />
+          <!-- ANTERIOR (FRONT) NEUTRAL SILHOUETTE -->
+          <g fill="#182234" stroke="#334155" stroke-width="1" stroke-linejoin="round">
+            <path d="M 100,24 C 110,24 115,32 114,43 C 113,52 107,60 100,60 C 93,60 87,52 86,43 C 85,32 90,24 100,24 Z"/><path d="M 91,58 L 109,58 L 111,75 L 100,79 L 89,75 Z"/><path d="M 41,148 C 36,158 33,174 31,192 L 38,194 C 42,178 48,162 52,148 Z"/><path d="M 159.0,148.0 C 164.0,158.0 167.0,174.0 169.0,192.0 L 162.0,194.0 C 158.0,178.0 152.0,162.0 148.0,148.0 Z"/><path d="M 31,193 L 38,195 L 36,210 C 35,215 30,216 28,212 L 26,204 C 26,198 28,194 31,193 Z"/><path d="M 169.0,193.0 L 162.0,195.0 L 164.0,210.0 C 165.0,215.0 170.0,216.0 172.0,212.0 L 174.0,204.0 C 174.0,198.0 172.0,194.0 169.0,193.0 Z"/><path d="M 85,180 L 115,180 L 110,198 L 100,204 L 90,198 Z"/><path d="M 69,276 Q 78,272 86,276 Q 87,286 84,291 Q 77,294 70,290 Q 68,284 69,276 Z"/><path d="M 131.0,276.0 Q 122.0,272.0 114.0,276.0 Q 113.0,286.0 116.0,291.0 Q 123.0,294.0 130.0,290.0 Q 132.0,284.0 131.0,276.0 Z"/><path d="M 70,292 C 67,312 68,334 71,354 L 80,354 C 83,334 85,312 83,292 Z"/><path d="M 130.0,292.0 C 133.0,312.0 132.0,334.0 129.0,354.0 L 120.0,354.0 C 117.0,334.0 115.0,312.0 117.0,292.0 Z"/><path d="M 70,355 L 81,355 L 84,368 C 84,373 76,374 68,373 C 64,372 65,365 70,355 Z"/><path d="M 130.0,355.0 L 119.0,355.0 L 116.0,368.0 C 116.0,373.0 124.0,374.0 132.0,373.0 C 136.0,372.0 135.0,365.0 130.0,355.0 Z"/>
           </g>
 
-          <!-- FRONT MUSCLE ZONES -->
-          ${grp('Traps', '<path d="M74,35 L60,41 L74,43 Z"/><path d="M86,35 L100,41 L86,43 Z"/>')}
-          ${grp('Front Delts', '<ellipse cx="55" cy="51" rx="6.5" ry="9" /><ellipse cx="105" cy="51" rx="6.5" ry="9" />')}
-          ${grp('Side/Rear Delts', '<path d="M48,45 C44,49 44,56 48,60 L51,57 C49,53 49,49 51,46 Z"/><path d="M112,45 C116,49 116,56 112,60 L109,57 C111,53 111,49 109,46 Z"/>')}
-          ${grp('Chest', '<path d="M61,44 L78.5,44 L78.5,67 L61,63 Z"/><path d="M99,44 L81.5,44 L81.5,67 L99,63 Z"/>')}
-          ${grp('Biceps', '<rect x="42" y="61" width="10" height="32" rx="4.5" /><rect x="108" y="61" width="10" height="32" rx="4.5" />')}
-          ${grp('Core', '<path d="M64,69 L96,69 L93,109 L67,109 Z"/>')}
-          ${grp('Quads', '<path d="M61,113 L78,113 L76,164 L63,164 Z"/><path d="M99,113 L82,113 L84,164 L97,164 Z"/>')}
+          <!-- ANTERIOR (FRONT) MUSCLE GROUPS -->
+          ${grp('Traps', '<path d="M 89,64 C 82,70 72,74 64,77 L 74,80 L 89,76 Z"/><path d="M 111.0,64.0 C 118.0,70.0 128.0,74.0 136.0,77.0 L 126.0,80.0 L 111.0,76.0 Z"/>')}
+          ${grp('Front Delts', '<path d="M 64,78 C 54,80 48,88 48,98 C 50,106 56,108 61,105 C 63,96 66,87 71,82 Z"/><path d="M 136.0,78.0 C 146.0,80.0 152.0,88.0 152.0,98.0 C 150.0,106.0 144.0,108.0 139.0,105.0 C 137.0,96.0 134.0,87.0 129.0,82.0 Z"/>')}
+          ${grp('Side/Rear Delts', '<path d="M 53,79 C 44,83 41,94 43,104 L 48,104 C 47,94 49,85 56,80 Z"/><path d="M 147.0,79.0 C 156.0,83.0 159.0,94.0 157.0,104.0 L 152.0,104.0 C 153.0,94.0 151.0,85.0 144.0,80.0 Z"/>')}
+          ${grp('Chest', '<path d="M 98.5,80 C 86,79 73,81 64,86 C 61,94 63,105 70,111 C 80,115 92,113 98.5,107 Z"/><path d="M 101.5,80.0 C 114.0,79.0 127.0,81.0 136.0,86.0 C 139.0,94.0 137.0,105.0 130.0,111.0 C 120.0,115.0 108.0,113.0 101.5,107.0 Z"/>')}
+          ${grp('Biceps', '<path d="M 48,107 C 42,118 40,134 42,146 L 52,146 C 56,134 59,120 59,108 Z"/><path d="M 152.0,107.0 C 158.0,118.0 160.0,134.0 158.0,146.0 L 148.0,146.0 C 144.0,134.0 141.0,120.0 141.0,108.0 Z"/>')}
+          ${grp('Core', '<path d="M 98.5,114 L 84,116 L 83,131 L 98.5,131 Z"/><path d="M 101.5,114.0 L 116.0,116.0 L 117.0,131.0 L 101.5,131.0 Z"/><path d="M 98.5,133 L 83,133 L 84,149 L 98.5,149 Z"/><path d="M 101.5,133.0 L 117.0,133.0 L 116.0,149.0 L 101.5,149.0 Z"/><path d="M 98.5,151 L 85,151 L 88,176 L 98.5,178 Z"/><path d="M 101.5,151.0 L 115.0,151.0 L 112.0,176.0 L 101.5,178.0 Z"/><path d="M 68,113 C 66,130 68,150 71,168 L 83,174 L 81,116 Z"/><path d="M 132.0,113.0 C 134.0,130.0 132.0,150.0 129.0,168.0 L 117.0,174.0 L 119.0,116.0 Z"/>')}
+          ${grp('Quads', '<path d="M 68,186 C 59,204 58,234 65,264 L 72,271 C 72,246 73,218 77,192 Z"/><path d="M 132.0,186.0 C 141.0,204.0 142.0,234.0 135.0,264.0 L 128.0,271.0 C 128.0,246.0 127.0,218.0 123.0,192.0 Z"/><path d="M 78,191 C 75,218 74,246 74,272 L 82,272 C 84,246 86,220 88,196 Z"/><path d="M 122.0,191.0 C 125.0,218.0 126.0,246.0 126.0,272.0 L 118.0,272.0 C 116.0,246.0 114.0,220.0 112.0,196.0 Z"/><path d="M 89,198 C 87,222 85,248 84,271 C 90,268 94,255 95,235 C 96,218 95,205 89,198 Z"/><path d="M 111.0,198.0 C 113.0,222.0 115.0,248.0 116.0,271.0 C 110.0,268.0 106.0,255.0 105.0,235.0 C 104.0,218.0 105.0,205.0 111.0,198.0 Z"/>')}
+          ${grp('Calves', '<path d="M 68,298 C 63,310 63,326 68,338 L 69,320 Z"/><path d="M 132.0,298.0 C 137.0,310.0 137.0,326.0 132.0,338.0 L 131.0,320.0 Z"/>')}
 
-          <!-- BACK SILHOUETTE (Neutral Head, Neck, Forearms, Feet) -->
-          <g fill="#1e293b" stroke="#475569" stroke-width="0.8">
-            <circle cx="240" cy="25" r="8.5" />
-            <rect x="236" y="33" width="8" height="7" rx="2" />
-            <path d="M200,95 L209,95 L205,123 L197,123 Z" />
-            <path d="M280,95 L271,95 L275,123 L283,123 Z" />
-            <path d="M225,202 L234,202 L234,211 L224,211 Z" />
-            <path d="M255,202 L246,202 L246,211 L256,211 Z" />
+          <!-- POSTERIOR (BACK) NEUTRAL SILHOUETTE -->
+          <g fill="#182234" stroke="#334155" stroke-width="1" stroke-linejoin="round">
+            <path d="M 300,24 C 310,24 315,32 314,43 C 313,52 307,60 300,60 C 293,60 287,52 286,43 C 285,32 290,24 300,24 Z"/><path d="M 291,58 L 309,58 L 311,70 L 289,70 Z"/><path d="M 241,148 C 236,158 233,174 231,192 L 238,194 C 242,178 248,162 252,148 Z"/><path d="M 359.0,148.0 C 364.0,158.0 367.0,174.0 369.0,192.0 L 362.0,194.0 C 358.0,178.0 352.0,162.0 348.0,148.0 Z"/><path d="M 231,193 L 238,195 L 236,210 C 235,215 230,216 228,212 L 226,204 C 226,198 228,194 231,193 Z"/><path d="M 369.0,193.0 L 362.0,195.0 L 364.0,210.0 C 365.0,215.0 370.0,216.0 372.0,212.0 L 374.0,204.0 C 374.0,198.0 372.0,194.0 369.0,193.0 Z"/><path d="M 270,278 L 286,278 L 285,288 L 270,288 Z"/><path d="M 330.0,278.0 L 314.0,278.0 L 315.0,288.0 L 330.0,288.0 Z"/><path d="M 272,338 L 282,338 L 281,355 L 272,355 Z"/><path d="M 328.0,338.0 L 318.0,338.0 L 319.0,355.0 L 328.0,355.0 Z"/><path d="M 271,356 L 282,356 L 283,371 C 280,374 271,374 269,370 Z"/><path d="M 329.0,356.0 L 318.0,356.0 L 317.0,371.0 C 320.0,374.0 329.0,374.0 331.0,370.0 Z"/>
           </g>
 
-          <!-- BACK MUSCLE ZONES -->
-          ${grp('Traps', '<path d="M223,41 L240,34 L257,41 L249,68 L240,76 L231,68 Z"/>')}
-          ${grp('Side/Rear Delts', '<ellipse cx="215" cy="51" rx="7" ry="9" /><ellipse cx="265" cy="51" rx="7" ry="9" />')}
-          ${grp('Back / Lats', '<path d="M220,56 L231,68 L238,78 L238,99 L223,95 Z"/><path d="M260,56 L249,68 L242,78 L242,99 L257,95 Z"/>')}
-          ${grp('Triceps', '<rect x="202" y="61" width="10" height="32" rx="4.5" /><rect x="268" y="61" width="10" height="32" rx="4.5" />')}
-          ${grp('Glutes', '<path d="M221,102 L239,102 L239,126 L221,124 Z"/><path d="M259,102 L241,102 L241,126 L259,124 Z"/>')}
-          ${grp('Hamstrings', '<path d="M222,128 L238,128 L236,165 L224,165 Z"/><path d="M258,128 L242,128 L244,165 L256,165 Z"/>')}
-          ${grp('Calves', '<path d="M224,168 L236,168 L234,200 L226,200 Z"/><path d="M256,168 L244,168 L246,200 L254,200 Z"/>')}
+          <!-- POSTERIOR (BACK) MUSCLE GROUPS -->
+          ${grp('Traps', '<path d="M 290,63 C 281,69 270,74 261,78 L 276,92 L 290,126 L 300,136 L 310,126 L 324,92 L 339,78 C 330,74 319,69 310,63 L 300,68 Z"/>')}
+          ${grp('Side/Rear Delts', '<path d="M 260,79 C 248,81 241,91 243,104 C 246,110 253,111 259,106 C 263,97 266,88 271,84 Z"/><path d="M 340.0,79.0 C 352.0,81.0 359.0,91.0 357.0,104.0 C 354.0,110.0 347.0,111.0 341.0,106.0 C 337.0,97.0 334.0,88.0 329.0,84.0 Z"/>')}
+          ${grp('Back / Lats', '<path d="M 273,93 C 264,98 259,107 258,120 C 259,138 266,154 273,168 L 286,166 L 288,126 Z"/><path d="M 327.0,93.0 C 336.0,98.0 341.0,107.0 342.0,120.0 C 341.0,138.0 334.0,154.0 327.0,168.0 L 314.0,166.0 L 312.0,126.0 Z"/><path d="M 298.5,138 L 287,132 L 284,173 L 298.5,175 Z"/><path d="M 301.5,138.0 L 313.0,132.0 L 316.0,173.0 L 301.5,175.0 Z"/>')}
+          ${grp('Triceps', '<path d="M 243,108 C 239,120 239,134 242,146 L 248,146 L 250,111 Z"/><path d="M 357.0,108.0 C 361.0,120.0 361.0,134.0 358.0,146.0 L 352.0,146.0 L 350.0,111.0 Z"/><path d="M 251,110 L 249,146 L 255,146 C 259,134 260,120 258,109 Z"/><path d="M 349.0,110.0 L 351.0,146.0 L 345.0,146.0 C 341.0,134.0 340.0,120.0 342.0,109.0 Z"/>')}
+          ${grp('Glutes', '<path d="M 298.5,178 C 284,177 271,180 266,192 C 262,204 263,216 268,224 C 278,228 292,226 298.5,218 Z"/><path d="M 301.5,178.0 C 316.0,177.0 329.0,180.0 334.0,192.0 C 338.0,204.0 337.0,216.0 332.0,224.0 C 322.0,228.0 308.0,226.0 301.5,218.0 Z"/>')}
+          ${grp('Hamstrings', '<path d="M 268,226 C 263,244 265,264 270,277 L 278,277 L 280,228 Z"/><path d="M 332.0,226.0 C 337.0,244.0 335.0,264.0 330.0,277.0 L 322.0,277.0 L 320.0,228.0 Z"/><path d="M 281,228 L 279,277 L 288,277 C 292,262 294,242 293,225 Z"/><path d="M 319.0,228.0 L 321.0,277.0 L 312.0,277.0 C 308.0,262.0 306.0,242.0 307.0,225.0 Z"/>')}
+          ${grp('Calves', '<path d="M 270,290 C 264,304 264,322 271,336 L 277,336 L 277,290 Z"/><path d="M 330.0,290.0 C 336.0,304.0 336.0,322.0 329.0,336.0 L 323.0,336.0 L 323.0,290.0 Z"/><path d="M 278,290 L 278,336 L 284,336 C 290,322 290,304 285,290 Z"/><path d="M 322.0,290.0 L 322.0,336.0 L 316.0,336.0 C 310.0,322.0 310.0,304.0 315.0,290.0 Z"/>')}
         </svg>
       </div>
     `;
