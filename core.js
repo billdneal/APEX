@@ -1967,22 +1967,39 @@ function persist() {
       }, { passive: true });
     });
 
+    state.keepScreenAwake = false;
+
     async function requestWakeLock() {
       try {
-        if ('wakeLock' in navigator && !window.apexTimers.wakeLock) {
+        if (!('wakeLock' in navigator)) return false;
+        if (!window.apexTimers.wakeLock) {
           window.apexTimers.wakeLock = await navigator.wakeLock.request('screen');
           window.apexTimers.wakeLock.addEventListener('release', () => {
             window.apexTimers.wakeLock = null;
-            if (window.apexTimers.wakeLockIdleTimeout) clearTimeout(window.apexTimers.wakeLockIdleTimeout);
+            if (window.apexTimers.wakeLockIdleTimeout) {
+              clearTimeout(window.apexTimers.wakeLockIdleTimeout);
+              window.apexTimers.wakeLockIdleTimeout = null;
+            }
+            if (state.keepScreenAwake) {
+              state.keepScreenAwake = false;
+              if (typeof window.requestDeferredRender === 'function') window.requestDeferredRender();
+              else if (typeof window.render === 'function') window.render();
+            }
           });
         }
         resetWakeLockIdleTimer();
-      } catch(e) {}
+        return true;
+      } catch(e) {
+        return false;
+      }
     }
 
     async function releaseWakeLock(force = false) {
       try {
-        if (!force && hasActiveRunningTimers()) return;
+        if (force && state.keepScreenAwake) {
+          state.keepScreenAwake = false;
+        }
+        if (!force && (hasActiveRunningTimers() || state.keepScreenAwake)) return;
         if (window.apexTimers.wakeLockIdleTimeout) {
           clearTimeout(window.apexTimers.wakeLockIdleTimeout);
           window.apexTimers.wakeLockIdleTimeout = null;

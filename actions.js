@@ -368,6 +368,14 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
   } catch(e) {}
 
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (state.keepScreenAwake) {
+        state.keepScreenAwake = false;
+        releaseWakeLock(true);
+        safeRender();
+      }
+      return;
+    }
     if (!document.hidden && state.activeWorkout && state.activeWorkout.length) {
       if (state.sStart) {
         state.sessionSecs = Math.max(0, Math.floor((Date.now() - state.sStart) / 1000));
@@ -924,7 +932,41 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     showToast(`Planner updated to ${load} lbs × ${reps}`);
   },
     toggleDrawer(e) { if (e?.stopPropagation) e.stopPropagation(); state.drawerOpen = !state.drawerOpen; safeRender(); },
-    navigate(screen, e) { if (e?.stopPropagation) e.stopPropagation(); state.screen = screen; state.drawerOpen = false; safeRender(); },
+    navigate(screen, e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      if (screen !== 'logger' && state.keepScreenAwake) {
+        state.keepScreenAwake = false;
+        releaseWakeLock(false);
+      }
+      state.screen = screen;
+      state.drawerOpen = false;
+      safeRender();
+    },
+
+    async toggleKeepScreenAwake(e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      if (!('wakeLock' in navigator)) {
+        showToast('Screen Wake Lock is not supported on this browser.');
+        return;
+      }
+      if (state.keepScreenAwake) {
+        state.keepScreenAwake = false;
+        await releaseWakeLock(false);
+        showToast('Keep Screen On: OFF');
+        safeRender();
+      } else {
+        state.keepScreenAwake = true;
+        const ok = await requestWakeLock();
+        if (!ok) {
+          state.keepScreenAwake = false;
+          showToast('Could not enable Keep Screen On.');
+        } else {
+          triggerHaptic(30);
+          showToast('Keep Screen On: ON (auto-off after 15m idle)');
+        }
+        safeRender();
+      }
+    },
     changeMonth(delta) { state.month += delta; if (state.month > 11) { state.month = 0; state.year++; } if (state.month < 0) { state.month = 11; state.year--; } safeRender(); },
     jumpToToday() { const t = new Date(); state.year = t.getFullYear(); state.month = t.getMonth(); state.selectedDay = t.getDate(); safeRender(); },
 
@@ -1873,6 +1915,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         recoveryMode: ctx.recoveryMode || null
       };
 
+      state.keepScreenAwake = false;
       state.sStart = Date.now();
       state.restStart = Date.now();
       state.sessionSecs = 0;

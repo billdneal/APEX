@@ -2652,6 +2652,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 <div class="flex items-center space-x-2">
                   <span class="text-slate-400 font-semibold">Session:</span>
                   <span id="workout-elapsed-time" class="text-slate-200 font-bold">${fmtTime(state.sessionSecs)}</span>
+                  <button type="button" onclick="appActions.toggleKeepScreenAwake(event)"
+                    title="${state.keepScreenAwake ? 'Keep Screen On: ON (auto-off when leaving or after 15m idle)' : 'Keep screen awake during workout'}"
+                    class="px-2 py-0.5 rounded-lg border text-[9.5px] font-bold flex items-center space-x-1 transition tactile ${state.keepScreenAwake ? 'bg-accent/20 border-accent text-accent shadow-sm' : 'bg-input border-sub text-slate-400 hover:text-white'}">
+                    <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                    <span>Awake</span>
+                  </button>
                 </div>
                 <div class="flex items-center space-x-2.5">
                   ${state.restCountdownTarget > 0 ? `
