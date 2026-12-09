@@ -13,7 +13,7 @@
 
 (function() {
   try {
-    const APP_VERSION = 'v5.3.3-PWA';
+    const APP_VERSION = 'v5.0.5-PWA';
     const now = new Date();
     const TODAY_YEAR = now.getFullYear();
     const TODAY_MONTH = now.getMonth();
@@ -3121,6 +3121,55 @@ function renderRpeMatrixTable(profile) {
       return defaultSplitBlueprints[focus] || defaultSplitBlueprints['Rest & Recovery'];
     }
 
+    const NON_DIAGNOSTIC_E1RM_SCHEMES = {
+      'Dynamic Effort (Speed Waves)': 'Speed / DE',
+      'BFR Occlusion (30-15-15-15)': 'BFR Occlusion',
+      'Statodynamic Occlusion Waves': 'Statodynamic',
+      'Density Block': 'Density Block',
+      'The 3/7 Tension Ladder': '3/7 Ladder',
+      'Inverted Juggernaut': 'Speed / Submax'
+    };
+
+    function evaluateDiagnosticE1rm(exObj, opts = {}) {
+      const completedSets = (exObj?.sets || []).filter(s => s && s.done);
+      const scheme = normalizeSchemeName(exObj?.scheme || 'Straight Sets');
+      const isDeload = Boolean(opts.isDeload);
+      const isRecovery = Boolean(opts.isRecovery);
+
+      let rawTopE1 = 0;
+      let diagTopE1 = 0;
+      let maxLoggedRpe = 0;
+      const minDiagRpe = (scheme === 'Inverted Juggernaut') ? 8.5 : 7.0;
+
+      completedSets.forEach(s => {
+        if (s.actualWeight && s.actualReps && s.actualRpe) {
+          const rpeVal = roundRpe(s.actualRpe);
+          if (rpeVal > maxLoggedRpe) maxLoggedRpe = rpeVal;
+          const c = Math.round(Number(s.actualWeight) / (getPct(s.actualReps, rpeVal) / 100));
+          if (c > rawTopE1) rawTopE1 = c;
+          if (rpeVal >= minDiagRpe && c > diagTopE1) diagTopE1 = c;
+        }
+      });
+
+      if (isDeload) {
+        return { rawTopE1, diagnosticE1: 0, isDiagnostic: false, reason: 'Deload' };
+      }
+      if (isRecovery) {
+        return { rawTopE1, diagnosticE1: 0, isDiagnostic: false, reason: 'Recovery' };
+      }
+      if (NON_DIAGNOSTIC_E1RM_SCHEMES[scheme]) {
+        // Inverted Juggernaut W3 AMAP (>=8.5 RPE) can still serve as a valid diagnostic reading
+        if (scheme === 'Inverted Juggernaut' && diagTopE1 > 0) {
+          return { rawTopE1, diagnosticE1: diagTopE1, isDiagnostic: true, reason: '' };
+        }
+        return { rawTopE1, diagnosticE1: 0, isDiagnostic: false, reason: NON_DIAGNOSTIC_E1RM_SCHEMES[scheme] };
+      }
+      if (rawTopE1 > 0 && diagTopE1 === 0) {
+        return { rawTopE1, diagnosticE1: 0, isDiagnostic: false, reason: 'Low RPE (<7.0)' };
+      }
+      return { rawTopE1, diagnosticE1: diagTopE1, isDiagnostic: diagTopE1 > 0, reason: '' };
+    }
+
     function getLiftHistory(exName, withMods, mods, excludeDeload = false) {
       const results = [];
       const cleanMods = sanitizeModifiers(mods || []);
@@ -3139,13 +3188,9 @@ function renderRpeMatrixTable(profile) {
               const currentCleanMods = sanitizeModifiers(exObj.modifiers || []);
               const currentModKey = currentCleanMods.slice().sort().join('+');
               if (!withMods || currentModKey === targetModKey) {
-                const completedSets = (exObj.sets || []).filter(s => s && s.done);
-                let topE1 = 0;
-                completedSets.forEach(s => {
-                  if (s.actualWeight && s.actualReps && s.actualRpe) {
-                    const c = Math.round(s.actualWeight / (getPct(s.actualReps, s.actualRpe) / 100));
-                    if (c > topE1) topE1 = c;
-                  }
+                const diag = evaluateDiagnosticE1rm(exObj, {
+                  isDeload: isDeloadSession,
+                  isRecovery: isRecoverySession
                 });
                 results.push({
                   date: dKey,
@@ -3159,7 +3204,11 @@ function renderRpeMatrixTable(profile) {
                   sets: exObj.sets || [],
                   totalReps: exObj.totalReps || 0,
                   tonnage: exObj.tonnage || 0,
-                  topE1: topE1,
+                  topE1: excludeDeload ? diag.diagnosticE1 : diag.rawTopE1,
+                  rawTopE1: diag.rawTopE1,
+                  diagnosticE1: diag.diagnosticE1,
+                  isDiagnosticE1: diag.isDiagnostic,
+                  nonDiagnosticReason: diag.reason,
                   densityTotalSec: Number(exObj.densityTotalSec) || 0,
                   densityElapsedSec: Number(exObj.densityElapsedSec) || 0,
                   densitySec: Number(exObj.densitySec) || 0
@@ -4179,6 +4228,8 @@ function renderRpeMatrixTable(profile) {
       getDayFocus,
       generateBlueprint,
       getLiftHistory,
+      NON_DIAGNOSTIC_E1RM_SCHEMES,
+      evaluateDiagnosticE1rm,
       getMicrocycleVolume,
       analyzeBlockTransition,
       normalizeSchemeName,

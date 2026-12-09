@@ -53,14 +53,25 @@
         const { baseName, mods } = parseVariantKey(selectedVariant);
 
         const rawLiftHistory = getLiftHistory(baseName, true, mods);
+        const includeNonDiag = Boolean(state.analyticsIncludeNonDiag);
         const filteredLiftHistory = rawLiftHistory
-          .filter(h => dateKeyToEpoch(h.date) >= cutoffEpoch && h.topE1 > 0)
+          .filter(h => dateKeyToEpoch(h.date) >= cutoffEpoch && ((h.rawTopE1 || h.topE1 || 0) > 0 || (h.sets || []).some(s => s && s.done)))
           .reverse();
 
-        const liftPoints = filteredLiftHistory.map(h => {
+        const chartLiftHistory = filteredLiftHistory.filter(h => {
+          if (includeNonDiag) return (h.rawTopE1 || h.topE1 || 0) > 0;
+          const isDiag = (h.isDiagnosticE1 !== undefined) ? h.isDiagnosticE1 : (h.topE1 > 0);
+          const val = (h.diagnosticE1 !== undefined) ? h.diagnosticE1 : h.topE1;
+          return isDiag && val > 0;
+        });
+
+        const nonDiagFilteredCount = filteredLiftHistory.filter(h => h.isDiagnosticE1 === false && (h.rawTopE1 || h.topE1 || 0) > 0).length;
+
+        const liftPoints = chartLiftHistory.map(h => {
           const parts = (h.date || '').split('-');
           const label = parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : h.date;
-          return { date: h.date, label, val: h.topE1 };
+          const val = includeNonDiag ? (h.rawTopE1 || h.topE1) : ((h.diagnosticE1 !== undefined) ? h.diagnosticE1 : h.topE1);
+          return { date: h.date, label, val };
         });
 
         const allBwDates = Object.keys(state.dayLogs || {})
@@ -261,6 +272,20 @@
                   </div>
                 ` : ''}
 
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[9.5px]">
+                  <span class="text-slate-400">
+                    ${includeNonDiag
+                      ? 'Plotting all logged sessions (including Speed/BFR/Deload)'
+                      : (nonDiagFilteredCount > 0
+                        ? `Diagnostic filter active • ${nonDiagFilteredCount} non-diag session${nonDiagFilteredCount === 1 ? '' : 's'} excluded`
+                        : 'Diagnostic filter active (RPE ≥ 7.0 • excludes DE/BFR/Deload)')}
+                  </span>
+                  <button type="button" onclick="state.analyticsIncludeNonDiag = !state.analyticsIncludeNonDiag; window.render();"
+                    class="px-2 py-0.5 rounded-lg border font-bold transition tactile ${includeNonDiag ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-input border-sub text-slate-300 hover:text-white'}">
+                    ${includeNonDiag ? 'Showing: All' : 'Diagnostic Only'}
+                  </button>
+                </div>
+
                 <div class="w-full bg-input rounded-2xl border border-sub p-2 flex items-center justify-center">
                   ${renderRichChartSvg(liftPoints, 'lbs', '#38bdf8')}
                 </div>
@@ -293,8 +318,13 @@
                             <span class="text-slate-400 ml-1">(${h.scheme}${dBlockSec > 0 ? ` • ${fmtTime(dBlockSec)}` : ''})</span>
                             <div class="text-[9px] text-slate-400 mt-0.5">${setDetails || `${h.totalReps} total reps`}</div>
                           </div>
-                          <div class="text-right">
-                            <span class="text-accent font-bold text-xs">${h.topE1 > 0 ? h.topE1 + ' lbs' : (totT > 0 ? fmtTime(totT) : '—')}</span>
+                          <div class="text-right shrink-0">
+                            ${h.isDiagnosticE1 === false ? `
+                              <span class="px-1.5 py-0.5 rounded bg-card-sub border border-sub text-slate-400 font-bold text-[9px]" title="Excluded from e1RM trend curve">${h.nonDiagnosticReason || 'Non-Diag'}</span>
+                              ${includeNonDiag && (h.rawTopE1 || h.topE1) > 0 ? `<div class="text-[9px] text-slate-500 mt-0.5">raw ${h.rawTopE1 || h.topE1} lbs</div>` : ''}
+                            ` : `
+                              <span class="text-accent font-bold text-xs">${(h.diagnosticE1 || h.topE1) > 0 ? (h.diagnosticE1 || h.topE1) + ' lbs' : (totT > 0 ? fmtTime(totT) : '—')}</span>
+                            `}
                             <div class="text-[9px] text-slate-500">${Math.round(h.tonnage || 0) > 0 ? Math.round(h.tonnage).toLocaleString() + ' lbs vol' : (totT > 0 ? 'total time' : '0 lbs vol')}</div>
                           </div>
                         </div>
