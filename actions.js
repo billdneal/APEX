@@ -2951,7 +2951,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const normSig = (baseName, modsArr) => {
         const cleanB = String(baseName || '').trim().toLowerCase();
         const arr = Array.isArray(modsArr) ? modsArr : (typeof modsArr === 'string' ? modsArr.split(',') : []);
-        const cleanM = arr.map(s => String(s || '').trim().toLowerCase()).filter(Boolean).sort();
+        const cleanM = arr.map(s => String(s || '').trim().toLowerCase()).filter(m => m && m !== 'barbell').sort();
         return cleanM.length ? `${cleanB} [${cleanM.join(', ')}]` : cleanB;
       };
 
@@ -2990,10 +2990,15 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         if (t1 || t2) updatedSessions++;
       });
 
-      // 2. Rewrite savedStaged and legacy state.history if present
+      // 2. Rewrite savedStaged, customSplitBlueprints, stagedSlots, activeWorkout & legacy state.history
       Object.keys(state.savedStaged || {}).forEach(dKey => {
         if (rewriteList(state.savedStaged[dKey])) updatedSessions++;
       });
+      Object.keys(state.customSplitBlueprints || {}).forEach(sp => {
+        rewriteList(state.customSplitBlueprints[sp]);
+      });
+      rewriteList(state.stagedSlots);
+      rewriteList(state.activeWorkout);
 
       if (Array.isArray(state.history)) {
         state.history.forEach(h => {
@@ -3004,18 +3009,26 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         });
       }
 
-      // 3. Rewrite state.prLedger
+      // 3. Rewrite & deduplicate state.prLedger
       if (Array.isArray(state.prLedger)) {
+        const seenPr = new Set();
+        const dedupedPr = [];
         state.prLedger.forEach(pr => {
           if (!pr || !pr.lift) return;
           const p = parseV(pr.lift);
           if (pr.lift === fromKey || normSig(p.baseName, p.mods) === srcSig) {
             pr.lift = toKey;
           }
+          const sig = `${normalizeDateKey(pr.date)}_${pr.lift}_${pr.newVal}`;
+          if (!seenPr.has(sig)) {
+            seenPr.add(sig);
+            dedupedPr.push(pr);
+          }
         });
+        state.prLedger = dedupedPr;
       }
 
-      // 4. Merge e1rms & anchorE1rms (including order-insensitive key matches)
+      // 4. Merge e1rms & anchorE1rms (including order-insensitive & Barbell-normalized matches)
       [state.e1rms, state.anchorE1rms].forEach(mapObj => {
         if (!mapObj) return;
         Object.keys(mapObj).forEach(k => {
@@ -3032,7 +3045,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       }
 
       persist();
-      if (typeof window.pushToCloud === 'function') window.pushToCloud(true);
+      if (typeof window.pushToCloud === 'function') window.pushToCloud(true, true);
       showToast(`Merged ${updatedExercises} log(s) across ${updatedSessions} session(s) into ${toKey}`);
       safeRender();
     },
@@ -3043,7 +3056,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         if (state.dayLogs[normKey] && state.dayLogs[normKey].workout) {
           delete state.dayLogs[normKey].workout;
           persist();
-          window.pushToCloud(false);
+          window.pushToCloud(false, true);
           state.dateActionModal.open = false;
           state.screen = 'calendar';
         }
@@ -3865,7 +3878,7 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
       if (typeof core.repairDataHealthIssues !== 'function') return;
       const fixed = core.repairDataHealthIssues();
       state.dataHealthReport = core.runDataHealthScan ? core.runDataHealthScan() : { totalIssues: 0, details: [] };
-      if (typeof window.pushToCloud === 'function') window.pushToCloud(false);
+      if (typeof window.pushToCloud === 'function') window.pushToCloud(false, true);
       triggerHaptic(50);
       showToast(fixed > 0 ? `✓ Repaired ${fixed} data issue${fixed === 1 ? '' : 's'} & synced` : 'Data is already clean');
       safeRender();

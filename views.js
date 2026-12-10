@@ -1809,14 +1809,16 @@ function renderBottomNav() {
           const cleanMods = sanitizeModifiers(ex.modifiers);
           const variantKey = core.getVariantKey ? core.getVariantKey(ex.exercise, cleanMods) : ex.exercise;
           const prEvent = state.sessionPRs[variantKey];
-          const prevLiftHist = (typeof getLiftHistory === 'function') ? getLiftHistory(ex.exercise, true, cleanMods) : [];
-          const prevBaseHist = (!prevLiftHist.length && typeof getLiftHistory === 'function') ? getLiftHistory(ex.exercise, false, []) : prevLiftHist;
+          const sessionDateKey = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
+          const prevLiftHist = (typeof getLiftHistory === 'function')
+            ? getLiftHistory(ex.exercise, true, cleanMods).filter(h => h && h.date && normalizeDateKey(h.date) !== normalizeDateKey(sessionDateKey))
+            : [];
           const prevJointScore = (prevLiftHist && prevLiftHist.length && Number(prevLiftHist[0]?.jointDiscomfort) >= 2)
             ? Number(prevLiftHist[0].jointDiscomfort)
             : 0;
 
-          // Inline Last Session Reference (exact variant preferred, falls back to base movement)
-          const lastRefSession = (prevLiftHist && prevLiftHist.length) ? prevLiftHist[0] : ((prevBaseHist && prevBaseHist.length) ? prevBaseHist[0] : null);
+          // Inline Last Session Reference (strictly tied to selected modifiers)
+          const lastRefSession = prevLiftHist.find(h => Array.isArray(h.sets) && h.sets.some(st => st && st.done)) || null;
           let lastSessionRefStr = '';
           if (lastRefSession && Array.isArray(lastRefSession.sets)) {
             const lastDoneSets = lastRefSession.sets.filter(st => st && st.done);
@@ -1867,7 +1869,6 @@ function renderBottomNav() {
           const isTimedCard = Boolean(meta.t && !isDensity);
           const liveTotalTimeSec = meta.t ? (ex.sets || []).reduce((sum, s) => sum + (s && (s.done || Number(s.actualTime) > 0) ? (Number(s.actualTime) || 0) : 0), 0) : 0;
 
-          const sessionDateKey = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
           const completedSets = (ex.sets || []).filter(s => s && s.done);
           const liveReps = completedSets.reduce((sum, s) => sum + (Number(s.actualReps) || 0), 0);
 
@@ -2062,10 +2063,11 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         rpeOptions += `<option value="${r}" ${Number(calcState.rpe) === r ? 'selected' : ''}>@${r.toFixed(1)}</option>`;
       });
 
-      // Fetch recent history for this exercise (up to 10 prior sessions)
-      const liftHistory = (typeof getLiftHistory === 'function' 
-        ? getLiftHistory(ex.exercise, false, cleanMods) 
-        : (core.getLiftHistory ? core.getLiftHistory(ex.exercise, false, cleanMods) : [])) || [];
+      // Fetch recent history for this exact modifier variant (up to 10 prior sessions)
+      const liftHistory = ((typeof getLiftHistory === 'function' 
+        ? getLiftHistory(ex.exercise, true, cleanMods) 
+        : (core.getLiftHistory ? core.getLiftHistory(ex.exercise, true, cleanMods) : [])) || [])
+        .filter(h => h && h.date && normalizeDateKey(h.date) !== normalizeDateKey(sessionDateKey));
 
       const calcExMeta = core.getExMeta ? core.getExMeta(ex.exercise) : { w: true, r: true, t: false, rpe: true };
       const recentSets = [];

@@ -13,7 +13,7 @@
 
 (function() {
   try {
-    const APP_VERSION = 'v5.3.4-PWA';
+    const APP_VERSION = 'v5.3.5-PWA';
     const now = new Date();
     const TODAY_YEAR = now.getFullYear();
     const TODAY_MONTH = now.getMonth();
@@ -3720,7 +3720,7 @@ function renderRpeMatrixTable(profile) {
     };
   }
 
-  window.pushToCloud = async function(isManual = false) {
+  window.pushToCloud = async function(isManual = false, forceOverwrite = false) {
     if (!sbClient) window.initSupabase();
     if (!sbClient || !state.user) {
       state.syncStatus = 'offline';
@@ -3736,7 +3736,7 @@ function renderRpeMatrixTable(profile) {
     // Deduplicate: skip no-op background pushes when nothing has changed since the last push
     const prePayload = buildCompactCloudPayload();
     const preFingerprint = JSON.stringify(prePayload);
-    if (!isManual && preFingerprint === lastPushedPayloadFingerprint) {
+    if (!isManual && !forceOverwrite && preFingerprint === lastPushedPayloadFingerprint) {
       localStorage.setItem('apex_has_unsynced_changes', 'false');
       localStorage.setItem('apex_pending_edits_count', '0');
       state.syncStatus = 'synced';
@@ -3751,9 +3751,9 @@ function renderRpeMatrixTable(profile) {
     if (typeof window.renderSyncIndicator === 'function') window.renderSyncIndicator();
 
     try {
-      // Only run pre-flight SELECT if manual or >3 minutes since last sync (reduces read IO while preserving multi-device safety)
+      // Only run pre-flight SELECT if not a destructive overwrite and (manual or >3 minutes since last sync)
       const prevSyncTs = Number(localStorage.getItem('apex_last_sync_timestamp_prev') || 0);
-      if (isManual || (Date.now() - prevSyncTs > 180000)) {
+      if (!forceOverwrite && (isManual || (Date.now() - prevSyncTs > 180000))) {
         const { data: existingCloud } = await sbClient
           .from('apex_userdata')
           .select('day_logs, e1rms, pr_ledger')
@@ -4069,10 +4069,66 @@ function renderRpeMatrixTable(profile) {
     };
   }
 
+  function getReferencedVariantSigSet() {
+    const sigs = new Set();
+    const normSig = (baseName, modsArr) => {
+      const cleanB = String(baseName || '').trim().toLowerCase();
+      if (!cleanB) return '';
+      const arr = Array.isArray(modsArr) ? modsArr : (typeof modsArr === 'string' ? modsArr.split(',') : []);
+      const cleanM = arr.map(s => String(s || '').trim().toLowerCase()).filter(m => m && m !== 'barbell').sort();
+      return cleanM.length ? `${cleanB} [${cleanM.join(', ')}]` : cleanB;
+    };
+    const parseKeySig = (vKey) => {
+      const s = String(vKey || '').trim();
+      if (!s) return '';
+      if (!s.includes(' [')) return normSig(s, []);
+      const parts = s.split(' [');
+      return normSig(parts[0], parts[1].replace(/\]$/, '').split(','));
+    };
+    const scanList = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach(ex => {
+        if (!ex) return;
+        const n = ex.exercise || ex.name;
+        if (!n) return;
+        const sig = normSig(n, ex.modifiers || []);
+        if (sig) sigs.add(sig);
+      });
+    };
+
+    Object.keys(state.dayLogs || {}).forEach(dKey => {
+      const log = state.dayLogs[dKey];
+      if (!log) return;
+      scanList(log.workout?.exercises);
+      scanList(log.exercises);
+    });
+    Object.keys(state.savedStaged || {}).forEach(dKey => scanList(state.savedStaged[dKey]));
+    Object.keys(state.customSplitBlueprints || {}).forEach(sp => scanList(state.customSplitBlueprints[sp]));
+    scanList(state.stagedSlots);
+    scanList(state.activeWorkout);
+    if (Array.isArray(state.history)) {
+      state.history.forEach(h => {
+        if (!h) return;
+        scanList(h.workout?.exercises);
+        scanList(h.exercises);
+      });
+    }
+    if (Array.isArray(state.prLedger)) {
+      state.prLedger.forEach(pr => {
+        if (pr && pr.lift) {
+          const sig = parseKeySig(pr.lift);
+          if (sig) sigs.add(sig);
+        }
+      });
+    }
+    return { sigs, parseKeySig };
+  }
+
   function runDataHealthScan() {
     let nonIsoDates = 0;
     let malformedSets = 0;
     let badAnchors = 0;
+    let orphanVariants = 0;
     let dupPrs = 0;
     const details = [];
 
@@ -4102,13 +4158,20 @@ function renderRpeMatrixTable(profile) {
       }
     });
 
-    // 2. Scan e1rms & anchorE1rms for invalid/orphaned values
+    // 2. Scan e1rms & anchorE1rms for invalid or 0-log orphaned modifier variants
+    const { sigs: activeVariantSigs, parseKeySig } = getReferencedVariantSigSet();
+    const orphanKeysSeen = new Set();
     [state.e1rms, state.anchorE1rms].forEach(mapObj => {
       if (!mapObj || typeof mapObj !== 'object') return;
       Object.entries(mapObj).forEach(([k, v]) => {
-        if (!String(k || '').trim() || isNaN(Number(v)) || Number(v) <= 0) badAnchors++;
+        if (!String(k || '').trim() || isNaN(Number(v)) || Number(v) <= 0) {
+          badAnchors++;
+        } else if (k.includes(' [') && !activeVariantSigs.has(parseKeySig(k))) {
+          orphanKeysSeen.add(k);
+        }
       });
     });
+    orphanVariants = orphanKeysSeen.size;
 
     // 3. Scan prLedger for duplicate records
     const prSigs = new Set();
@@ -4122,15 +4185,17 @@ function renderRpeMatrixTable(profile) {
     if (nonIsoDates) details.push(`${nonIsoDates} non-ISO or duplicate date key(s) in dayLogs`);
     if (malformedSets) details.push(`${malformedSets} malformed set(s) or stuck timer flag(s)`);
     if (badAnchors) details.push(`${badAnchors} invalid or zeroed e1RM anchor(s)`);
+    if (orphanVariants) details.push(`${orphanVariants} orphaned 0-log variant anchor(s)`);
     if (dupPrs) details.push(`${dupPrs} duplicate or malformed PR ledger row(s)`);
 
-    const totalIssues = nonIsoDates + malformedSets + badAnchors + dupPrs;
+    const totalIssues = nonIsoDates + malformedSets + badAnchors + orphanVariants + dupPrs;
     return {
       scannedAt: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
       totalIssues,
       nonIsoDates,
       malformedSets,
       badAnchors,
+      orphanVariants,
       dupPrs,
       details
     };
@@ -4180,11 +4245,15 @@ function renderRpeMatrixTable(profile) {
       });
     });
 
-    // 3. Prune invalid anchors
+    // 3. Prune invalid anchors & 0-log orphaned modifier variants
+    const { sigs: activeVariantSigs, parseKeySig } = getReferencedVariantSigSet();
     [state.e1rms, state.anchorE1rms].forEach(mapObj => {
       if (!mapObj || typeof mapObj !== 'object') return;
       Object.keys(mapObj).forEach(k => {
         if (!String(k || '').trim() || isNaN(Number(mapObj[k])) || Number(mapObj[k]) <= 0) {
+          delete mapObj[k];
+          fixed++;
+        } else if (k.includes(' [') && !activeVariantSigs.has(parseKeySig(k))) {
           delete mapObj[k];
           fixed++;
         }
