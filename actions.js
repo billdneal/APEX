@@ -495,23 +495,88 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     const activeRecovery = recoveryMode !== undefined ? recoveryMode : (state.stagingContext?.recoveryMode || null);
     const pos = getMesocyclePosition(targetDateKey);
     const effectivePhase = phaseOverride || pos.phase;
-    const dupOverride = state.stagingContext?.dupOverride || 'auto';
+    const sessionDupOverride = state.stagingContext?.dupOverride || 'auto';
+    const acwrSnap = typeof window.apexCore?.computeAcwrMetrics === 'function' ? window.apexCore.computeAcwrMetrics() : null;
+    const isRedFatigue = (r < 55) || (acwrSnap && acwrSnap.ready && acwrSnap.ratio > 1.35);
 
     return (slots || []).map(s => {
       const cleanMods = sanitizeModifiers(s.modifiers);
       let normScheme = normalizeSchemeName(s.scheme);
       let adaptiveDup = null;
+      const cardDupOverride = s.dupOverride || 'auto';
+      const effectiveDupOverride = (cardDupOverride !== 'auto') ? cardDupOverride : sessionDupOverride;
 
-      if (effectivePhase === 'DUP' && typeof window.apexCore?.resolveAdaptiveDupForMovement === 'function') {
+      // Check most recent joint discomfort flag for this exact variant (or base lift fallback)
+      const histForJoint = typeof getLiftHistory === 'function'
+        ? getLiftHistory(s.exercise, true, cleanMods).filter(h => h && h.date && normalizeDateKey(h.date) !== normalizeDateKey(targetDateKey))
+        : [];
+      const prevJointScore = (histForJoint.length && Number(histForJoint[0]?.jointDiscomfort) >= 2)
+        ? Number(histForJoint[0].jointDiscomfort)
+        : 0;
+
+      if (effectiveDupOverride === 'bfr') {
+        normScheme = 'BFR Occlusion (30-15-15-15)';
+        adaptiveDup = {
+          bucket: 'bfr',
+          scheme: normScheme,
+          minRep: 15,
+          maxRep: 30,
+          reason: 'BFR Joint-Safe Override (27.5% e1RM)',
+          badge: 'bg-teal-500/20 text-teal-300 border-teal-500/50',
+          isManual: true
+        };
+      } else if (effectivePhase === 'DUP' && typeof window.apexCore?.resolveAdaptiveDupForMovement === 'function') {
         adaptiveDup = window.apexCore.resolveAdaptiveDupForMovement(
           s.exercise,
           s.tier || 'Main',
           cleanMods,
           targetDateKey,
-          dupOverride
+          effectiveDupOverride
         );
-        if (adaptiveDup && adaptiveDup.scheme) {
-          normScheme = normalizeSchemeName(adaptiveDup.scheme);
+
+        // Sticky Rotation Memory: avoid repeating the exact same DUP bucket back-to-back unless fatigue/joint guard forces it
+        if (adaptiveDup && effectiveDupOverride === 'auto' && !isRedFatigue && prevJointScore < 2 && typeof window.apexCore?.getLastLoggedDupBucket === 'function') {
+          const lastDup = window.apexCore.getLastLoggedDupBucket(s.exercise, cleanMods, targetDateKey);
+          const resolvedBucket = String(adaptiveDup.bucket || (window.apexCore.inferDupBucketFromScheme ? window.apexCore.inferDupBucketFromScheme(adaptiveDup.scheme) : '')).toLowerCase();
+          if (lastDup && lastDup.bucket && resolvedBucket && lastDup.bucket === resolvedBucket) {
+            const tierStr = s.tier || 'Main';
+            let nextBucket = 'hypertrophy';
+            if (resolvedBucket === 'speed') nextBucket = (tierStr === 'Main') ? 'force' : 'hypertrophy';
+            else if (resolvedBucket === 'force') nextBucket = 'hypertrophy';
+            else if (resolvedBucket === 'hypertrophy') nextBucket = (tierStr === 'Main') ? 'force' : 'speed';
+
+            const rotated = window.apexCore.resolveAdaptiveDupForMovement(
+              s.exercise,
+              tierStr,
+              cleanMods,
+              targetDateKey,
+              nextBucket
+            );
+            if (rotated && rotated.scheme) {
+              adaptiveDup = {
+                ...rotated,
+                bucket: nextBucket,
+                reason: `${rotated.reason || nextBucket.toUpperCase()} • Rotated from prev ${lastDup.bucket}`,
+                rotatedFrom: lastDup.bucket
+              };
+            }
+          }
+        }
+
+        if (adaptiveDup) {
+          if (!adaptiveDup.bucket && typeof window.apexCore?.inferDupBucketFromScheme === 'function') {
+            adaptiveDup.bucket = window.apexCore.inferDupBucketFromScheme(adaptiveDup.scheme);
+          }
+          if (cardDupOverride !== 'auto') {
+            adaptiveDup = {
+              ...adaptiveDup,
+              isManual: true,
+              reason: `Manual ${cardDupOverride.toUpperCase()} • ${adaptiveDup.scheme || normScheme}`
+            };
+          }
+          if (adaptiveDup.scheme) {
+            normScheme = normalizeSchemeName(adaptiveDup.scheme);
+          }
         }
       }
 
@@ -524,7 +589,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       if (phaseOverride) opts.phase = phaseOverride;
       if (adaptiveDup) {
         opts.adaptiveDup = adaptiveDup;
-        opts.dupOverride = dupOverride;
+        opts.dupOverride = effectiveDupOverride;
       }
 
       let builtSets = dispatchBuildSets(normScheme, anchorE1, readyBand.factor, s.tier || 'Main', s.exercise, cleanMods, opts);
@@ -537,7 +602,9 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         category: s.category || 'Logged',
         modifiers: cleanMods,
         scheme: normScheme,
+        dupOverride: cardDupOverride,
         adaptiveDup: adaptiveDup || null,
+        prevJointScore,
         isGrounding: Boolean(s.isGrounding),
         skipBackoffs: Boolean(s.skipBackoffs),
         sets: builtSets
@@ -1472,9 +1539,63 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const k = formatIsoDate(state.year, state.month, state.selectedDay);
       if (!state.stagingContext) state.stagingContext = { mode: 'plan', phaseOverride: null, splitOverride: null, isDetour: false, dupOverride: 'auto' };
       state.stagingContext.dupOverride = mode || 'auto';
+      (state.stagedSlots || []).forEach(sl => { if (sl) sl.dupOverride = 'auto'; });
       state.stagedSlots = rebuildStagedSlotSets(state.stagedSlots, k, state.stagingContext.phaseOverride || null, state.stagingContext.recoveryMode || null);
       persist();
       showToast(mode === 'auto' ? 'Adaptive DUP: Auto Telemetry Routing' : `Adaptive DUP Override: ${mode.toUpperCase()}`);
+      safeRender();
+    },
+
+    cycleSlotDupOverride(slotIdx) {
+      const slot = state.stagedSlots?.[slotIdx];
+      if (!slot) return;
+      const order = ['auto', 'force', 'hypertrophy', 'speed'];
+      const cur = slot.dupOverride || 'auto';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      slot.dupOverride = next;
+      const k = formatIsoDate(state.year, state.month, state.selectedDay);
+      const rebuilt = rebuildStagedSlotSets([slot], k, state.stagingContext?.phaseOverride || null, state.stagingContext?.recoveryMode || null);
+      if (rebuilt && rebuilt[0]) state.stagedSlots[slotIdx] = rebuilt[0];
+      persist();
+      triggerHaptic(30);
+      showToast(next === 'auto'
+        ? `${slot.exercise}: Auto DUP Routing`
+        : `${slot.exercise}: DUP Locked to ${next.toUpperCase()}`);
+      safeRender();
+    },
+
+    switchMovementToBfr(idx, isMid = false) {
+      const target = isMid ? state.activeWorkout?.[idx] : state.stagedSlots?.[idx];
+      if (!target) return;
+      const bfrScheme = 'BFR Occlusion (30-15-15-15)';
+      const cleanMods = sanitizeModifiers(target.modifiers || []);
+      const targetDateKey = isMid
+        ? (state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey()))
+        : formatIsoDate(state.year, state.month, state.selectedDay);
+
+      target.scheme = bfrScheme;
+      target.dupOverride = 'bfr';
+      target.dupBucket = 'bfr';
+      target.showSwapPrompt = false;
+      delete target.liveAnchorSync;
+      target.fatigueWarning = false;
+
+      if (!isMid) {
+        const rebuilt = rebuildStagedSlotSets([target], targetDateKey, state.stagingContext?.phaseOverride || null, state.stagingContext?.recoveryMode || null);
+        if (rebuilt && rebuilt[0]) state.stagedSlots[idx] = rebuilt[0];
+      } else {
+        const anchorE1 = getBaseAnchorE1rm(target.exercise, cleanMods);
+        const freshBfrSets = dispatchBuildSets(bfrScheme, anchorE1, 1.0, target.tier || 'Assistance', target.exercise, cleanMods, {
+          dateKey: targetDateKey
+        });
+        const doneSets = (target.sets || []).filter(s => s && s.done);
+        target.sets = doneSets.length ? [...doneSets, ...freshBfrSets] : freshBfrSets;
+      }
+
+      persist();
+      triggerCloudSync(1500);
+      triggerHaptic(45);
+      showToast(`Switched ${target.exercise} to BFR Occlusion (30-15-15-15 @ 27.5%)`);
       safeRender();
     },
 
@@ -1736,12 +1857,20 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         }
       });
 
+      const esSnap = typeof core.computeEmergingStrategiesSummary === 'function' ? core.computeEmergingStrategiesSummary() : null;
+      const acwrSnap = typeof window.apexCore?.computeAcwrMetrics === 'function' ? window.apexCore.computeAcwrMetrics() : null;
+      const actualWeeksRun = curBlock.openEnded ? Math.max(1, Number(state.activeWeek) || 1) : (Number(curBlock.weeks) || data.currentWeeks || 3);
+
       if (!Array.isArray(state.blockHistory)) state.blockHistory = [];
       state.blockHistory.unshift({
         id: 'blk_' + Date.now(),
         completedDate: core.getTodayDateString ? core.getTodayDateString() : formatIsoDate(state.year, state.month, state.selectedDay),
         phase: curBlock.phase || data.currentPhase,
-        weeks: Number(curBlock.weeks) || data.currentWeeks || 3,
+        weeks: actualWeeksRun,
+        openEnded: Boolean(curBlock.openEnded),
+        peakWeek: esSnap?.blockPeakWeek || actualWeeksRun,
+        avgAcwr: acwrSnap?.ready ? Math.round(acwrSnap.ratio * 100) / 100 : null,
+        topGainers: esSnap?.topGainers || [],
         avgReadiness: data.avgReadiness,
         avgFosterLoad: data.avgFosterLoad,
         startBw: data.startBw,
@@ -1941,6 +2070,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           exercise: slot.exercise,
           modifiers: [...cleanMods],
           scheme: normScheme,
+          dupBucket: slot.adaptiveDup?.bucket || (core.inferDupBucketFromScheme ? core.inferDupBucketFromScheme(normScheme) : null),
           isGrounding: Boolean(slot.isGrounding),
           skipBackoffs: Boolean(slot.skipBackoffs),
           notes: slot.notes !== undefined ? slot.notes : getLastExerciseNote(slot.exercise),
@@ -2818,6 +2948,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
             exercise: ex.exercise,
             modifiers: sanitizeModifiers(ex.modifiers),
             scheme: normScheme,
+            dupBucket: ex.dupBucket || (core.inferDupBucketFromScheme ? core.inferDupBucketFromScheme(normScheme) : null),
             isGrounding: Boolean(ex.isGrounding),
             skipBackoffs: Boolean(ex.skipBackoffs),
             notes: ex.notes ? String(ex.notes).trim() : '',

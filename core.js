@@ -13,7 +13,7 @@
 
 (function() {
   try {
-    const APP_VERSION = 'v5.3.6-PWA';
+    const APP_VERSION = window.APEX_VERSION || 'v5.0.5-PWA';
     const now = new Date();
     const TODAY_YEAR = now.getFullYear();
     const TODAY_MONTH = now.getMonth();
@@ -4300,6 +4300,223 @@ function renderRpeMatrixTable(profile) {
     return fixed;
   }
 
+
+  function inferDupBucketFromScheme(schemeName = '') {
+    const s = normalizeSchemeName(schemeName || '');
+    if (s === 'BFR Occlusion (30-15-15-15)') return 'bfr';
+    if (s === 'Dynamic Effort (Speed Waves)' || s === 'Inverted Juggernaut') return 'speed';
+    if ([
+      'Top Set + Back-off', 'Primer Single + % Back-offs', 'Benchmark + Density Back-Off',
+      'Wave Loading', 'Strength Cluster', 'Rest-Redistribution Singles',
+      'Intra-Set Cluster (4x[2+2+2])', 'Autoregulated Fatigue Stop',
+      'Autoregulated Fatigue Drop (-5%)', 'e1RM Grounding AMRAP'
+    ].includes(s)) return 'force';
+    return 'hypertrophy';
+  }
+
+  function getLastLoggedDupBucket(exName, mods = [], excludeDateKey = null) {
+    if (!exName) return null;
+    const normExcl = excludeDateKey ? normalizeDateKey(excludeDateKey) : null;
+    const cleanMods = sanitizeModifiers(mods || []);
+    const targetModKey = cleanMods.slice().sort().join('+');
+    const dates = Object.keys(state.dayLogs || {}).sort().reverse();
+
+    let baseFallback = null;
+    for (const dKey of dates) {
+      if (normExcl && normalizeDateKey(dKey) === normExcl) continue;
+      const wk = state.dayLogs[dKey]?.workout;
+      if (!wk || !Array.isArray(wk.exercises)) continue;
+      if (wk.phase === 'Deload' || wk.isDeload || wk.isRecovery) continue;
+      for (const exObj of wk.exercises) {
+        if (!exObj || exObj.exercise !== exName) continue;
+        const hasDone = (exObj.sets || []).some(s => s && s.done);
+        if (!hasDone) continue;
+        const bucket = exObj.dupBucket || inferDupBucketFromScheme(exObj.scheme);
+        const curModKey = sanitizeModifiers(exObj.modifiers || []).slice().sort().join('+');
+        if (curModKey === targetModKey) {
+          return { bucket, date: dKey, scheme: normalizeSchemeName(exObj.scheme || '') };
+        }
+        if (!baseFallback) {
+          baseFallback = { bucket, date: dKey, scheme: normalizeSchemeName(exObj.scheme || '') };
+        }
+      }
+    }
+    return baseFallback;
+  }
+
+  function computeEmergingStrategiesSummary() {
+    const pos = getMesocyclePosition(new Date());
+    const activePhase = pos.phase || 'Hypertrophy';
+    const curWeek = Math.max(1, Number(state.activeWeek) || pos.week || 1);
+    const windowDays = Math.max(28, (curWeek + 1) * 7);
+    const cutoffEpoch = Date.now() - (windowDays * 86400000);
+
+    const allDates = Object.keys(state.dayLogs || {}).sort();
+    const liftMap = {};
+
+    allDates.forEach(dKey => {
+      const parts = dKey.split('-').map(Number);
+      if (parts.length < 3) return;
+      const ep = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0).getTime();
+      if (ep < cutoffEpoch) return;
+
+      const wk = state.dayLogs[dKey]?.workout;
+      if (!wk || !wk.done || !Array.isArray(wk.exercises)) return;
+      const isDeload = wk.phase === 'Deload' || Boolean(wk.isDeload);
+      const isRecovery = Boolean(wk.isRecovery);
+      if (isDeload || isRecovery) return;
+
+      const wkNum = Number(wk.week) || 1;
+      wk.exercises.forEach(exObj => {
+        if (!exObj || !exObj.exercise) return;
+        const diag = evaluateDiagnosticE1rm(exObj, { isDeload: false, isRecovery: false });
+        if (!diag.isDiagnostic || diag.diagnosticE1 <= 0) return;
+
+        const cleanMods = sanitizeModifiers(exObj.modifiers || []);
+        const vKey = getVariantKey(exObj.exercise, cleanMods);
+        if (!liftMap[vKey]) {
+          liftMap[vKey] = {
+            variant: vKey,
+            baseName: exObj.exercise,
+            mods: cleanMods,
+            tier: exObj.tier || 'Main',
+            sessions: []
+          };
+        }
+        liftMap[vKey].sessions.push({
+          date: dKey,
+          week: wkNum,
+          e1: diag.diagnosticE1
+        });
+      });
+    });
+
+    const lifts = [];
+    Object.values(liftMap).forEach(entry => {
+      if (entry.sessions.length < 2) return;
+      const first = entry.sessions[0];
+      const latest = entry.sessions[entry.sessions.length - 1];
+      let peak = first;
+      entry.sessions.forEach(s => {
+        if (s.e1 >= peak.e1) peak = s;
+      });
+
+      // Count consecutive diagnostic sessions at/below peak without setting a new high
+      let runningPeak = entry.sessions[0].e1;
+      let flatOrDownStreak = 0;
+      for (let i = 1; i < entry.sessions.length; i++) {
+        const curE1 = entry.sessions[i].e1;
+        if (curE1 > runningPeak) {
+          runningPeak = curE1;
+          flatOrDownStreak = 0;
+        } else {
+          flatOrDownStreak++;
+        }
+      }
+
+      const deltaFromFirst = latest.e1 - first.e1;
+      const deltaFromPeak = latest.e1 - peak.e1;
+      const pctFromFirst = first.e1 > 0 ? Math.round((deltaFromFirst / first.e1) * 1000) / 10 : 0;
+
+      let histTtpWeek = null;
+      if (typeof window.apexCore?.computeLiftTimeToPeak === 'function') {
+        try {
+          const ttpRes = window.apexCore.computeLiftTimeToPeak(entry.baseName, entry.mods);
+          if (ttpRes && ttpRes.peakWeek) histTtpWeek = Number(ttpRes.peakWeek);
+        } catch (_) {}
+      }
+
+      let status = 'Holding';
+      let badge = 'bg-slate-800 text-slate-300 border-sub';
+      if (flatOrDownStreak >= 2 && deltaFromPeak <= 0) {
+        status = 'Past Peak';
+        badge = 'bg-rose-500/20 text-rose-300 border-rose-500/60';
+      } else if (latest.e1 >= peak.e1 && deltaFromFirst > 0) {
+        status = 'At Peak';
+        badge = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/60';
+      } else if (deltaFromFirst > 0) {
+        status = 'Climbing';
+        badge = 'bg-blue-500/20 text-blue-300 border-blue-500/60';
+      }
+
+      lifts.push({
+        variant: entry.variant,
+        baseName: entry.baseName,
+        tier: entry.tier,
+        sessionsCount: entry.sessions.length,
+        firstE1: first.e1,
+        peakE1: peak.e1,
+        peakWeek: peak.week,
+        latestE1: latest.e1,
+        latestWeek: latest.week,
+        deltaFromFirst,
+        deltaFromPeak,
+        pctFromFirst,
+        flatOrDownStreak,
+        histTtpWeek,
+        status,
+        badge
+      });
+    });
+
+    lifts.sort((a, b) => {
+      const tierRank = (t) => (t === 'Main' ? 0 : (t === 'Secondary' ? 1 : 2));
+      const tr = tierRank(a.tier) - tierRank(b.tier);
+      if (tr !== 0) return tr;
+      return b.sessionsCount - a.sessionsCount || b.deltaFromFirst - a.deltaFromFirst;
+    });
+
+    const pastPeakLifts = lifts.filter(l => l.status === 'Past Peak');
+    const climbingOrPeak = lifts.filter(l => l.status === 'At Peak' || l.status === 'Climbing');
+    const mainLifts = lifts.filter(l => l.tier === 'Main');
+    const mainPastPeak = mainLifts.filter(l => l.status === 'Past Peak');
+
+    let verdict = 'Building Baseline';
+    let verdictBadge = 'bg-slate-800 text-slate-300 border-sub';
+    let detail = 'Log at least 2 diagnostic sessions (RPE ≥ 7.0) per lift to map your Emerging Strategies peak curve.';
+
+    if (lifts.length > 0) {
+      if (pastPeakLifts.length >= 2 || (mainLifts.length > 0 && mainPastPeak.length >= Math.ceil(mainLifts.length / 2))) {
+        verdict = 'Past Peak — Pivot / Deload';
+        verdictBadge = 'bg-rose-500/20 text-rose-300 border-rose-500/60';
+        detail = `${pastPeakLifts.length} of ${lifts.length} tracked lifts have logged 2+ flat/down diagnostic sessions past peak. Consider a 1w Pivot or Deload.`;
+      } else if (climbingOrPeak.length > 0) {
+        verdict = 'Momentum Active — Keep Rolling';
+        verdictBadge = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/60';
+        detail = `${climbingOrPeak.length} of ${lifts.length} tracked lifts are climbing or at block peak. Extend the block until velocity/e1RM stalls.`;
+      } else {
+        verdict = 'Holding Steady';
+        verdictBadge = 'bg-blue-500/20 text-blue-300 border-blue-500/60';
+        detail = `Tracked lifts are holding steady in Week ${curWeek}. Watch next week's diagnostic sets for a breakout or stall.`;
+      }
+    }
+
+    const peakWeeks = lifts.map(l => l.peakWeek).filter(w => w > 0);
+    const blockPeakWeek = peakWeeks.length ? Math.round(peakWeeks.reduce((a, b) => a + b, 0) / peakWeeks.length) : curWeek;
+    const histTtps = lifts.map(l => l.histTtpWeek).filter(w => w > 0);
+    const avgHistTtp = histTtps.length ? Math.round((histTtps.reduce((a, b) => a + b, 0) / histTtps.length) * 10) / 10 : null;
+    const topGainers = [...lifts]
+      .filter(l => l.deltaFromFirst > 0)
+      .sort((a, b) => b.deltaFromFirst - a.deltaFromFirst)
+      .slice(0, 3)
+      .map(l => ({ lift: l.variant, delta: l.deltaFromFirst, peakE1: l.peakE1, peakWeek: l.peakWeek }));
+
+    return {
+      activePhase,
+      curWeek,
+      blockPeakWeek,
+      avgHistTtp,
+      verdict,
+      verdictBadge,
+      detail,
+      trackedCount: lifts.length,
+      pastPeakCount: pastPeakLifts.length,
+      climbingCount: climbingOrPeak.length,
+      lifts,
+      topGainers
+    };
+  }
+
     window.apexCore = {
       APP_VERSION,
       TODAY_YEAR,
@@ -4320,6 +4537,9 @@ function renderRpeMatrixTable(profile) {
       getLiftHistory,
       NON_DIAGNOSTIC_E1RM_SCHEMES,
       evaluateDiagnosticE1rm,
+      inferDupBucketFromScheme,
+      getLastLoggedDupBucket,
+      computeEmergingStrategiesSummary,
       getMicrocycleVolume,
       analyzeBlockTransition,
       normalizeSchemeName,

@@ -2608,6 +2608,12 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                               <button type="button" onclick="appActions.openQuickSwap(${exIdx})" class="text-accent underline font-bold text-[9px]">All Options &rarr;</button>
                             </div>
                             <div class="flex flex-wrap gap-1">
+                              ${!isBfrCard ? `
+                                <button type="button" onclick="appActions.switchMovementToBfr(${exIdx}, true)"
+                                  class="px-2 py-1 bg-teal-600/80 hover:bg-teal-500 text-white border border-teal-400/60 rounded-lg font-bold text-[9.5px] tactile">
+                                  ⚡ Switch to BFR (30-15-15-15)
+                                </button>
+                              ` : ''}
                               ${swapOpts.length ? swapOpts.map(opt => `
                                 <button type="button" onclick="appActions.applyQuickSwap(${exIdx}, '${String(opt.exercise).replace(/'/g, "\'")}', '${String(opt.category).replace(/'/g, "\'")}')"
                                   class="px-2 py-1 bg-card-sub hover:bg-blue-600 hover:text-white border border-sub rounded-lg text-slate-200 font-bold text-[9.5px] tactile">
@@ -2762,9 +2768,18 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
               </div>
             ` : ''}
             ${slot.adaptiveDup ? `
-              <div class="px-2 py-1 rounded-xl border text-[9px] font-mono font-bold flex items-center justify-between gap-1.5 ${slot.adaptiveDup.badge || 'bg-blue-500/20 text-blue-300 border-blue-500/50'}">
+              <button type="button" onclick="appActions.cycleSlotDupOverride(${i})" title="Tap to cycle Auto → Force → Hypertrophy → Speed for this movement"
+                class="w-full text-left px-2 py-1 rounded-xl border text-[9px] font-mono font-bold flex items-center justify-between gap-1.5 transition tactile hover:brightness-110 ${slot.adaptiveDup.badge || 'bg-blue-500/20 text-blue-300 border-blue-500/50'}">
                 <span class="truncate">✦ ${slot.adaptiveDup.reason}</span>
-                <span class="shrink-0 opacity-90">${slot.adaptiveDup.minRep}-${slot.adaptiveDup.maxRep}r</span>
+                <span class="shrink-0 opacity-90 flex items-center gap-1">${slot.adaptiveDup.minRep}-${slot.adaptiveDup.maxRep}r <span class="text-[8px] opacity-75">↻</span></span>
+              </button>
+            ` : ''}
+            ${(Number(slot.prevJointScore) >= 2 && slot.scheme !== 'BFR Occlusion (30-15-15-15)') ? `
+              <div class="px-2 py-1.5 rounded-xl border border-rose-500/50 flex items-center justify-between gap-2 text-[9px] font-mono" style="background: rgba(76, 5, 25, 0.4);">
+                <span class="text-rose-200 font-bold">Prev Joint: ${slot.prevJointScore}/3</span>
+                <button type="button" onclick="appActions.switchMovementToBfr(${i}, false)" class="px-2 py-0.5 bg-teal-600/80 hover:bg-teal-500 text-white rounded-lg font-bold text-[9px] tactile shrink-0">
+                  ⚡ Switch to BFR (30-15-15-15)
+                </button>
               </div>
             ` : ''}
 

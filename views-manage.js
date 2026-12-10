@@ -856,17 +856,44 @@
                     ` : ''}
                   </div>
                   ${(() => {
-                    if (!currentRealTimePos.block?.openEnded) return '';
-                    const mom = core.computeBlockMomentumSignal ? core.computeBlockMomentumSignal() : null;
-                    if (!mom || mom.verdict !== 'Consider Transition / Deload') return '';
+                    const es = core.computeEmergingStrategiesSummary ? core.computeEmergingStrategiesSummary() : null;
+                    const isEsBlock = Boolean(currentRealTimePos.block?.openEnded);
+                    if (!es || (!isEsBlock && es.trackedCount === 0)) return '';
+                    const isPastPeak = es.verdict.startsWith('Past Peak');
                     return `
-                      <div class="p-2.5 rounded-xl border border-rose-500/60 space-y-1.5 text-[10px]" style="background: rgba(76, 5, 25, 0.45);">
-                        <div class="text-rose-200 font-bold uppercase">Emerging Strategies: Peak / Stall Detected</div>
-                        <div class="text-slate-200">${mom.detail}</div>
-                        <div class="flex flex-wrap gap-1.5 pt-0.5">
-                          <button type="button" onclick="appActions.openBlockWizard()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[9.5px] tactile">Open Block Wizard</button>
-                          <button type="button" onclick="appActions.insertDeloadWeekNow()" class="px-2.5 py-1 bg-input border border-rose-500/60 text-rose-200 rounded-lg font-bold text-[9.5px] tactile">Insert 1w Deload</button>
+                      <div class="p-2.5 rounded-xl border ${isPastPeak ? 'border-rose-500/60' : 'border-sub'} space-y-2 text-[10px]" style="${isPastPeak ? 'background: rgba(76, 5, 25, 0.42);' : 'background: rgba(15, 23, 42, 0.55);'}">
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                          <div>
+                            <span class="text-[9.5px] font-bold uppercase ${isPastPeak ? 'text-rose-200' : 'text-accent'}">Emerging Strategies • Per-Lift Peak</span>
+                            <div class="text-[8.5px] text-slate-400">
+                              Week ${es.curWeek}${es.avgHistTtp ? ` • Hist Avg TTP: W${es.avgHistTtp}` : ''} • Diagnostic e1RM only (RPE ≥ 7.0)
+                            </div>
+                          </div>
+                          <span class="px-2 py-0.5 rounded-lg border text-[9px] font-bold ${es.verdictBadge}">${es.verdict}</span>
                         </div>
+
+                        ${es.lifts.length ? `
+                          <div class="space-y-1 max-h-40 overflow-y-auto pr-0.5">
+                            ${es.lifts.slice(0, 6).map(l => `
+                              <div class="bg-input/80 px-2 py-1.5 rounded-lg border border-sub/70 flex items-center justify-between gap-2 text-[9.5px]">
+                                <div class="min-w-0">
+                                  <div class="font-bold text-white truncate">${l.variant}</div>
+                                  <div class="text-[8.5px] text-slate-400">
+                                    Peak W${l.peakWeek}: <b class="text-slate-200">${l.peakE1}</b> → Cur: <b class="text-accent">${l.latestE1}</b> (${l.deltaFromFirst >= 0 ? '+' : ''}${l.deltaFromFirst} lbs)${l.histTtpWeek ? ` • TTP W${l.histTtpWeek}` : ''}
+                                  </div>
+                                </div>
+                                <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold shrink-0 ${l.badge}">${l.status === 'Past Peak' ? `Past Peak (${l.flatOrDownStreak}w)` : l.status}</span>
+                              </div>
+                            `).join('')}
+                          </div>
+                        ` : `<div class="text-[9.5px] text-slate-400">${es.detail}</div>`}
+
+                        ${isPastPeak ? `
+                          <div class="flex flex-wrap gap-1.5 pt-0.5">
+                            <button type="button" onclick="appActions.openBlockWizard()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-[9.5px] tactile">Open Block Wizard</button>
+                            <button type="button" onclick="appActions.insertDeloadWeekNow()" class="px-2.5 py-1 bg-input border border-rose-500/60 text-rose-200 rounded-lg font-bold text-[9.5px] tactile">Insert 1w Deload</button>
+                          </div>
+                        ` : ''}
                       </div>
                     `;
                   })()}
@@ -900,13 +927,19 @@
                   ${state.blockHistory.map(h => `
                     <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-start gap-2 text-[10px]">
                       <div class="min-w-0 flex-1 space-y-0.5">
-                        <div class="flex items-center gap-1.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
                           <span class="font-bold text-white">${h.phase === 'DUP' ? 'Adaptive DUP' : h.phase}</span>
-                          <span class="text-[9px] text-slate-400">(${h.weeks}w • Ended ${h.completedDate})</span>
+                          ${h.openEnded ? `<span class="text-[8px] px-1.5 py-0.2 rounded bg-emerald-950/70 border border-emerald-700/60 text-emerald-300 font-bold">ES</span>` : ''}
+                          <span class="text-[9px] text-slate-400">(${h.weeks}w${h.peakWeek ? ` • Peak W${h.peakWeek}` : ''} • Ended ${h.completedDate})</span>
                         </div>
                         <div class="text-[9px] text-slate-400">
-                          Ready: <b class="text-slate-200">${h.avgReadiness}%</b> • Load: <b class="text-pink-300">${h.avgFosterLoad} AU</b> • BW: <b class="${h.bwVelocity >= 0 ? 'text-teal-300' : 'text-amber-300'}">${h.bwVelocity > 0 ? '+' : ''}${h.bwVelocity} lbs/wk</b>
+                          Ready: <b class="text-slate-200">${h.avgReadiness}%</b> • Load: <b class="text-pink-300">${h.avgFosterLoad} AU</b>${h.avgAcwr ? ` • ACWR: <b class="text-accent">${h.avgAcwr}x</b>` : ''} • BW: <b class="${h.bwVelocity >= 0 ? 'text-teal-300' : 'text-amber-300'}">${h.bwVelocity > 0 ? '+' : ''}${h.bwVelocity} lbs/wk</b>
                         </div>
+                        ${(Array.isArray(h.topGainers) && h.topGainers.length) ? `
+                          <div class="flex flex-wrap gap-1 pt-0.5">
+                            ${h.topGainers.map(g => `<span class="px-1.5 py-0.2 rounded bg-emerald-950/50 border border-emerald-700/50 text-emerald-300 text-[8.5px] font-bold">+${g.delta} lbs ${g.lift}</span>`).join('')}
+                          </div>
+                        ` : ''}
                         ${h.notes ? `<div class="text-[9px] text-slate-400 italic truncate">${h.notes}</div>` : ''}
                       </div>
                       <button type="button" onclick="appActions.deleteBlockHistoryEntry('${h.id}')" class="text-slate-500 hover:text-rose-400 px-1 font-bold">✕</button>
