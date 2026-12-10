@@ -1005,8 +1005,18 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         state.keepScreenAwake = false;
         releaseWakeLock(false);
       }
-      state.screen = screen;
+      if (screen === 'about') {
+        state.systemGuideTab = 'system';
+        state.screen = 'guide';
+      } else {
+        state.screen = screen;
+      }
       state.drawerOpen = false;
+      safeRender();
+    },
+
+    setSystemGuideTab(tab) {
+      state.systemGuideTab = ['howto', 'faq', 'system'].includes(tab) ? tab : 'howto';
       safeRender();
     },
 

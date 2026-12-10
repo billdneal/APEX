@@ -1959,141 +1959,6 @@
         `;
       }
 
-      // 11. SYSTEM CODEX SCREEN (Neutral Concepts & 1RM Math Breakdown)
-      else if (state.screen === 'about') {
-        const phasesList = alphaSort(availablePhases).map(ph => `
-          <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-            <div class="text-xs font-bold text-white flex justify-between items-center">
-              <span>${ph}</span>
-              ${currentRealTimePos.phase === ph ? `<span class="text-[8px] bg-blue-600 text-white px-2 py-0.5 rounded-md font-black">CURRENT</span>` : ''}
-            </div>
-            <p class="text-[10px] text-slate-400 leading-relaxed">${phaseDescriptions[ph] || 'Mesocycle training block'}</p>
-          </div>
-        `).join('');
-
-        const hSchemesList = alphaSort(hypertrophySchemes).map(s => `
-          <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
-            <span class="text-xs font-bold text-accent">${s}</span>
-            <p class="text-[10px] text-slate-400 leading-tight">${schemeDescriptions[s] || 'Autoregulated training prescription'}</p>
-          </div>
-        `).join('');
-
-        const sSchemesList = alphaSort(strengthSchemes).map(s => `
-          <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
-            <span class="text-xs font-bold text-indigo-400">${s}</span>
-            <p class="text-[10px] text-slate-400 leading-tight">${schemeDescriptions[s] || 'Autoregulated training prescription'}</p>
-          </div>
-        `).join('');
-
-        html += `
-          <main class="flex-1 min-h-0 overflow-y-auto space-y-3.5 w-full pr-0.5" onclick="appActions.closeCardMenu()">
-            <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono w-full">
-              <span class="flex items-center gap-1.5">
-  <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>
-  System</span>
-              <button type="button" onclick="appActions.navigate('calendar', event)" class="text-slate-400 hover:text-white underline">Calendar</button>
-            </div>
-
-            <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2 font-mono text-xs shadow-md">
-              <span class="text-[10px] text-accent font-bold uppercase">Technical Integrity Heuristic (80% Execution Rule)</span>
-              <p class="text-[10px] text-slate-300 leading-relaxed">
-                Rate perceived exertion based on the hardest positional deviation rather than mere bar completion. If lumbar flexion occurs, bar velocity abruptly stalls, or knees collapse inward, the repetition has reached technical failure. Grade sets based on technical integrity to safeguard connective tissue and preserve accurate e1RM metrics.
-              </p>
-            </div>
-
-            <!-- 1RM Mathematical Prediction Models -->
-            <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
-              <span class="text-[10px] text-accent font-bold uppercase">1RM Prediction Mathematical Models</span>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
-                <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                  <div class="text-xs font-bold text-accent">APEX RPE Engine</div>
-                  <div class="text-[9px] text-slate-300 font-mono">Formula: % = 100 - (Reps - 1 + RIR) &times; 2.15</div>
-                  <p class="text-[10px] text-slate-400 leading-relaxed">
-                    A multi-point autoregulated table correlating Reps In Reserve (10.0 - RPE) directly with neurological motor unit recruitment. Most accurate across all rep ranges.
-                  </p>
-                </div>
-                <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                  <div class="text-xs font-bold text-blue-400">Epley Formula (1985)</div>
-                  <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = Weight &times; (1 + Reps / 30)</div>
-                  <p class="text-[10px] text-slate-400 leading-relaxed">
-                    The international competitive standard for powerlifting. Assumes a linear 3.33% strength drop per repetition; optimal between 1 and 10 reps.
-                  </p>
-                </div>
-                <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                  <div class="text-xs font-bold text-indigo-400">Brzycki Formula (1993)</div>
-                  <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = Weight &times; (36 / (37 - Reps))</div>
-                  <p class="text-[10px] text-slate-400 leading-relaxed">
-                    Slightly more conservative than Epley on intermediate rep ranges. Highly reliable between 3 and 8 reps; caps asymptote at 36 reps.
-                  </p>
-                </div>
-                <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
-                  <div class="text-xs font-bold text-emerald-400">Wathan Formula (1994)</div>
-                  <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = (100 &times; W) / (48.8 + 53.8 &times; e^(-0.075 &times; Reps))</div>
-                  <p class="text-[10px] text-slate-400 leading-relaxed">
-                    Exponential decay function preventing 1RM overestimation during high-repetition metabolic endurance efforts (>10 reps).
-                  </p>
-                </div>
-                <div class="bg-input p-3 rounded-2xl border border-sub space-y-1 md:col-span-2">
-                  <div class="text-xs font-bold style="color: var(--accent-primary)"">Lombardi Power Law (1989)</div>
-                  <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = Weight &times; Reps^0.10</div>
-                  <p class="text-[10px] text-slate-400 leading-relaxed">
-                    Non-linear geometric power function. Provides a gentle decay curve that models fatigue resistance on high mechanical tension efforts.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
-              <span class="text-[10px] text-accent font-bold uppercase">Tension Continuum & Rep Range Architecture</span>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
-                <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
-                  <div class="text-xs font-bold text-indigo-300">1 - 5 Reps (High Tension / Neural)</div>
-                  <p class="text-[9px] text-slate-400 leading-tight">
-                    &gt;85% 1RM. High-threshold motor unit recruitment and maximal rate coding. Pure strength and myofibrillar force development with minimal intra-set metabolic waste.
-                  </p>
-                </div>
-                <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
-                  <div class="text-xs font-bold text-accent">6 - 12 Reps (Hypertrophic Optimal)</div>
-                  <p class="text-[9px] text-slate-400 leading-tight">
-                    70-82% 1RM. Optimal balance between mechanical tension, effective repetition volume, and manageable joint shear. High stimulus-to-fatigue ratio across compound lifts.
-                  </p>
-                </div>
-                <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
-                  <div class="text-xs font-bold text-emerald-300">12 - 20+ Reps (Metabolic Accumulation)</div>
-                  <p class="text-[9px] text-slate-400 leading-tight">
-                    50-68% 1RM. Traps metabolic byproducts (lactate, H+), causing cellular swelling and sarcoplasmic expansion. Ideal for calves, arms, and trunk without axial fatigue.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2 font-mono text-xs shadow-md">
-              <span class="text-[10px] text-accent font-bold uppercase">Autoregulated Overload & Fatigue Stop Architecture</span>
-              <ul class="text-[10px] text-slate-400 space-y-1 list-disc pl-4 pt-1">
-                <li><b>Double Progression</b>: Work within phase rep range at a fixed load. Step up weight and reset reps when the ceiling is reached (supports independent per-set progression and back-off wave loading).</li>
-                <li><b>Autoregulated Load Drops & RPE Stops</b>: Ramp to top intensity (e.g. 4@8.0 or 6@9.0). Calculate down sets as a strict percentage reduction (-5% to -14%) or repeat until RPE 9.0 is hit.</li>
-                <li><b>Non-Specific GPP Work Capacity</b>: Dedicated 20-30 minute circuits (loaded carries, sled medleys, core, arms) 1-2 times weekly to promote systemic recovery and work capacity without competing with axial spinal recovery.</li>
-              </ul>
-            </div>
-
-            <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
-              <span class="text-[10px] text-accent font-bold uppercase">Mesocycle Periodization Blocks</span>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${phasesList}</div>
-            </div>
-
-            <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
-              <span class="text-[10px] text-accent font-bold uppercase">Hypertrophy & Metabolic Density Schemes (${hypertrophySchemes.length})</span>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${hSchemesList}</div>
-            </div>
-
-            <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
-              <span class="text-[10px] text-indigo-400 font-bold uppercase">Strength, Force & Neuromuscular Schemes (${strengthSchemes.length})</span>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${sSchemesList}</div>
-            </div>
-          </main>
-        `;
-      }
-
       // 12. PROGRAM LIBRARY SCREEN
       else if (state.screen === 'library') {
         const selectedProg = programPresets.find(p => p.id === state.selectedProgramId) || programPresets[0] || { splits: { 4: {} }, macro: [] };
@@ -2260,95 +2125,359 @@
         `;
       }
 
-// 15. USER GUIDE SCREEN
-      else if (state.screen === 'guide') {
+      // 15. UNIFIED SYSTEM & GUIDE HUB (How to Use | FAQ | System & Math)
+      else if (state.screen === 'guide' || state.screen === 'about') {
+        const activeGuideTab = state.systemGuideTab || (state.screen === 'about' ? 'system' : 'howto');
+
+        const phasesList = alphaSort(availablePhases).map(ph => `
+          <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
+            <div class="text-xs font-bold text-white flex justify-between items-center">
+              <span>${ph === 'DUP' ? 'Adaptive DUP' : ph}</span>
+              ${currentRealTimePos.phase === ph ? `<span class="text-[8px] bg-blue-600 text-white px-2 py-0.5 rounded-md font-black">CURRENT</span>` : ''}
+            </div>
+            <p class="text-[10px] text-slate-400 leading-relaxed">${phaseDescriptions[ph] || 'Mesocycle training block'}</p>
+          </div>
+        `).join('');
+
+        const hSchemesList = alphaSort(hypertrophySchemes).map(s => `
+          <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+            <span class="text-xs font-bold text-accent">${s}</span>
+            <p class="text-[10px] text-slate-400 leading-tight">${schemeDescriptions[s] || 'Autoregulated training prescription'}</p>
+          </div>
+        `).join('');
+
+        const sSchemesList = alphaSort(strengthSchemes).map(s => `
+          <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+            <span class="text-xs font-bold text-indigo-400">${s}</span>
+            <p class="text-[10px] text-slate-400 leading-tight">${schemeDescriptions[s] || 'Autoregulated training prescription'}</p>
+          </div>
+        `).join('');
+
         html += `
           <main class="flex-1 min-h-0 overflow-y-auto space-y-3.5 w-full pr-0.5" onclick="appActions.closeCardMenu()">
             <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono w-full">
               <span class="flex items-center gap-1.5">
-                <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                APEX User Guide
+                <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>
+                System &amp; Guide
               </span>
               <button type="button" onclick="appActions.navigate('calendar', event)" class="text-slate-400 hover:text-white underline">Calendar</button>
             </div>
 
-            <!-- Overview Banner -->
-            <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-1.5 font-mono text-xs shadow-sm">
-              <span class="text-[10px] text-accent font-bold uppercase tracking-wider">System Overview</span>
-              <p class="text-[10px] text-slate-300 leading-relaxed">
-                APEX is an autoregulated periodization engine designed to prescribe loads, manage systemic fatigue, and decay rep targets across training mesocycles. Tap any topic below for quick operational guidelines.
-              </p>
+            <!-- 3-Tab Segmented Switcher -->
+            <div class="grid grid-cols-3 gap-1.5 p-1 bg-input rounded-2xl border border-sub font-mono text-xs w-full">
+              <button type="button" onclick="appActions.setSystemGuideTab('howto')" class="py-2 rounded-xl font-bold transition tactile ${activeGuideTab === 'howto' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">
+                How to Use
+              </button>
+              <button type="button" onclick="appActions.setSystemGuideTab('faq')" class="py-2 rounded-xl font-bold transition tactile ${activeGuideTab === 'faq' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">
+                FAQ
+              </button>
+              <button type="button" onclick="appActions.setSystemGuideTab('system')" class="py-2 rounded-xl font-bold transition tactile ${activeGuideTab === 'system' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">
+                System &amp; Math
+              </button>
             </div>
 
-            <div class="space-y-2.5 font-mono text-xs">
-              
-              <!-- Topic 1: Mesocycles & Block Periodization -->
-              <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
-                <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
-                  <span class="flex items-center gap-2">
-                    <span class="text-accent">01.</span>
-                    <span>Mesocycles & Block Periodization</span>
-                  </span>
-                  <span class="text-accent group-open:rotate-90 transition-transform">▸</span>
-                </summary>
-                <div class="pt-2 text-slate-300 text-[11px] leading-relaxed space-y-2 border-t border-sub/50 mt-2.5">
-                  <p>• <b>Timeline Anchor:</b> Set your start date in the Training Blocks. APEX calculates the active week (W1 intro through W3 overload) automatically based on calendar dates.</p>
-                  <p>• <b>Linear Rep Decay:</b> The Phase Rep Matrix governs rep targets week to week. Across a 3-week block, targets naturally decay from high-rep ceilings down to low-rep floors for Main and Secondary compound movements.</p>
-                  <p>• <b>Transition Wizard:</b> At the end of a mesocycle, launch the Wizard from the Mesocycle screen. It audits completed set volumes against landmark thresholds (MEV/MAV/MRV), calculates muscle fatigue, and blends tested grounding e1RMs into your new baseline anchor.</p>
+            ${activeGuideTab === 'howto' ? `
+              <!-- TAB 1: HOW TO USE -->
+              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 font-mono text-xs shadow-sm">
+                <div class="flex justify-between items-center">
+                  <span class="text-[10px] text-accent font-bold uppercase tracking-wider">Daily &amp; Weekly Workflow</span>
+                  <span class="text-[9px] text-slate-400">${window.apexCore?.APP_VERSION || ''}</span>
                 </div>
-              </details>
-
-              <!-- Topic 2: Daily Staging & Readiness -->
-              <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
-                <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
-                  <span class="flex items-center gap-2">
-                    <span class="text-accent">02.</span>
-                    <span>Daily Staging & Readiness</span>
-                  </span>
-                  <span class="text-accent group-open:rotate-90 transition-transform">▸</span>
-                </summary>
-                <div class="pt-2 text-slate-300 text-[11px] leading-relaxed space-y-2 border-t border-sub/50 mt-2.5">
-                  <p>• <b>Readiness Check-In:</b> Logging morning bodyweight and rating the 7 physiological markers generates a rolling 3-day readiness score (Primed, Optimal, Guarded, Fatigued).</p>
-                  <p>• <b>Staging Screen:</b> Selecting a date lets you preview planned movements, customize rep schemes, and inspect planned session strain against your recovery ceiling before heading onto the floor.</p>
-                  <p>• <b>Top Single (1@8):</b> Enabling the top single toggle injects an un-fatigued neural primer set prior to working volume to gauge true daily neuromuscular readiness.</p>
+                <div class="space-y-2 text-[10.5px] text-slate-300 leading-relaxed">
+                  <div class="bg-input/80 p-2.5 rounded-xl border border-sub flex gap-2.5 items-start">
+                    <span class="w-5 h-5 rounded-lg bg-blue-600/30 border border-blue-500/50 text-accent font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                    <div><b class="text-white">Morning Weigh-In &amp; Readiness:</b> Tap today on the Calendar (or the top quick-launch bar) to log morning bodyweight and complete the 7-point Readiness intake. Optional muscle-specific soreness pinpoints refine Adaptive DUP and Block Review.</div>
+                  </div>
+                  <div class="bg-input/80 p-2.5 rounded-xl border border-sub flex gap-2.5 items-start">
+                    <span class="w-5 h-5 rounded-lg bg-blue-600/30 border border-blue-500/50 text-accent font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                    <div><b class="text-white">Stage Your Session:</b> Review your split, check Planned Workout Fatigue vs. your recovery ceiling, and adjust schemes or 1@8 primers. In <b>Adaptive DUP</b>, tap any card's <span class="text-accent font-bold">✦</span> pill to cycle <code class="text-white">Auto → Force → Hyp → Speed</code> for that lift alone.</div>
+                  </div>
+                  <div class="bg-input/80 p-2.5 rounded-xl border border-sub flex gap-2.5 items-start">
+                    <span class="w-5 h-5 rounded-lg bg-blue-600/30 border border-blue-500/50 text-accent font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+                    <div><b class="text-white">Execute on the Floor:</b> Log weight, reps, and discrete 0.5 RPE, then tap <b>Log</b>. Rest countdowns auto-fire (30s for BFR, 15s for Superset transitions). Use <b>Ghost Pacer</b> to track 90-day and All-Time rep-zone benchmarks live.</div>
+                  </div>
+                  <div class="bg-input/80 p-2.5 rounded-xl border border-sub flex gap-2.5 items-start">
+                    <span class="w-5 h-5 rounded-lg bg-blue-600/30 border border-blue-500/50 text-accent font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">4</span>
+                    <div><b class="text-white">Finish &amp; Sync:</b> Tap <b>Finish Session</b>, confirm duration and session RPE (sRPE) to feed ACWR &amp; Foster Load, and save. Edits batch-sync automatically to Supabase across devices.</div>
+                  </div>
+                  <div class="bg-input/80 p-2.5 rounded-xl border border-sub flex gap-2.5 items-start">
+                    <span class="w-5 h-5 rounded-lg bg-blue-600/30 border border-blue-500/50 text-accent font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">5</span>
+                    <div><b class="text-white">Review Blocks &amp; Emerging Strategies:</b> Track per-lift Peak Week vs. Current e1RM in <b>Training Blocks</b>. When 2+ lifts stall past peak (or a fixed block ends), run the <b>Block Review &amp; Transition Wizard</b> to blend anchors, apply volume deltas, and archive what worked.</div>
+                  </div>
                 </div>
-              </details>
+              </div>
 
-              <!-- Topic 3: Active Workout Logger -->
-              <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
-                <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
-                  <span class="flex items-center gap-2">
-                    <span class="text-accent">03.</span>
-                    <span>Active Workout Logger & Set Controls</span>
-                  </span>
-                  <span class="text-accent group-open:rotate-90 transition-transform">▸</span>
-                </summary>
-                <div class="pt-2 text-slate-300 text-[11px] leading-relaxed space-y-2 border-t border-sub/50 mt-2.5">
-                  <p>• <b>Prescriptions:</b> Set targets read as <code>[Load]x[Reps]r @[Target RPE]</code>. Enter actual weight, reps completed, and actual RPE in discrete 0.5 increments, then tap ✓ to log.</p>
-                  <p>• <b>Inline Load Calculator (⚡ Bolt Icon):</b> Tapping the bolt on any exercise card opens the load drawer to reverse-calculate e1RMs, inspect past lift performances, or project target weights directly onto open sets.</p>
-                  <p>• <b>Calibration Set (🔥):</b> Flags a top working set to push to @9.0. If you outperform your current anchor, it writes a new e1RM baseline into the system.</p>
-                  <p>• <b>Skip Back-Offs (⚡):</b> Truncates remaining down-sets if systemic fatigue spikes or time runs short.</p>
-                  <p>• <b>Fatigue Safeguard:</b> If an actual set overshoots target RPE by ≥1.0, APEX trips an overshoot warning with a one-tap <code>-5%</code> load reduction button.</p>
+              <!-- Floor Controls Legend -->
+              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 font-mono text-xs shadow-sm">
+                <span class="text-[10px] text-accent font-bold uppercase tracking-wider">Active Logger Controls Legend</span>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-[10px]">
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-white">⚡ Bolt Icon (Inline Load Calc)</div>
+                    <div class="text-slate-400">Reverse-calculate e1RM, switch RPE vs. direct %, inspect last 10 sessions, and apply targets directly to open sets.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-white">Tap Target Prescription</div>
+                    <div class="text-slate-400">Tap any set's <code class="text-accent">Load×Reps @RPE</code> target to tweak that set or scale all remaining open sets inline.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-white">🔥 Calibration Set (@9.0) &amp; ⚡ Skip Back-offs</div>
+                    <div class="text-slate-400">Main-lift toggles to push a top grounding set to @9.0 or trim remaining down-sets when short on time or recovery.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-white">Joint Discomfort (0–3) &amp; 1-Tap BFR</div>
+                    <div class="text-slate-400">Flagging <code class="text-rose-300">2 Nag</code> or <code class="text-rose-300">3 Sharp</code> unlocks <b>⚡ Switch to BFR (30-15-15-15)</b> or same-muscle <b>Quick Swap</b>.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-white">Superset Link ↑ &amp; Awake Toggle</div>
+                    <div class="text-slate-400">Link adjacent movements via the ⋮ menu (15s transition timer) and tap <b>Awake</b> in the sticky header to keep your screen on.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-white">Desktop Shortcuts</div>
+                    <div class="text-slate-400">Press <code class="text-accent">Ctrl/Cmd + K</code> anywhere for Quick Jump, or <code class="text-accent">Enter</code> on the Logger to log the next open set.</div>
+                  </div>
                 </div>
-              </details>
+              </div>
 
-              <!-- Topic 4: Tiers, Schemes & Microcycles -->
-              <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
-                <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
-                  <span class="flex items-center gap-2">
-                    <span class="text-accent">04.</span>
-                    <span>Tiers, Schemes & Microcycle Blueprints</span>
-                  </span>
-                  <span class="text-accent group-open:rotate-90 transition-transform">▸</span>
-                </summary>
-                <div class="pt-2 text-slate-300 text-[11px] leading-relaxed space-y-2 border-t border-sub/50 mt-2.5">
-                  <p>• <b>Movement Tiers:</b> <code>Main</code> receives primary compound loading with full periodization and grounding controls; <code>Secondary</code> receives supplemental compound volume; <code>Assistance</code> receives accessory hypertrophy rep windows.</p>
-                  <p>• <b>GPP Session Mode:</b> Tapping the GPP button in the Weekly Splits instantly switches all movement slots in a blueprint to Assistance tier.</p>
-                  <p>• <b>Rep Scheme Builder:</b> Configure working set counts, down-set drops, cluster intra-set rests, and RPE ramps globally or scoped strictly to specific phases.</p>
+              <!-- Key Modules Quick Overview -->
+              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 font-mono text-xs shadow-sm">
+                <span class="text-[10px] text-accent font-bold uppercase tracking-wider">Integrated Engine Modules</span>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-[10px]">
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-accent">Emerging Strategies (∞ ES) &amp; Adaptive DUP</div>
+                    <div class="text-slate-400">Run blocks open-ended until diagnostic e1RMs peak, while Adaptive DUP rotates Force, Hypertrophy, and Speed schemes using readiness, ACWR, and prior-session memory.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-emerald-300">Nutrition &amp; Adaptive TDEE</div>
+                    <div class="text-slate-400">Log meals and weigh-ins to estimate real-world TDEE; calorie surplus/deficit velocity automatically scales your MAV/MRV volume landmarks.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-indigo-300">✦ AI Performance Coach</div>
+                    <div class="text-slate-400">Reads your active block, ACWR, joint watchlist, recent logs, and profile constraints to give grounded training and programming feedback.</div>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-0.5">
+                    <div class="font-bold text-slate-200">Exercise Catalog &amp; Gym Inventory</div>
+                    <div class="text-slate-400">Customize movements, per-exercise muscle weights, rep overrides, DB caps, 2:1 cable pulley ratios, and specialty bar tare weights.</div>
+                  </div>
                 </div>
-              </details>
+              </div>
+            ` : activeGuideTab === 'faq' ? `
+              <!-- TAB 2: FAQ -->
+              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-1 font-mono text-xs shadow-sm">
+                <span class="text-[10px] text-accent font-bold uppercase tracking-wider">Frequently Asked Questions</span>
+                <p class="text-[10px] text-slate-400">Plain-English answers to how APEX handles telemetry, autoregulation, sync, and data cleanup.</p>
+              </div>
 
-            </div>
+              <div class="space-y-2 font-mono text-xs">
+                <details open class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>Why are Dynamic Effort, BFR, Density, or Deload sets excluded from e1RM charts?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    Low-RPE speed work (e.g. 60–70% Dynamic Effort), BFR occlusion, Density Blocks, and Deloads do not reflect true maximal strength. APEX applies a <b>Diagnostic e1RM Gate (RPE ≥ 7.0)</b> so those sessions still count toward tonnage, volume landmarks, and ACWR without causing fake drops on your e1RM chart or Emerging Strategies stall detector.
+                  </div>
+                </details>
+
+                <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>When should I end an open-ended Emerging Strategies (ES) block?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    Toggle <b>∞ ES</b> on your active block in <b>Training Blocks</b>. APEX tracks each lift's diagnostic e1RM week over week alongside your historical <b>Time-to-Peak (TTP)</b>. Keep rolling while lifts are <b>Climbing</b> or <b>At Peak</b>; once 2+ lifts (or half your Main lifts) log 2 consecutive flat/down diagnostic weeks (<b>Past Peak</b>), use the <b>Block Wizard</b> or insert a 1-week Deload/Pivot.
+                  </div>
+                </details>
+
+                <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>How does Adaptive DUP pick schemes—and can I override a single lift?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    In <b>Adaptive DUP</b> phase, APEX inspects your 3-day rolling readiness, ACWR workload ratio, localized soreness, and joint flags to route each movement into <b>Force</b>, <b>Hypertrophy</b>, or <b>Speed/High-SFR</b>—and uses <b>Sticky Rotation Memory</b> to avoid repeating the exact same bucket back-to-back unless fatigue forces a pullback. To override one lift on Staging, tap its <b class="text-accent">✦</b> pill to cycle <code class="text-white">Auto → Force → Hyp → Speed</code>.
+                  </div>
+                </details>
+
+                <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>What should I do if a joint starts nagging mid-workout?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    Tap <b>2 Nag</b> or <b>3 Sharp</b> on the card's Joint Discomfort bar. APEX immediately surfaces <b>⚡ Switch to BFR (30-15-15-15)</b> (drops open sets to 27.5% e1RM with a 30s countdown timer) plus same-muscle <b>Quick Swap</b> alternatives scaled to their own anchors. Any lift flagged ≥ 2/3 also appears on your 30-day <b>Athlete Profile</b> watchlist and triggers a BFR shortcut the next time you stage it.
+                  </div>
+                </details>
+
+                <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>How do I merge split lift variants or clean up 0-log entries?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    Go to <b>Preferences → Merge Lift Variants</b>, pick the old variant in <b>From</b> and your canonical lift in <b>Into</b>, and tap <b>Merge Variant History &amp; Sync</b>. It rewrites all logs, templates, PRs, and anchors and overwrites Supabase cleanly. Then run <b>Data Health Check → Auto-Repair &amp; Sync</b> to prune any leftover 0-log orphan anchors without touching your Exercise Catalog.
+                  </div>
+                </details>
+
+                <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>What if I mis-log a set or trigger an accidental PR?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    Just edit the weight, reps, or RPE right on the logged row—APEX automatically recalculates your session peak e1RM and rolls back the PR badge and PR Ledger if the corrected value falls below your previous record. Deleting a set also pops a 5-second <b>Undo</b> toast.
+                  </div>
+                </details>
+
+                <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>How do Offline Mode and Supabase Cloud Sync work?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    APEX saves every tap locally first so it works with zero reception in a basement gym. When signed into Supabase, edits batch-sync after a short debounce and push immediately when you background the app or finish a session. Tap the top-right <b>Synced</b> pill anytime to inspect pending edits or force a manual push/pull.
+                  </div>
+                </details>
+
+                <details class="bg-card-sub rounded-2xl border border-sub p-3 cursor-pointer group shadow-sm">
+                  <summary class="font-bold text-white text-xs flex justify-between items-center select-none">
+                    <span>How can I customize my RPE chart or progression protocols?</span>
+                    <span class="text-accent group-open:rotate-90 transition-transform ml-2 shrink-0">▸</span>
+                  </summary>
+                  <div class="pt-2 text-slate-300 text-[10.5px] leading-relaxed border-t border-sub/50 mt-2">
+                    Open <b>Analytics → Tools</b> to edit or auto-fit a personal RPE curve from your logged 6–20 rep sets. Open <b>Progression Protocols</b> to tune set counts, load drops, rest timers, or create custom protocols—either globally or scoped to a single training phase.
+                  </div>
+                </details>
+              </div>
+            ` : `
+              <!-- TAB 3: SYSTEM & MATH -->
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-accent font-bold uppercase">Technical Integrity Heuristic (80% Execution Rule)</span>
+                <p class="text-[10px] text-slate-300 leading-relaxed">
+                  Rate perceived exertion based on the hardest positional deviation rather than mere bar completion. If lumbar flexion occurs, bar velocity abruptly stalls, or knees collapse inward, the repetition has reached technical failure. Grade sets based on technical integrity to safeguard connective tissue and preserve accurate e1RM metrics.
+                </p>
+              </div>
+
+              <!-- 1RM Mathematical Prediction Models -->
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-accent font-bold uppercase">1RM Prediction Mathematical Models</span>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                  <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-accent">APEX RPE Engine</div>
+                    <div class="text-[9px] text-slate-300 font-mono">Formula: % = 100 - (Reps - 1 + RIR) &times; 2.15</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Multi-point autoregulated table correlating Reps In Reserve (10.0 - RPE) directly with neurological motor unit recruitment. Most accurate across all rep ranges.
+                    </p>
+                  </div>
+                  <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-blue-400">Epley Formula (1985)</div>
+                    <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = Weight &times; (1 + Reps / 30)</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Competitive standard for powerlifting. Assumes a linear 3.33% strength drop per repetition; optimal between 1 and 10 reps.
+                    </p>
+                  </div>
+                  <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-indigo-400">Brzycki Formula (1993)</div>
+                    <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = Weight &times; (36 / (37 - Reps))</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Slightly more conservative than Epley on intermediate rep ranges. Highly reliable between 3 and 8 reps; caps asymptote at 36 reps.
+                    </p>
+                  </div>
+                  <div class="bg-input p-3 rounded-2xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-emerald-400">Wathan Formula (1994)</div>
+                    <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = (100 &times; W) / (48.8 + 53.8 &times; e^(-0.075 &times; Reps))</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Exponential decay function preventing 1RM overestimation during high-repetition metabolic endurance efforts (&gt;10 reps).
+                    </p>
+                  </div>
+                  <div class="bg-input p-3 rounded-2xl border border-sub space-y-1 md:col-span-2">
+                    <div class="text-xs font-bold text-accent">Lombardi Power Law (1989)</div>
+                    <div class="text-[9px] text-slate-300 font-mono">Formula: 1RM = Weight &times; Reps^0.10</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Non-linear geometric power function. Provides a gentle decay curve that models fatigue resistance on high mechanical tension efforts.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Telemetry Guardrails: Diagnostic e1RM, ACWR, Landmarks & TDEE -->
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-accent font-bold uppercase">Telemetry Guardrails, Workload &amp; Energy Scaling</span>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-emerald-300">Diagnostic e1RM Gate</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Charts, TTP, and Emerging Strategies peak tracking require completed sets at <b>RPE ≥ 7.0</b> and automatically exclude Deload, Recovery, Dynamic Effort, BFR, Density, and 3/7 Ladder sessions.
+                    </p>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-pink-300">ACWR (Foster Load = Duration &times; sRPE)</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Compares 7-day Acute Load to 28-day Chronic Load. <b>0.80–1.30x</b> is the productive sweet spot; <b>&gt;1.35x</b> trips the Systemic Fatigue Alert and biases Adaptive DUP toward Speed / High-SFR work.
+                    </p>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-accent">Volume Landmarks (MV / MEV / MAV / MRV)</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Tracks weekly fractional sets per muscle group (primary 1.0&times;, synergist 0.5–0.75&times;). Supports both Raw Sets and RPE-weighted Effective Sets in Analytics → Volume.
+                    </p>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-teal-300">Adaptive TDEE &amp; Calorie-Aware Volume</div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                      Blends 21-day caloric intake with bodyweight trend (3,500 kcal/lb) to estimate live TDEE and automatically trims upper MAV/MRV ceilings during sustained deficits.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-accent font-bold uppercase">Tension Continuum &amp; Rep Range Architecture</span>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-indigo-300">1 - 5 Reps (High Tension / Neural)</div>
+                    <p class="text-[9px] text-slate-400 leading-tight">
+                      &gt;85% 1RM. High-threshold motor unit recruitment and maximal rate coding. Pure strength and myofibrillar force development with minimal intra-set metabolic waste.
+                    </p>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-accent">6 - 12 Reps (Hypertrophic Optimal)</div>
+                    <p class="text-[9px] text-slate-400 leading-tight">
+                      70-82% 1RM. Optimal balance between mechanical tension, effective repetition volume, and manageable joint shear. High stimulus-to-fatigue ratio across compound lifts.
+                    </p>
+                  </div>
+                  <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1">
+                    <div class="text-xs font-bold text-emerald-300">12 - 20+ Reps (Metabolic Accumulation)</div>
+                    <p class="text-[9px] text-slate-400 leading-tight">
+                      50-68% 1RM. Traps metabolic byproducts (lactate, H+), causing cellular swelling and sarcoplasmic expansion. Ideal for calves, arms, and trunk without axial fatigue.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-accent font-bold uppercase">Autoregulated Overload &amp; Fatigue Stop Architecture</span>
+                <ul class="text-[10px] text-slate-400 space-y-1 list-disc pl-4 pt-1">
+                  <li><b>Double Progression</b>: Work within phase rep range at a fixed load. Step up weight and reset reps when the ceiling is reached (supports independent per-set progression and back-off wave loading).</li>
+                  <li><b>Autoregulated Load Drops &amp; RPE Stops</b>: Ramp to top intensity (e.g. 4@8.0 or 6@9.0). Calculate down sets as a strict percentage reduction (-5% to -14%) or repeat until RPE 9.0 is hit.</li>
+                  <li><b>Non-Specific GPP Work Capacity</b>: Dedicated 20-30 minute circuits (loaded carries, sled medleys, core, arms) 1-2 times weekly to promote systemic recovery and work capacity without competing with axial spinal recovery.</li>
+                </ul>
+              </div>
+
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-accent font-bold uppercase">Mesocycle Periodization Blocks</span>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${phasesList}</div>
+              </div>
+
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-accent font-bold uppercase">Hypertrophy &amp; Metabolic Density Schemes (${hypertrophySchemes.length})</span>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${hSchemesList}</div>
+              </div>
+
+              <div class="p-3.5 bg-card-sub rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
+                <span class="text-[10px] text-indigo-400 font-bold uppercase">Strength, Force &amp; Neuromuscular Schemes (${strengthSchemes.length})</span>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${sSchemesList}</div>
+              </div>
+            `}
           </main>
         `;
       }
