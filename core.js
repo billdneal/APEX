@@ -13,7 +13,7 @@
 
 (function() {
   try {
-    const APP_VERSION = 'v5.3.5-PWA';
+    const APP_VERSION = 'v5.0.5-PWA';
     const now = new Date();
     const TODAY_YEAR = now.getFullYear();
     const TODAY_MONTH = now.getMonth();
@@ -4158,15 +4158,28 @@ function renderRpeMatrixTable(profile) {
       }
     });
 
-    // 2. Scan e1rms & anchorE1rms for invalid or 0-log orphaned modifier variants
+    // 2. Scan e1rms & anchorE1rms for invalid or 0-log orphaned variants/legacy names
     const { sigs: activeVariantSigs, parseKeySig } = getReferencedVariantSigSet();
+    const catalogNames = new Set();
+    Object.values(state.exercises || {}).forEach(list => {
+      if (Array.isArray(list)) list.forEach(n => {
+        const clean = String(n || '').trim().toLowerCase();
+        if (clean) catalogNames.add(clean);
+      });
+    });
+    const isOrphanAnchor = (k) => {
+      const trimmed = String(k || '').trim();
+      if (!trimmed) return false;
+      if (activeVariantSigs.has(parseKeySig(trimmed))) return false;
+      return trimmed.includes(' [') || !catalogNames.has(trimmed.toLowerCase());
+    };
     const orphanKeysSeen = new Set();
     [state.e1rms, state.anchorE1rms].forEach(mapObj => {
       if (!mapObj || typeof mapObj !== 'object') return;
       Object.entries(mapObj).forEach(([k, v]) => {
         if (!String(k || '').trim() || isNaN(Number(v)) || Number(v) <= 0) {
           badAnchors++;
-        } else if (k.includes(' [') && !activeVariantSigs.has(parseKeySig(k))) {
+        } else if (isOrphanAnchor(k)) {
           orphanKeysSeen.add(k);
         }
       });
@@ -4245,15 +4258,23 @@ function renderRpeMatrixTable(profile) {
       });
     });
 
-    // 3. Prune invalid anchors & 0-log orphaned modifier variants
+    // 3. Prune invalid anchors & 0-log orphaned variants / non-catalog legacy names
     const { sigs: activeVariantSigs, parseKeySig } = getReferencedVariantSigSet();
+    const catalogNames = new Set();
+    Object.values(state.exercises || {}).forEach(list => {
+      if (Array.isArray(list)) list.forEach(n => {
+        const clean = String(n || '').trim().toLowerCase();
+        if (clean) catalogNames.add(clean);
+      });
+    });
     [state.e1rms, state.anchorE1rms].forEach(mapObj => {
       if (!mapObj || typeof mapObj !== 'object') return;
       Object.keys(mapObj).forEach(k => {
-        if (!String(k || '').trim() || isNaN(Number(mapObj[k])) || Number(mapObj[k]) <= 0) {
+        const trimmed = String(k || '').trim();
+        if (!trimmed || isNaN(Number(mapObj[k])) || Number(mapObj[k]) <= 0) {
           delete mapObj[k];
           fixed++;
-        } else if (k.includes(' [') && !activeVariantSigs.has(parseKeySig(k))) {
+        } else if (!activeVariantSigs.has(parseKeySig(trimmed)) && (trimmed.includes(' [') || !catalogNames.has(trimmed.toLowerCase()))) {
           delete mapObj[k];
           fixed++;
         }

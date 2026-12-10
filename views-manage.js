@@ -1858,31 +1858,50 @@
                         scanExList(h.exercises);
                       });
                     }
+                    const prKeys = new Set();
                     if (Array.isArray(state.prLedger)) {
-                      state.prLedger.forEach(pr => { if (pr && pr.lift) addKey(String(pr.lift).trim(), 0); });
+                      state.prLedger.forEach(pr => {
+                        if (pr && pr.lift) {
+                          const pk = String(pr.lift).trim();
+                          if (pk) {
+                            prKeys.add(pk);
+                            addKey(pk, 0);
+                          }
+                        }
+                      });
                     }
                     [state.e1rms, state.anchorE1rms].forEach(m => {
                       if (m) Object.keys(m).forEach(k => addKey(String(k).trim(), 0));
                     });
+                    Object.values(state.exercises || {}).forEach(list => {
+                      if (Array.isArray(list)) list.forEach(n => addKey(String(n || '').trim(), 0));
+                    });
 
                     const allVariants = Object.keys(counts).sort();
-                    const opts = allVariants.map(v => {
+                    const fromVariants = allVariants.filter(v => (counts[v] || 0) > 0 || prKeys.has(v));
+                    const fmtOpt = (v, isFrom = false) => {
                       const c = counts[v] || 0;
-                      const label = c > 0 ? `${v} (${c} log${c === 1 ? '' : 's'})` : v;
+                      const label = c > 0
+                        ? `${v} (${c} log${c === 1 ? '' : 's'})`
+                        : (isFrom && prKeys.has(v) ? `${v} (PR only)` : v);
                       return `<option value="${String(v).replace(/"/g, '&quot;')}">${label}</option>`;
-                    }).join('');
+                    };
+                    const fromOpts = fromVariants.length
+                      ? fromVariants.map(v => fmtOpt(v, true)).join('')
+                      : '<option value="">No logged variants found</option>';
+                    const toOpts = allVariants.map(v => fmtOpt(v, false)).join('');
                     return `
                       <div class="space-y-1.5 pt-0.5">
                         <div>
                           <label class="text-[8.5px] text-slate-400 uppercase font-bold">From (Merge &amp; Remove)</label>
                           <select id="merge-variant-from" class="w-full bg-input border border-sub rounded-xl p-1.5 text-white text-[11px] font-bold mt-0.5 focus:outline-none">
-                            ${opts}
+                            ${fromOpts}
                           </select>
                         </div>
                         <div>
                           <label class="text-[8.5px] text-slate-400 uppercase font-bold">Into (Keep Target)</label>
                           <select id="merge-variant-to" class="w-full bg-input border border-sub rounded-xl p-1.5 text-accent text-[11px] font-bold mt-0.5 focus:outline-none">
-                            ${opts}
+                            ${toOpts}
                           </select>
                         </div>
                         <button type="button" onclick="appActions.mergeLiftVariants(document.getElementById('merge-variant-from').value, document.getElementById('merge-variant-to').value)" class="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-[10px] tactile shadow">
