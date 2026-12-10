@@ -293,9 +293,23 @@
                 <div class="space-y-1.5 pt-2 border-t border-sub/50">
                   <span class="text-[10px] text-accent font-bold uppercase">Completed Performance Sessions (${filteredLiftHistory.length})</span>
                   <div class="space-y-1 max-h-48 overflow-y-auto pr-1">
-                    ${filteredLiftHistory.length ? filteredLiftHistory.slice().reverse().map(h => {
+                    ${filteredLiftHistory.length ? filteredLiftHistory.slice().reverse().map((h, revIdx, revArr) => {
                       const anaExMeta = core.getExMeta ? core.getExMeta(baseName) : { w: true, r: true, t: false, rpe: true };
                       const doneS = (h.sets || []).filter(s => s && s.done);
+                      const effSetsH = Math.round(doneS.reduce((sum, s) => {
+                        const r = Number(s.actualRpe || s.rpe || 0);
+                        if (!r || isNaN(r)) return sum + 0.85;
+                        if (r >= 8.0) return sum + 1.0;
+                        if (r >= 7.5) return sum + 0.9;
+                        if (r >= 7.0) return sum + 0.8;
+                        if (r >= 6.5) return sum + 0.65;
+                        if (r >= 6.0) return sum + 0.5;
+                        return sum + 0.35;
+                      }, 0) * 10) / 10;
+                      const prevH = revArr[revIdx + 1] || null;
+                      const curTon = Math.round(h.tonnage || 0);
+                      const prevTon = prevH ? Math.round(prevH.tonnage || 0) : 0;
+                      const tonPctDelta = (curTon > 0 && prevTon > 0) ? Math.round(((curTon - prevTon) / prevTon) * 100) : null;
                       const isDensityH = h.scheme === 'Density Block';
                       const dBlockSec = isDensityH ? (Number(h.densityTotalSec) || Number(h.densityElapsedSec) || 0) : 0;
                       const totT = anaExMeta.t ? doneS.reduce((sum, s) => sum + (Number(s.actualTime) || 0), 0) : 0;
@@ -325,7 +339,9 @@
                             ` : `
                               <span class="text-accent font-bold text-xs">${(h.diagnosticE1 || h.topE1) > 0 ? (h.diagnosticE1 || h.topE1) + ' lbs' : (totT > 0 ? fmtTime(totT) : '—')}</span>
                             `}
-                            <div class="text-[9px] text-slate-500">${Math.round(h.tonnage || 0) > 0 ? Math.round(h.tonnage).toLocaleString() + ' lbs vol' : (totT > 0 ? 'total time' : '0 lbs vol')}</div>
+                            <div class="text-[9px] text-slate-500">
+                              ${curTon > 0 ? `${curTon.toLocaleString()} lb` : (totT > 0 ? 'total time' : '0 lb')}${tonPctDelta !== null ? ` <span class="${tonPctDelta > 0 ? 'text-emerald-400' : (tonPctDelta < 0 ? 'text-rose-400' : 'text-slate-400')} font-bold">(${tonPctDelta > 0 ? '+' : ''}${tonPctDelta}%)</span>` : ''}${effSetsH > 0 ? ` • ${effSetsH} eff` : ''}
+                            </div>
                           </div>
                         </div>
                       `;

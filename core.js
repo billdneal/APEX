@@ -4517,6 +4517,132 @@ function renderRpeMatrixTable(profile) {
     };
   }
 
+
+  function computeSessionWorkloadStats(workoutObj, dateKey = null) {
+    const exs = Array.isArray(workoutObj?.exercises) ? workoutObj.exercises : [];
+    let tonnage = 0;
+    let totalSets = 0;
+    let effectiveSets = 0;
+
+    const rpeWeight = (s) => {
+      const rpe = Number(s?.actualRpe || s?.rpe || 0);
+      if (!rpe || isNaN(rpe)) return 0.85;
+      if (rpe >= 8.0) return 1.0;
+      if (rpe >= 7.5) return 0.9;
+      if (rpe >= 7.0) return 0.8;
+      if (rpe >= 6.5) return 0.65;
+      if (rpe >= 6.0) return 0.5;
+      return 0.35;
+    };
+
+    exs.forEach(ex => {
+      if (!ex) return;
+      const doneSets = (ex.sets || []).filter(s => s && s.done);
+      totalSets += doneSets.length;
+      doneSets.forEach(s => {
+        effectiveSets += rpeWeight(s);
+        const rawW = Number(s.actualWeight ?? s.weight ?? 0) || 0;
+        const rawR = Number(s.actualReps ?? s.reps ?? 0) || 0;
+        if (rawR > 0) {
+          const effW = (typeof window.apexCore?.getExerciseLoad === 'function')
+            ? window.apexCore.getExerciseLoad(ex.exercise || ex.name || '', rawW, dateKey)
+            : rawW;
+          if (effW > 0) tonnage += effW * rawR;
+        }
+      });
+    });
+
+    if (tonnage === 0) {
+      tonnage = exs.reduce((sum, ex) => sum + (Number(ex?.tonnage) || 0), 0);
+    }
+
+    return {
+      tonnage: Math.round(tonnage),
+      totalSets,
+      effectiveSets: Math.round(effectiveSets * 10) / 10
+    };
+  }
+
+  function findPreviousMatchingSplitSession(targetDateKey, splitName = '') {
+    const normTarget = normalizeDateKey(targetDateKey);
+    const cleanSplit = String(splitName || '').trim().toLowerCase();
+    const datesDesc = Object.keys(state.dayLogs || {})
+      .map(normalizeDateKey)
+      .filter(d => d && d < normTarget)
+      .sort()
+      .reverse();
+
+    let fallbackAny = null;
+    for (const dKey of datesDesc) {
+      const wk = state.dayLogs[dKey]?.workout;
+      if (!wk || !wk.done || !Array.isArray(wk.exercises) || !wk.exercises.length) continue;
+      if (wk.phase === 'Deload' || wk.isDeload || wk.isRecovery) continue;
+
+      const wkSplit = String(wk.splitName || '').trim().toLowerCase();
+      if (cleanSplit && wkSplit && wkSplit === cleanSplit) {
+        return { date: dKey, splitName: wk.splitName, stats: computeSessionWorkloadStats(wk, dKey), exactMatch: true };
+      }
+      if (!fallbackAny) {
+        fallbackAny = { date: dKey, splitName: wk.splitName || '', stats: computeSessionWorkloadStats(wk, dKey), exactMatch: false };
+      }
+    }
+    return fallbackAny;
+  }
+
+  let _pwaWatcherInstalled = false;
+  let _lastSwUpdateCheck = 0;
+
+  function initPwaUpdateWatcher() {
+    if (_pwaWatcherInstalled || !('serviceWorker' in navigator)) return;
+    _pwaWatcherInstalled = true;
+
+    const markUpdateReady = (reg) => {
+      window._apexWaitingSwReg = reg || window._apexWaitingSwReg || null;
+      state.pwaUpdateReady = true;
+      state.pwaUpdateDismissed = false;
+      if (typeof window.requestDeferredRender === 'function') window.requestDeferredRender();
+      else if (typeof window.render === 'function') window.render();
+    };
+
+    const bindRegistration = (reg) => {
+      if (!reg) return;
+      window._apexWaitingSwReg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        markUpdateReady(reg);
+      }
+      reg.addEventListener('updatefound', () => {
+        const installing = reg.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+            markUpdateReady(reg);
+          }
+        });
+      });
+    };
+
+    try {
+      navigator.serviceWorker.getRegistration().then(bindRegistration).catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (window._apexReloadingForUpdate) {
+          window.location.reload();
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && (Date.now() - _lastSwUpdateCheck > 900000)) {
+          _lastSwUpdateCheck = Date.now();
+          navigator.serviceWorker.getRegistration().then(reg => {
+            if (reg) {
+              bindRegistration(reg);
+              reg.update().catch(() => {});
+            }
+          }).catch(() => {});
+        }
+      });
+    } catch (_) {}
+  }
+
     window.apexCore = {
       APP_VERSION,
       TODAY_YEAR,
@@ -4540,6 +4666,9 @@ function renderRpeMatrixTable(profile) {
       inferDupBucketFromScheme,
       getLastLoggedDupBucket,
       computeEmergingStrategiesSummary,
+      computeSessionWorkloadStats,
+      findPreviousMatchingSplitSession,
+      initPwaUpdateWatcher,
       getMicrocycleVolume,
       analyzeBlockTransition,
       normalizeSchemeName,

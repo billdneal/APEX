@@ -2827,6 +2827,77 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     },
 
     toggleCardCollapse(exIdx) { state.collapsedCards[exIdx] = !state.collapsedCards[exIdx]; safeRender(); },
+
+    toggleLastSessionExpand(exIdx, e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      if (!state.expandedLastRef) state.expandedLastRef = {};
+      state.expandedLastRef[exIdx] = !state.expandedLastRef[exIdx];
+      safeRender();
+    },
+
+    copyLastSessionWeights(exIdx, e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex || !Array.isArray(ex.sets)) return;
+      const cleanMods = sanitizeModifiers(ex.modifiers || []);
+      const sessionDateKey = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
+      const prevHist = (typeof getLiftHistory === 'function')
+        ? getLiftHistory(ex.exercise, true, cleanMods).filter(h => h && h.date && normalizeDateKey(h.date) !== normalizeDateKey(sessionDateKey))
+        : [];
+      const lastRef = prevHist.find(h => Array.isArray(h.sets) && h.sets.some(st => st && st.done && Number(st.actualWeight) > 0));
+      if (!lastRef) {
+        showToast('No weighted sets found in previous session.');
+        return;
+      }
+      const prevWeights = (lastRef.sets || [])
+        .filter(st => st && st.done && Number(st.actualWeight) > 0)
+        .map(st => Number(st.actualWeight));
+      if (!prevWeights.length) {
+        showToast('No weighted sets found in previous session.');
+        return;
+      }
+
+      let updated = 0;
+      ex.sets.forEach((s, idx) => {
+        if (!s || s.done) return;
+        const w = prevWeights[Math.min(idx, prevWeights.length - 1)];
+        if (w > 0) {
+          s.targetLoad = w;
+          s.actualWeight = w;
+          updated++;
+        }
+      });
+
+      if (updated === 0) {
+        showToast('All sets are already logged.');
+        return;
+      }
+      persist();
+      triggerCloudSync(1500);
+      triggerHaptic(45);
+      const shortDate = (lastRef.date || '').slice(5).replace('-', '/');
+      showToast(`Copied weights from ${shortDate} into ${updated} open set${updated === 1 ? '' : 's'}`);
+      safeRender();
+    },
+
+    applyPwaUpdate() {
+      window._apexReloadingForUpdate = true;
+      state.pwaUpdateReady = false;
+      const reg = window._apexWaitingSwReg;
+      if (reg && reg.waiting) {
+        try {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        } catch (_) {}
+        setTimeout(() => { window.location.reload(); }, 600);
+      } else {
+        window.location.reload();
+      }
+    },
+
+    dismissPwaUpdateBanner() {
+      state.pwaUpdateDismissed = true;
+      safeRender();
+    },
     updateExerciseNotes(exIdx, val) {
       if (!state.activeWorkout || !state.activeWorkout[exIdx]) return;
       state.activeWorkout[exIdx].notes = String(val || '');

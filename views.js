@@ -1442,6 +1442,21 @@ function renderBottomNav() {
           </div>
         </header>
 
+        ${(state.pwaUpdateReady && !state.pwaUpdateDismissed) ? `
+          <div class="bg-emerald-950/80 border border-emerald-500/60 px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-xs font-mono shadow-lg shrink-0">
+            <div class="flex items-center space-x-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+              <span class="text-emerald-200 font-bold truncate">New APEX update ready</span>
+            </div>
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <button type="button" onclick="appActions.applyPwaUpdate()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-[10px] shadow tactile">
+                Reload Update
+              </button>
+              <button type="button" onclick="appActions.dismissPwaUpdateBanner()" class="px-1.5 py-1 text-slate-400 hover:text-white text-[10px] tactile">✕</button>
+            </div>
+          </div>
+        ` : ''}
+
         ${(isWorkoutActive && state.screen !== 'logger') ? `
           <div class="bg-gradient-to-r from-blue-950/80 to-indigo-950/80 border border-blue-600/60 p-2.5 rounded-2xl flex justify-between items-center text-xs font-mono shadow-xl backdrop-blur-md shrink-0">
             <div class="flex items-center space-x-2.5">
@@ -1816,22 +1831,28 @@ function renderBottomNav() {
           // Inline Last Session Reference (strictly tied to selected modifiers)
           const lastRefSession = prevLiftHist.find(h => Array.isArray(h.sets) && h.sets.some(st => st && st.done)) || null;
           let lastSessionRefStr = '';
+          let lastRefShortDate = '';
+          let lastRefSetBits = [];
+          let lastRefHasWeights = false;
           if (lastRefSession && Array.isArray(lastRefSession.sets)) {
             const lastDoneSets = lastRefSession.sets.filter(st => st && st.done);
             if (lastDoneSets.length) {
-              const shortDate = (lastRefSession.date || '').slice(5).replace('-', '/');
-              const setBits = lastDoneSets.slice(0, 5).map(st => {
+              lastRefShortDate = (lastRefSession.date || '').slice(5).replace('-', '/');
+              lastRefSetBits = lastDoneSets.map(st => {
                 const lw = Number(st.actualWeight) || 0;
                 const lr = Number(st.actualReps) || 0;
                 const lt = meta.t ? (Number(st.actualTime) || 0) : 0;
                 const lrpe = st.actualRpe ? `@${roundRpe(st.actualRpe).toFixed(1)}` : '';
+                if (lw > 0) lastRefHasWeights = true;
                 if (lt > 0 && !lr) return `${lw > 0 ? lw + '×' : ''}${fmtTime(lt)}${lrpe}`;
                 if (lw > 0) return `${lw}×${lr}${lrpe}`;
                 return `${lr}r${lrpe}`;
               });
-              lastSessionRefStr = `Last (${shortDate}): ${setBits.join(', ')}${lastDoneSets.length > 5 ? '…' : ''}`;
+              lastSessionRefStr = `Last (${lastRefShortDate}): ${lastRefSetBits.slice(0, 3).join(', ')}${lastRefSetBits.length > 3 ? ` +${lastRefSetBits.length - 3}` : ''}`;
             }
           }
+          const isLastRefExpanded = Boolean(state.expandedLastRef && state.expandedLastRef[exIdx]);
+          const hasOpenSetsForCopy = (ex.sets || []).some(st => st && !st.done);
 
           // Stale Anchor / Detraining Guard (21+ days since last logged)
           let staleDays = 0;
@@ -2308,7 +2329,11 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                       ${cleanMods.length ? cleanMods.map(m => `<span class="text-[8px] font-mono bg-input text-slate-300 hover:text-white px-1.5 py-0.2 rounded border border-sub">${m}</span>`).join('') : `<span class="text-[8px] font-mono text-slate-500 hover:text-accent">+ Add Modifiers</span>`}
                     </div>
                     ${lastSessionRefStr ? `
-                      <div class="text-[9.5px] font-mono text-slate-400 mt-1 truncate" title="${lastSessionRefStr.replace(/"/g, '&quot;')}">${lastSessionRefStr}</div>
+                      <button type="button" onclick="appActions.toggleLastSessionExpand(${exIdx}, event)" title="Tap to expand all sets or copy weights"
+                        class="mt-1 text-left max-w-full inline-flex items-center gap-1 text-[9.5px] font-mono ${isLastRefExpanded ? 'text-accent font-bold' : 'text-slate-400 hover:text-slate-200'} truncate transition">
+                        <span class="truncate">${lastSessionRefStr}</span>
+                        <span class="text-[8px] shrink-0">${isLastRefExpanded ? '▴' : '▾'}</span>
+                      </button>
                     ` : ''}
                   </div>
                 </div>
@@ -2356,6 +2381,29 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
       ` : ''}
                 </div>
               </div>
+
+              ${(isLastRefExpanded && lastRefSetBits.length) ? `
+                <div class="p-2.5 rounded-xl bg-input/90 border border-accent/40 space-y-1.5 font-mono text-[10px]" onclick="event.stopPropagation()">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <span class="text-[9px] uppercase font-bold text-accent">Last Session (${lastRefShortDate}) • ${lastRefSetBits.length} Set${lastRefSetBits.length === 1 ? '' : 's'}</span>
+                    <div class="flex items-center gap-1.5">
+                      ${(meta.w && lastRefHasWeights && hasOpenSetsForCopy) ? `
+                        <button type="button" onclick="appActions.copyLastSessionWeights(${exIdx}, event)" class="px-2 py-0.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[9px] font-bold tactile shadow">
+                          ↳ Copy Weights
+                        </button>
+                      ` : ''}
+                      <button type="button" onclick="appActions.toggleLastSessionExpand(${exIdx}, event)" class="text-slate-400 hover:text-white text-[10px] px-1">✕</button>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    ${lastRefSetBits.map((bit, bIdx) => `
+                      <span class="px-2 py-0.5 rounded-lg bg-card-sub border border-sub text-slate-200 text-[9.5px]">
+                        <b class="text-slate-400">S${bIdx + 1}:</b> ${bit}
+                      </span>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
 
               ${calcDrawerHtml}
 
@@ -3140,16 +3188,50 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
               <button type="button" onclick="appActions.navigate('calendar', event)" class="text-xs text-slate-400 hover:text-white underline">Calendar</button>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 text-center font-mono w-full">
-              <div class="bg-card-sub p-2.5 rounded-2xl border border-sub">
-                <div class="text-[9px] text-slate-400 uppercase">Duration</div>
-                <div class="text-sm font-bold text-white">${workout.dur || 45} Mins</div>
-              </div>
-              <div class="bg-card-sub p-2.5 rounded-2xl border border-sub">
-                <div class="text-[9px] text-slate-400 uppercase">Session RPE</div>
-                <div class="text-sm font-bold text-blue-400">${displaySrpe} / 10</div>
-              </div>
-            </div>
+            ${(() => {
+              const curStats = core.computeSessionWorkloadStats
+                ? core.computeSessionWorkloadStats(workout, dKey)
+                : { tonnage: 0, totalSets: 0, effectiveSets: 0 };
+              const prevMatch = core.findPreviousMatchingSplitSession
+                ? core.findPreviousMatchingSplitSession(dKey, baseWorkout.splitName || '')
+                : null;
+              let tonDeltaHtml = '<div class="text-[8.5px] text-slate-500 mt-0.5">Baseline</div>';
+              let effDeltaHtml = `<div class="text-[8.5px] text-slate-500 mt-0.5">${curStats.totalSets} raw sets</div>`;
+              if (prevMatch && prevMatch.stats) {
+                const pShort = (prevMatch.date || '').slice(5).replace('-', '/');
+                const pLabel = prevMatch.exactMatch ? `vs ${pShort}` : `vs ${pShort} prev`;
+                if (prevMatch.stats.tonnage > 0 && curStats.tonnage > 0) {
+                  const pctDiff = Math.round(((curStats.tonnage - prevMatch.stats.tonnage) / prevMatch.stats.tonnage) * 100);
+                  const cls = pctDiff > 0 ? 'text-emerald-400' : (pctDiff < 0 ? 'text-rose-400' : 'text-slate-400');
+                  tonDeltaHtml = `<div class="text-[8.5px] font-bold ${cls} mt-0.5">${pctDiff > 0 ? '+' : ''}${pctDiff}% ${pLabel}</div>`;
+                }
+                const effDiff = Math.round((curStats.effectiveSets - prevMatch.stats.effectiveSets) * 10) / 10;
+                const eCls = effDiff > 0 ? 'text-emerald-400' : (effDiff < 0 ? 'text-rose-400' : 'text-slate-400');
+                effDeltaHtml = `<div class="text-[8.5px] font-bold ${eCls} mt-0.5">${effDiff > 0 ? '+' : ''}${effDiff} ${pLabel}</div>`;
+              }
+              return `
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono w-full">
+                  <div class="bg-card-sub p-2.5 rounded-2xl border border-sub">
+                    <div class="text-[9px] text-slate-400 uppercase">Duration</div>
+                    <div class="text-sm font-bold text-white">${workout.dur || 45} Mins</div>
+                  </div>
+                  <div class="bg-card-sub p-2.5 rounded-2xl border border-sub">
+                    <div class="text-[9px] text-slate-400 uppercase">Session RPE</div>
+                    <div class="text-sm font-bold text-blue-400">${displaySrpe} / 10</div>
+                  </div>
+                  <div class="bg-card-sub p-2.5 rounded-2xl border border-sub">
+                    <div class="text-[9px] text-slate-400 uppercase">Total Tonnage</div>
+                    <div class="text-sm font-bold text-white">${curStats.tonnage > 0 ? curStats.tonnage.toLocaleString() + ' lb' : '—'}</div>
+                    ${tonDeltaHtml}
+                  </div>
+                  <div class="bg-card-sub p-2.5 rounded-2xl border border-sub">
+                    <div class="text-[9px] text-slate-400 uppercase">Effective Sets</div>
+                    <div class="text-sm font-bold text-accent">${curStats.effectiveSets}</div>
+                    ${effDeltaHtml}
+                  </div>
+                </div>
+              `;
+            })()}
 
             <div class="space-y-2">
               ${(workout.exercises || []).map(ex => {
@@ -4108,6 +4190,7 @@ html += renderBottomNav();
     }
     try {
       if (typeof window.initSupabase === 'function') window.initSupabase();
+      if (typeof core.initPwaUpdateWatcher === 'function') core.initPwaUpdateWatcher();
       window.render();
     } catch (err) {
       console.error("APEX Engine Part 4 render failure:", err);
