@@ -55,7 +55,10 @@
       'Integrated Lengthened Partials',
       'Statodynamic Occlusion Waves',
       'BFR Occlusion (30-15-15-15)',
-      'Repeat to RPE Cap'
+      'Repeat to RPE Cap',
+      'EMOM / E2MOM Interval',
+      '3DMJ Compound Wave',
+      'DDS Rep-Drop Cluster'
     ];
 
     const strengthSchemes = [
@@ -76,7 +79,13 @@
       'Intensity Matched',
       'Rest-Redistribution Singles',
       'Reciprocal Antagonist Potentiation',
-      'Inverted Juggernaut'
+      'Inverted Juggernaut',
+      'APRE (6RM Autoregulated)',
+      'Hepburn Method (Power & Pump)',
+      'Kizen Auto-AMRAP (5s)',
+      'SBS Reps-to-Failure (RTF)',
+      'Sheiko Technical Pyramid',
+      'Calgary Hybrid Dual-Wave'
     ];
 
     // Backward-Compatibility Aliases
@@ -142,7 +151,16 @@
       'Intensity Matched': 'Target reps and RPE are fixed; athlete freely selects load on the bar.',
       'Repeat to RPE Cap': 'Hit 1 top set (@9.0), then repeat the exact same weight to RPE 8.0 (reps naturally vary) for predictable training stress without plate changes.',
       'BFR Occlusion (30-15-15-15)': 'Blood Flow Restriction finisher at 25-30% e1RM: 4 mini-sets (30-15-15-15 reps) with strict 30-second rest intervals while cuffs stay inflated.',
-      'Inverted Juggernaut': 'High-velocity submaximal accumulation (10x5 @60% -> 10x3 @67.5% -> AMAP) on strict 60-90s rest to maximize bar speed and technical consistency.'
+      'Inverted Juggernaut': 'High-velocity submaximal accumulation (10x5 @60% -> 10x3 @67.5% -> AMAP) on strict 60-90s rest to maximize bar speed and technical consistency.',
+      'EMOM / E2MOM Interval': 'Repeating 60s, 90s, or 120s interval clock for crisp fixed-rep speed, hypertrophy, or GPP rounds.',
+      '3DMJ Compound Wave': 'Weekly load-up / rep-down progression (W1 3x8 -> W2 3x7 +5lbs -> W3 3x6 +10lbs) to build volume and intensity smoothly.',
+      'DDS Rep-Drop Cluster': 'Low-fatigue velocity-loss proxy (~75% e1RM, 24-rep goal): start @6.0 (4 RIR) and step down 1 rep per set to maximize SFR.',
+      'APRE (6RM Autoregulated)': 'Clinically validated 4-set protocol: Set 3 AMRAP at 6RM load automatically adjusts Set 4 load mid-session via the APRE-6 table.',
+      'Hepburn Method (Power & Pump)': 'Classic slow-grind strength (8x2 -> 8x3 adding 1 rep/session, then +10 lbs) or 3x6 -> 3x8 pump progression on accessories.',
+      'Kizen Auto-AMRAP (5s)': 'Straight sets of 5 (70% -> 80% across weeks) capped by a 5+ AMRAP set that autoregulates next week (+2.5% / Hold / -2.5%).',
+      'SBS Reps-to-Failure (RTF)': '4 submaximal straight sets + 1 final AMRAP set; beating the rep-out target bumps Training Max +0.5% per extra rep.',
+      'Sheiko Technical Pyramid': 'Low-RPE up-and-down technical pyramid (50% -> 80% -> 70%) prioritizing crisp bar speed and zero grinding.',
+      'Calgary Hybrid Dual-Wave': 'Pairs heavy fixed-% strength sets (3x3 @76% -> 5x2 @82%) with lighter % back-offs (2x5 @65%) in the same slot.'
     };
 
     // Default Dual-Bound Rep Range Matrix (Low/High Bookends)
@@ -196,7 +214,16 @@
       'Intensity Matched': { targetRpe: 8.0, setsCount: 3, enableRpeProgression: false, minReps: 0, maxReps: 0 },
       'Repeat to RPE Cap': { topRpe: 9.0, capRpe: 8.0, setsCount: 3, enableRpeProgression: false, minReps: 0, maxReps: 0 },
       'BFR Occlusion (30-15-15-15)': { targetLoadPct: 27.5, setsCount: 4, reps: [30, 15, 15, 15], intraRestSec: 30, targetRpe: 9.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
-      'Inverted Juggernaut': { basePct: 60, setsCount: 10, reps: 5, intraRestSec: 60, enableRpeProgression: false, minReps: 0, maxReps: 0 }
+      'Inverted Juggernaut': { basePct: 60, setsCount: 10, reps: 5, intraRestSec: 60, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'EMOM / E2MOM Interval': { targetLoadPct: 70, setsCount: 8, reps: 3, intraRestSec: 60, targetRpe: 7.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      '3DMJ Compound Wave': { targetLoadPct: 75, setsCount: 3, reps: 8, targetRpe: 8.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'DDS Rep-Drop Cluster': { targetLoadPct: 75, setsCount: 5, reps: [7, 6, 5, 4, 2], targetRpe: 6.5, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'APRE (6RM Autoregulated)': { targetLoadPct: 85, setsCount: 4, reps: [10, 6, 6, 6], targetRpe: 9.5, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'Hepburn Method (Power & Pump)': { targetLoadPct: 80, setsCount: 8, reps: 2, targetRpe: 8.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'Kizen Auto-AMRAP (5s)': { targetLoadPct: 72.5, setsCount: 4, reps: 5, targetRpe: 8.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'SBS Reps-to-Failure (RTF)': { targetLoadPct: 75, setsCount: 5, reps: 5, targetRpe: 8.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'Sheiko Technical Pyramid': { targetLoadPct: 80, setsCount: 8, reps: [5, 4, 3, 3, 2, 2, 3, 3], targetRpe: 7.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'Calgary Hybrid Dual-Wave': { targetLoadPct: 76, setsCount: 5, reps: [3, 3, 3, 5, 5], targetRpe: 7.5, enableRpeProgression: false, minReps: 0, maxReps: 0 }
     };
 
     const defaultModifierCats = [
@@ -1638,6 +1665,143 @@ const DEFAULT_SCHEME_BLUEPRINTS = {
     intraSetRest: 60,
     densityPenalty: 1.0,
     instructions: 'W1: 10x5 @60% (60s rest) | W2: 10x3 @67.5% (90s rest) | W3: Ramp to 75% AMAP. Prioritize crisp bar velocity on every rep.',
+    sfrRating: 'A'
+  },
+  'EMOM / E2MOM Interval': {
+    id: 'emom_e2mom_interval',
+    name: 'EMOM / E2MOM Interval',
+    category: 'Hypertrophy',
+    pattern: 'cluster',
+    baseSets: 8,
+    reps: 3,
+    targetLoadPct: 70.0,
+    targetRpe: 7.0,
+    restSeconds: 60,
+    intraSetRest: 60,
+    densityPenalty: 1.0,
+    instructions: 'Start a set at the top of every 60s (EMOM), 90s, or 120s (E2MOM) interval. Use the remainder of the minute as rest. Prioritize crisp rep velocity.',
+    sfrRating: 'A'
+  },
+  '3DMJ Compound Wave': {
+    id: 'compound_wave_3dmj',
+    name: '3DMJ Compound Wave',
+    category: 'Hypertrophy',
+    pattern: 'wave',
+    baseSets: 3,
+    reps: 8,
+    targetLoadPct: 75.0,
+    targetRpe: 8.0,
+    restSeconds: 150,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: '3DMJ Load-Up / Rep-Down Wave: W1 3x8 -> W2 3x7 (+5 lbs) -> W3 3x6 (+10 lbs) -> W4 Deload. Restart next wave +5 lbs heavier at 3x8.',
+    sfrRating: 'A'
+  },
+  'DDS Rep-Drop Cluster': {
+    id: 'dds_rep_drop_cluster',
+    name: 'DDS Rep-Drop Cluster',
+    category: 'Hypertrophy',
+    pattern: 'cluster',
+    baseSets: 5,
+    reps: [7, 6, 5, 4, 2],
+    targetLoadPct: 75.0,
+    targetRpe: 6.5,
+    restSeconds: 120,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'DDS 20% Velocity-Loss Proxy (24-rep goal @~75%): Hit Set 1 at 4 RIR (@6.0), then step down 1 rep per set to keep bar speed crisp and systemic fatigue minimal.',
+    sfrRating: 'S'
+  },
+  'APRE (6RM Autoregulated)': {
+    id: 'apre_6rm',
+    name: 'APRE (6RM Autoregulated)',
+    category: 'Strength',
+    pattern: 'ramp',
+    baseSets: 4,
+    reps: [10, 6, 6, 6],
+    targetLoadPct: 85.0,
+    targetRpe: 9.5,
+    restSeconds: 180,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'APRE-6 Protocol: S1 10r @50% of 6RM, S2 6r @75% of 6RM, S3 AMRAP @100% of 6RM (auto-adjusts S4 load mid-session), S4 AMRAP sets next week.',
+    sfrRating: 'A'
+  },
+  'Hepburn Method (Power & Pump)': {
+    id: 'hepburn_method',
+    name: 'Hepburn Method (Power & Pump)',
+    category: 'Strength',
+    pattern: 'straight',
+    baseSets: 8,
+    reps: 2,
+    targetLoadPct: 80.0,
+    targetRpe: 8.0,
+    restSeconds: 150,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'Main: 8x2 @80% — add 1 rep to one set each session until 8x3, then add +10 lbs and reset to 8x2. Secondary/Assistance: 3x6 -> 3x8 pump wave.',
+    sfrRating: 'A'
+  },
+  'Kizen Auto-AMRAP (5s)': {
+    id: 'kizen_auto_amrap',
+    name: 'Kizen Auto-AMRAP (5s)',
+    category: 'Strength',
+    pattern: 'straight',
+    baseSets: 4,
+    reps: [5, 5, 5, 5],
+    targetLoadPct: 72.5,
+    targetRpe: 8.0,
+    restSeconds: 150,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: '3 straight sets of 5 (70% -> 80% across weeks) + final 5+ AMRAP. Next week auto-step: >=8 reps (+2.5%), 5-7 reps (Hold), <=4 reps (-2.5%).',
+    sfrRating: 'A'
+  },
+  'SBS Reps-to-Failure (RTF)': {
+    id: 'sbs_rtf_amrap',
+    name: 'SBS Reps-to-Failure (RTF)',
+    category: 'Strength',
+    pattern: 'straight',
+    baseSets: 5,
+    reps: [5, 5, 5, 5, 10],
+    targetLoadPct: 75.0,
+    targetRpe: 8.0,
+    restSeconds: 150,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: '4 submaximal straight sets + 1 final AMRAP set against the rep-out target. Beating target bumps Training Max +0.5% per extra rep; missing trims -1% per rep.',
+    sfrRating: 'A+'
+  },
+  'Sheiko Technical Pyramid': {
+    id: 'sheiko_technical_pyramid',
+    name: 'Sheiko Technical Pyramid',
+    category: 'Strength',
+    pattern: 'wave',
+    baseSets: 8,
+    reps: [5, 4, 3, 3, 2, 2, 3, 3],
+    targetLoadPct: 80.0,
+    targetRpe: 7.0,
+    restSeconds: 120,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'Submaximal technical pyramid (50% -> 60% -> 70% -> 75% -> 80% -> 75% -> 70%). Never grind; keep every rep crisp at 2-3+ RIR.',
+    sfrRating: 'S'
+  },
+  'Calgary Hybrid Dual-Wave': {
+    id: 'calgary_hybrid_dual_wave',
+    name: 'Calgary Hybrid Dual-Wave',
+    category: 'Strength',
+    pattern: 'load_drop',
+    baseSets: 5,
+    topSetCount: 3,
+    reps: [3, 3, 3, 5, 5],
+    targetLoadPct: 76.0,
+    targetRpe: 7.5,
+    fatigueDropPct: 0.14,
+    restSeconds: 150,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'Pairs fixed-% heavy sets (W1 3x3 @76% -> W2 4x3 @78% -> W3 5x2 @82%) with lighter % volume back-offs (2x5 @65%) in the same slot.',
     sfrRating: 'A'
   }
 };
@@ -3127,7 +3291,9 @@ function renderRpeMatrixTable(profile) {
       'Statodynamic Occlusion Waves': 'Statodynamic',
       'Density Block': 'Density Block',
       'The 3/7 Tension Ladder': '3/7 Ladder',
-      'Inverted Juggernaut': 'Speed / Submax'
+      'Inverted Juggernaut': 'Speed / Submax',
+      'EMOM / E2MOM Interval': 'EMOM / Interval',
+      'DDS Rep-Drop Cluster': 'DDS Low-RPE'
     };
 
     function evaluateDiagnosticE1rm(exObj, opts = {}) {
@@ -4643,6 +4809,230 @@ function renderRpeMatrixTable(profile) {
     } catch (_) {}
   }
 
+
+  function getApre6Adjustment(repsCompleted) {
+    const r = Number(repsCompleted) || 0;
+    if (r <= 2) return -10;
+    if (r <= 4) return -5;
+    if (r <= 7) return 0;
+    if (r <= 12) return 5;
+    return 10;
+  }
+
+  function buildPhase4SchemeSets(schemeName, e1rmVal, readyFactor = 1.0, tier = 'Main', exercise = 'Squat', mods = [], opts = {}) {
+    const scheme = normalizeSchemeName(schemeName || '');
+    const handled = [
+      'EMOM / E2MOM Interval',
+      '3DMJ Compound Wave',
+      'DDS Rep-Drop Cluster',
+      'APRE (6RM Autoregulated)',
+      'Hepburn Method (Power & Pump)',
+      'Kizen Auto-AMRAP (5s)',
+      'SBS Reps-to-Failure (RTF)',
+      'Sheiko Technical Pyramid',
+      'Calgary Hybrid Dual-Wave'
+    ];
+    if (!handled.includes(scheme)) return null;
+
+    const meta = getExMeta(exercise);
+    const pos = getMesocyclePosition(opts.dateKey || null);
+    const week = Math.max(1, Number(opts.week || pos.week) || 1);
+    const effE1 = Math.max(45, (Number(e1rmVal) || 135) * (Number(readyFactor) || 1.0));
+    const bp = (state.schemeBlueprints && state.schemeBlueprints[scheme]) || DEFAULT_SCHEME_BLUEPRINTS[scheme] || {};
+    const makeSet = (label, load, reps, rpe, targetTime = 0) => {
+      const cleanL = meta.w ? Math.max(0, roundLoad(load)) : 0;
+      const numR = parseInt(String(reps).replace(/[^0-9]/g, ''), 10) || 1;
+      const cleanRpe = roundRpe(rpe);
+      return {
+        label,
+        targetLoad: cleanL,
+        targetReps: meta.r ? reps : 0,
+        targetTime: targetTime || 0,
+        targetRpe: cleanRpe,
+        actualWeight: cleanL,
+        actualReps: meta.r ? numR : 0,
+        actualTime: 0,
+        actualRpe: cleanRpe,
+        done: false,
+        lapRunning: false
+      };
+    };
+
+    if (scheme === 'EMOM / E2MOM Interval') {
+      const rounds = Math.max(3, Math.min(20, Number(bp.baseSets) || 8));
+      const pct = Number(bp.targetLoadPct) || 70;
+      const reps = Number(Array.isArray(bp.reps) ? bp.reps[0] : bp.reps) || 3;
+      const intervalSec = Number(bp.intraSetRest || bp.restSeconds) || 60;
+      const load = calcLoad(effE1, pct);
+      return Array.from({ length: rounds }, (_, i) =>
+        makeSet(`EMOM R${i + 1}`, load, reps, 7.0, intervalSec)
+      );
+    }
+
+    if (scheme === '3DMJ Compound Wave') {
+      const setsCount = Math.max(2, Number(bp.baseSets) || 3);
+      const baseRep = tier === 'Assistance' ? 10 : (tier === 'Secondary' ? 9 : 8);
+      const wkIdx = Math.min(3, week) - 1;
+      const repTarget = Math.max(4, baseRep - wkIdx);
+      const baseLoad = calcLoad(effE1, getPct(baseRep, 8.0));
+      const stepInc = Number(state.settings?.rounding) || 5;
+      const waveLoad = baseLoad + (wkIdx * stepInc);
+      const rpe = roundRpe(8.0 + (wkIdx * 0.5));
+      return Array.from({ length: setsCount }, (_, i) =>
+        makeSet(`Wave W${week} S${i + 1}`, waveLoad, repTarget, rpe)
+      );
+    }
+
+    if (scheme === 'DDS Rep-Drop Cluster') {
+      const pct = Number(bp.targetLoadPct) || 75;
+      const load = calcLoad(effE1, pct);
+      const repPlan = [7, 6, 5, 4, 2];
+      return repPlan.map((r, i) =>
+        makeSet(i === 0 ? 'DDS Opener (4 RIR)' : `DDS Cluster ${i + 1}`, load, r, i === 0 ? 6.0 : 6.5)
+      );
+    }
+
+    if (scheme === 'APRE (6RM Autoregulated)') {
+      const sixRm = calcLoad(effE1, Number(bp.targetLoadPct) || 85);
+      return [
+        makeSet('APRE S1 (50% 6RM)', sixRm * 0.50, 10, 5.5),
+        makeSet('APRE S2 (75% 6RM)', sixRm * 0.75, 6, 6.5),
+        makeSet('APRE S3 AMRAP (100%)', sixRm, '6+', 9.5),
+        makeSet('APRE S4 Auto-Adj', sixRm, '6+', 9.5)
+      ];
+    }
+
+    if (scheme === 'Hepburn Method (Power & Pump)') {
+      const isPump = (tier !== 'Main');
+      const totalSets = isPump ? 3 : 8;
+      const baseRep = isPump ? 6 : 2;
+      const maxRep = isPump ? 8 : 3;
+      let load = calcLoad(effE1, isPump ? 70 : 80);
+      let repArray = Array(totalSets).fill(baseRep);
+
+      if (!opts.isPreview && typeof getLiftHistory === 'function') {
+        const prevHist = getLiftHistory(exercise, true, sanitizeModifiers(mods || []), true)
+          .filter(h => h && h.scheme === 'Hepburn Method (Power & Pump)' && (!opts.dateKey || normalizeDateKey(h.date) !== normalizeDateKey(opts.dateKey)));
+        if (prevHist.length) {
+          const lastDone = (prevHist[0].sets || []).filter(s => s && s.done);
+          if (lastDone.length >= totalSets) {
+            const lastLoad = Math.max(...lastDone.map(s => Number(s.actualWeight) || 0));
+            const lastReps = lastDone.slice(0, totalSets).map(s => Number(s.actualReps) || baseRep);
+            if (lastLoad > 0) load = lastLoad;
+            const firstBelowMax = lastReps.findIndex(r => r < maxRep);
+            if (firstBelowMax === -1) {
+              // All sets hit ceiling -> bump +10 lbs (Main) or +5 lbs (Pump) and reset reps
+              load = roundLoad(load + (isPump ? 5 : 10));
+              repArray = Array(totalSets).fill(baseRep);
+            } else {
+              repArray = [...lastReps];
+              repArray[firstBelowMax] = Math.min(maxRep, repArray[firstBelowMax] + 1);
+            }
+          }
+        }
+      }
+      return repArray.map((r, i) =>
+        makeSet(isPump ? `Hepburn Pump ${i + 1}` : `Hepburn Power ${i + 1}`, load, r, isPump ? 8.0 : 7.5)
+      );
+    }
+
+    if (scheme === 'Kizen Auto-AMRAP (5s)') {
+      const wkPctMap = [70, 72.5, 75, 77.5, 80];
+      const pct = wkPctMap[Math.min(wkPctMap.length - 1, week - 1)];
+      const load = calcLoad(effE1, pct);
+      return [
+        makeSet(`Kizen W${week} S1 (${pct}%)`, load, 5, 7.5),
+        makeSet(`Kizen W${week} S2 (${pct}%)`, load, 5, 7.5),
+        makeSet(`Kizen W${week} S3 (${pct}%)`, load, 5, 8.0),
+        makeSet(`Kizen Final AMRAP (5+)`, load, '5+', 9.5)
+      ];
+    }
+
+    if (scheme === 'SBS Reps-to-Failure (RTF)') {
+      const wkSchedule = [
+        { pct: 70, reps: 5, amrap: 10 },
+        { pct: 75, reps: 4, amrap: 8 },
+        { pct: 80, reps: 3, amrap: 6 },
+        { pct: 72.5, reps: 5, amrap: 9 }
+      ];
+      const cfg = wkSchedule[(week - 1) % wkSchedule.length];
+      const load = calcLoad(effE1, cfg.pct);
+      return [
+        makeSet(`SBS RTF S1 (${cfg.pct}%)`, load, cfg.reps, 7.0),
+        makeSet(`SBS RTF S2 (${cfg.pct}%)`, load, cfg.reps, 7.5),
+        makeSet(`SBS RTF S3 (${cfg.pct}%)`, load, cfg.reps, 7.5),
+        makeSet(`SBS RTF S4 (${cfg.pct}%)`, load, cfg.reps, 8.0),
+        makeSet(`SBS AMRAP (Goal ${cfg.amrap}+)`, load, `${cfg.amrap}+`, 9.5)
+      ];
+    }
+
+    if (scheme === 'Sheiko Technical Pyramid') {
+      const steps = [
+        { pct: 50, r: 5, rpe: 5.5 },
+        { pct: 60, r: 4, rpe: 6.0 },
+        { pct: 70, r: 3, rpe: 6.5 },
+        { pct: 75, r: 3, rpe: 7.0 },
+        { pct: 80, r: 2, rpe: 7.5 },
+        { pct: 80, r: 2, rpe: 7.5 },
+        { pct: 75, r: 3, rpe: 7.0 },
+        { pct: 70, r: 3, rpe: 6.5 }
+      ];
+      return steps.map((st, i) =>
+        makeSet(`Sheiko ${i + 1} (${st.pct}%)`, calcLoad(effE1, st.pct), st.r, st.rpe)
+      );
+    }
+
+    if (scheme === 'Calgary Hybrid Dual-Wave') {
+      const wkPlan = [
+        { hSets: 3, hReps: 3, hPct: 76, bSets: 2, bReps: 5, bPct: 65 },
+        { hSets: 4, hReps: 3, hPct: 78, bSets: 2, bReps: 5, bPct: 66 },
+        { hSets: 5, hReps: 2, hPct: 82, bSets: 2, bReps: 4, bPct: 67.5 }
+      ];
+      const cfg = wkPlan[Math.min(wkPlan.length - 1, week - 1)];
+      const heavyLoad = calcLoad(effE1, cfg.hPct);
+      const backLoad = calcLoad(effE1, cfg.bPct);
+      const out = [];
+      for (let i = 0; i < cfg.hSets; i++) {
+        out.push(makeSet(`Heavy ${i + 1} (${cfg.hPct}%)`, heavyLoad, cfg.hReps, 7.5));
+      }
+      for (let j = 0; j < cfg.bSets; j++) {
+        out.push(makeSet(`Back-off ${j + 1} (${cfg.bPct}%)`, backLoad, cfg.bReps, 6.5));
+      }
+      return out;
+    }
+
+    return null;
+  }
+
+  function computeRepMaxMatrix(exName, mods = [], excludeDateKey = null) {
+    const brackets = [1, 3, 5, 8, 10, 12];
+    const matrix = {};
+    brackets.forEach(r => { matrix[r] = null; });
+    if (!exName) return matrix;
+
+    const normExcl = excludeDateKey ? normalizeDateKey(excludeDateKey) : null;
+    const cleanMods = sanitizeModifiers(mods || []);
+    const hist = getLiftHistory(exName, true, cleanMods, false);
+
+    hist.forEach(h => {
+      if (!h || !h.date) return;
+      if (normExcl && normalizeDateKey(h.date) === normExcl) return;
+      (h.sets || []).forEach(s => {
+        if (!s || !s.done) return;
+        const w = Number(s.actualWeight) || 0;
+        const r = Number(s.actualReps) || 0;
+        const rpe = s.actualRpe ? roundRpe(s.actualRpe) : 0;
+        if (w <= 0 || !brackets.includes(r)) return;
+        const prev = matrix[r];
+        if (!prev || w > prev.weight || (w === prev.weight && h.date > prev.date)) {
+          matrix[r] = { reps: r, weight: w, rpe, date: h.date };
+        }
+      });
+    });
+
+    return matrix;
+  }
+
     window.apexCore = {
       APP_VERSION,
       TODAY_YEAR,
@@ -4669,6 +5059,9 @@ function renderRpeMatrixTable(profile) {
       computeSessionWorkloadStats,
       findPreviousMatchingSplitSession,
       initPwaUpdateWatcher,
+      getApre6Adjustment,
+      buildPhase4SchemeSets,
+      computeRepMaxMatrix,
       getMicrocycleVolume,
       analyzeBlockTransition,
       normalizeSchemeName,

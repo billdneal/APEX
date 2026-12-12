@@ -355,7 +355,15 @@
       `;
     }
 
-    const previewSets = (typeof buildSets === 'function')
+    const p4Preview = (typeof core.buildPhase4SchemeSets === 'function')
+      ? core.buildPhase4SchemeSets(curScheme, 200, 1.0, 'Main', 'Squat', [], {
+          dateKey: null,
+          phase: simPhase,
+          week: simWeek,
+          isPreview: true
+        })
+      : null;
+    const previewSets = p4Preview || ((typeof buildSets === 'function')
       ? buildSets(curScheme, 200, 1.0, 'Main', 'Squat', [], { 
           dateKey: null, 
           phase: simPhase, 
@@ -372,7 +380,7 @@
               weekRpeBump: (simWeek - 1) * 0.5,
               tier: 'Main'
             })
-          : []);
+          : []));
 
     const strainInfo = (typeof calculateSchemeStrain === 'function')
       ? calculateSchemeStrain(previewSets)

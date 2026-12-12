@@ -349,13 +349,42 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       document.head.appendChild(styleOverride);
     }
     styleOverride.textContent = `
-      /* Spring micro-physics */
+      /* Spring micro-physics & Native-Feel Motion */
       .tactile {
         transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.12s ease !important;
       }
       .tactile:active {
         transform: scale(0.96) !important;
         filter: brightness(1.1) !important;
+      }
+      @keyframes apexFadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      @keyframes apexSlideUp {
+        from { opacity: 0; transform: translateY(24px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes apexScaleIn {
+        from { opacity: 0; transform: scale(0.96) translateY(6px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      @keyframes apexPrPulse {
+        0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-primary, #38bdf8) 55%, #10b981), 0 0 18px -4px rgba(16, 185, 129, 0.42); }
+        50% { box-shadow: 0 0 0 1.5px #10b981, 0 0 26px -2px color-mix(in srgb, var(--accent-primary, #38bdf8) 65%, #10b981); }
+      }
+      .apex-backdrop {
+        animation: apexFadeIn 0.16s ease-out both;
+      }
+      .apex-sheet {
+        animation: apexSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .apex-modal {
+        animation: apexScaleIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .apex-pr-card {
+        border-color: rgba(16, 185, 129, 0.72) !important;
+        animation: apexPrPulse 2.4s ease-in-out infinite;
       }
 
       /* 1. Acrylic Glass: Layered blur, soft depth, specular edge light */
@@ -920,6 +949,32 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     };
   }
 
+  function getRpeToneClass(rpeVal) {
+    const r = Number(rpeVal) || 0;
+    if (r <= 0) return 'text-slate-400';
+    if (r <= 7.0) return 'text-teal-300';
+    if (r <= 8.5) return 'text-accent';
+    if (r <= 9.5) return 'text-orange-400';
+    return 'text-rose-400';
+  }
+
+  function renderRadialRingSvg(pct, size = 34, strokeWidth = 3.2, centerLabel = '', strokeColor = 'var(--accent-primary, #38bdf8)') {
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    const r = (size - strokeWidth) / 2;
+    const c = 2 * Math.PI * r;
+    const offset = c * (1 - clamped / 100);
+    return `
+      <div class="relative inline-flex items-center justify-center shrink-0" style="width:${size}px;height:${size}px;">
+        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="-rotate-90">
+          <circle cx="${size/2}" cy="${size/2}" r="${r.toFixed(1)}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="${strokeWidth}" />
+          <circle cx="${size/2}" cy="${size/2}" r="${r.toFixed(1)}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round"
+            stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" style="transition: stroke-dashoffset 0.4s ease;" />
+        </svg>
+        <span class="absolute text-[8.5px] font-mono font-black text-white leading-none">${centerLabel}</span>
+      </div>
+    `;
+  }
+
   function renderRichChartSvg(dataPoints, unit = 'lbs', strokeColor = null) {
   strokeColor = 'var(--accent-primary, var(--accent, ' + (state.settings?.customAccent || '#ff4d00') + '))';
     const cleanPoints = (dataPoints || []).filter(p => p && typeof p.val === 'number' && !isNaN(p.val) && isFinite(p.val));
@@ -963,6 +1018,28 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     });
 
     const ptsStr = coords.map(c => `${c.x},${c.y}`).join(' ');
+    const baseY = (padT + plotH).toFixed(1);
+    const areaPtsStr = `${coords[0].x},${baseY} ${ptsStr} ${coords[coords.length - 1].x},${baseY}`;
+
+    // 3-point rolling moving-average trendline when >= 3 points exist
+    let maPtsStr = '';
+    if (n >= 3) {
+      const maCoords = coords.map((c, idx) => {
+        const winStart = Math.max(0, idx - 1);
+        const winEnd = Math.min(n - 1, idx + 1);
+        let sumVal = 0;
+        let cnt = 0;
+        for (let k = winStart; k <= winEnd; k++) { sumVal += cleanPoints[k].val; cnt++; }
+        const avgVal = sumVal / cnt;
+        const y = padT + plotH - (((avgVal - minV) / (span || 1)) * plotH);
+        return `${c.x},${(Math.round(y * 10) / 10)}`;
+      });
+      maPtsStr = maCoords.join(' ');
+    }
+
+    const uid = Math.random().toString(36).slice(2, 8);
+    const lineGradId = `apex-dual-line-${uid}`;
+    const areaGradId = `apex-area-fill-${uid}`;
 
     let xTicks = '';
     const step = Math.max(1, Math.floor((n - 1) / 3));
@@ -983,7 +1060,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     return `
       <div class="apex-chart-wrap w-full space-y-1">
         <div class="flex justify-between items-center px-1 text-[9px] font-mono">
-          <span class="text-slate-500">Tap/hover point to inspect</span>
+          <span class="text-slate-500">Tap/hover point${maPtsStr ? ' • Dashed = Trend' : ''}</span>
           <span class="apex-chart-readout text-accent font-bold">${latestPt.date || latestPt.label}: ${latestPt.val}${unit}</span>
         </div>
         <svg class="w-full h-40 overflow-visible font-mono select-none" viewBox="0 0 ${svgW} ${svgH}">
@@ -997,12 +1074,18 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         <text x="${padL - 6}" y="${padT + plotH + 3}" fill="#94a3b8" font-size="8" text-anchor="end">${Math.round(minV)}${unit}</text>
 
         <defs>
-          <linearGradient id="apex-dual-line" x1="0%" y1="0%" x2="100%" y2="0%">
+          <linearGradient id="${lineGradId}" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stop-color="var(--accent-primary, #38bdf8)" />
             <stop offset="100%" stop-color="var(--accent-secondary, #a855f7)" />
           </linearGradient>
+          <linearGradient id="${areaGradId}" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="var(--accent-primary, #38bdf8)" stop-opacity="0.28" />
+            <stop offset="100%" stop-color="var(--accent-primary, #38bdf8)" stop-opacity="0.0" />
+          </linearGradient>
         </defs>
-        <polyline fill="none" stroke="url(#apex-dual-line)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${ptsStr}" />
+        <polygon points="${areaPtsStr}" fill="url(#${areaGradId})" />
+        ${maPtsStr ? `<polyline fill="none" stroke="var(--accent-secondary, #a855f7)" stroke-width="1.4" stroke-dasharray="4,3" stroke-linecap="round" opacity="0.65" points="${maPtsStr}" />` : ''}
+        <polyline fill="none" stroke="url(#${lineGradId})" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${ptsStr}" />
         <line class="apex-chart-crosshair pointer-events-none" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--accent-secondary, #a855f7)" stroke-width="1" stroke-dasharray="2,2" opacity="0" />
         <circle class="apex-chart-active-dot pointer-events-none" cx="0" cy="0" r="3.5" fill="var(--card-bg, #0e1524)" stroke="var(--accent-secondary, #a855f7)" stroke-width="2" opacity="0" />
         ${coords.map((c, idx) => {
@@ -1661,13 +1744,32 @@ function renderBottomNav() {
               `;
             }
 
+            let stripColor = '';
+            let stripTip = '';
+            if (log?.workout?.done) {
+              const dayAu = Math.round((Number(log.workout.dur) || 45) * roundRpe(log.workout.srpe || 7.5));
+              stripTip = `Foster Load: ${dayAu} AU`;
+              if (dayAu >= 450) stripColor = 'bg-rose-500';
+              else if (dayAu >= 320) stripColor = 'bg-orange-400';
+              else if (dayAu >= 200) stripColor = 'bg-accent';
+              else stripColor = 'bg-emerald-400';
+            } else if (log?.recovery?.score) {
+              const sc = Number(log.recovery.score);
+              stripTip = `Readiness: ${sc}%`;
+              if (sc >= 80) stripColor = 'bg-emerald-500/75';
+              else if (sc >= 65) stripColor = 'bg-blue-400/70';
+              else if (sc >= 50) stripColor = 'bg-amber-400/70';
+              else stripColor = 'bg-rose-500/75';
+            }
+
             cellsHtml += `
-            <div onclick="appActions.selectDate(${d})" class="min-h-[58px] sm:min-h-[64px] md:min-h-[85px] rounded-xl p-1 sm:p-1.5 flex flex-col justify-between cursor-pointer transition bg-card-sub hover:border-blue-400 tactile ${isSelected ? 'ring-2 ring-blue-500 shadow-accent' : (isToday ? 'border-2 border-accent shadow-sm' : 'border border-sub')}">
+            <div onclick="appActions.selectDate(${d})" class="relative overflow-hidden min-h-[58px] sm:min-h-[64px] md:min-h-[85px] rounded-xl p-1 sm:p-1.5 flex flex-col justify-between cursor-pointer transition bg-card-sub hover:border-blue-400 tactile ${isSelected ? 'ring-2 ring-blue-500 shadow-accent' : (isToday ? 'border-2 border-accent shadow-sm' : 'border border-sub')}">
               <div class="flex justify-between items-center w-full">
                 <span class="text-xs md:text-sm font-mono font-bold ${isToday ? 'text-accent font-black' : 'text-slate-300'}">${d}</span>
                 ${isToday ? `<span class="w-1.5 h-1.5 rounded-full bg-accent animate-ping"></span>` : ''}
               </div>
               <div class="flex flex-row items-center justify-center gap-0.5 sm:gap-1 py-1 overflow-hidden">${badges}</div>
+              ${stripColor ? `<div class="absolute bottom-0 left-0 right-0 h-[3px] ${stripColor}" title="${stripTip}"></div>` : ''}
             </div>
           `;
           });
@@ -1694,6 +1796,15 @@ function renderBottomNav() {
           <main class="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-full px-0 sm:px-1" onclick="appActions.closeCardMenu()">
             <!-- Today's Quick-Launch Bar -->
             <div class="bg-card-sub/90 p-2.5 sm:p-3 rounded-2xl border border-sub flex flex-wrap items-center justify-between gap-2 font-mono text-xs shadow-md">
+              <button type="button" onclick="state.year=${core.TODAY_YEAR}; state.month=${core.TODAY_MONTH}; state.selectedDay=${core.TODAY_DATE}; appActions.navigate('checkin', event)" title="${todayReady ? `Today's Readiness: ${todayReady}%` : 'Tap to log Readiness'}" class="shrink-0 tactile">
+                ${renderRadialRingSvg(
+                  todayReady || 0,
+                  38,
+                  3.5,
+                  todayReady ? `${todayReady}%` : '—',
+                  todayReady ? (todayReady >= 80 ? '#10b981' : (todayReady >= 65 ? '#38bdf8' : (todayReady >= 50 ? '#f59e0b' : '#f43f5e'))) : 'rgba(148,163,184,0.35)'
+                )}
+              </button>
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-[9px] uppercase font-bold text-accent tracking-wider">Today • ${monthNames[core.TODAY_MONTH].slice(0, 3)} ${core.TODAY_DATE}</span>
@@ -1820,6 +1931,7 @@ function renderBottomNav() {
           const cleanMods = sanitizeModifiers(ex.modifiers);
           const variantKey = core.getVariantKey ? core.getVariantKey(ex.exercise, cleanMods) : ex.exercise;
           const prEvent = state.sessionPRs[variantKey];
+          const rmPrEvent = state.sessionRepMaxPRs?.[variantKey] || null;
           const sessionDateKey = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
           const prevLiftHist = (typeof getLiftHistory === 'function')
             ? getLiftHistory(ex.exercise, true, cleanMods).filter(h => h && h.date && normalizeDateKey(h.date) !== normalizeDateKey(sessionDateKey))
@@ -1879,6 +1991,7 @@ function renderBottomNav() {
             }
           }
           const isBfrCard = (ex.scheme === 'BFR Occlusion (30-15-15-15)');
+          const isEmomCard = (ex.scheme === 'EMOM / E2MOM Interval');
 
           const exBpObj = state.schemeBlueprints?.[ex.scheme] || DEFAULT_SCHEME_BLUEPRINTS?.[ex.scheme] || {};
           const isDensity = (ex.scheme === 'Density Block' || exBpObj.pattern === 'density_block');
@@ -1912,25 +2025,33 @@ function renderBottomNav() {
             ? computeDualGhostPacer(ex.exercise, cleanMods, nextOpenSet.actualWeight || nextOpenSet.targetLoad || 0, nextOpenSet.targetRpe || 8.5, livePeakE1, nextOpenReps, completedSets, sessionDateKey)
             : null;
 
+          const firstOpenIdx = (ex.sets || []).findIndex(x => x && !x.done);
           const setRows = (ex.sets || []).map((s, sIdx) => {
          const isLapActive = s.lapRunning;
+         const isNextSpotlight = (!s.done && sIdx === firstOpenIdx);
 const targetRpenum = roundRpe(s.targetRpe);
 const displayTargetRpe = targetRpenum <= 5.5 ? '&lt;6.0' : targetRpenum.toFixed(1);
 const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.actualRpe !== '') ? Number(s.actualRpe) : 0;
-
+const targetRpeTone = getRpeToneClass(targetRpenum);
+const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRpenum);
 
           const rawLabel = String(s.label || '').trim();
           const isGroundingLabel = /🔥|grounding|calibration/i.test(rawLabel);
           const cleanCustomLabel = rawLabel.replace(/🔥\s*/g, '').trim();
+          const rowStateCls = s.done
+            ? 'bg-emerald-950/20 border-emerald-600/40 opacity-75 hover:opacity-100'
+            : (isNextSpotlight
+                ? 'bg-accent/10 border-accent/60 border-l-4 border-l-accent shadow-sm'
+                : 'bg-input border-sub');
 
             return `
-              <div id="set-row-${exIdx}-${sIdx}" class="px-2 py-1.5 rounded-xl border transition-colors ${s.done ? 'bg-emerald-950/20 border-emerald-600/40' : 'bg-input border-sub'}">
+              <div id="set-row-${exIdx}-${sIdx}" class="px-2 py-1.5 rounded-xl border transition-all ${rowStateCls}">
                 <div class="grid grid-cols-[44px_minmax(0,1fr)_136px_38px] sm:grid-cols-[50px_minmax(0,1fr)_172px_46px] gap-1.5 items-center">
                   
                   <!-- Col 1: Delete & Tight Compact Set Pill -->
                   <div class="flex items-center gap-1 min-w-0">
                     <button type="button" onclick="appActions.deleteSet(${exIdx},${sIdx})" class="w-3.5 text-[10px] text-slate-500 hover:text-rose-400 flex items-center justify-center shrink-0" title="Remove Set">✕</button>
-                    <span title="${cleanCustomLabel || `Set ${sIdx + 1}`}" class="w-6 sm:w-7 h-7 rounded-md bg-card-sub border ${isGroundingLabel ? 'border-accent/60 text-accent' : 'border-sub text-slate-300'} font-mono text-[10px] font-bold flex items-center justify-center shrink-0">S${sIdx + 1}</span>
+                    <span title="${cleanCustomLabel || `Set ${sIdx + 1}`}" class="w-6 sm:w-7 h-7 rounded-md bg-card-sub border ${(isGroundingLabel || isNextSpotlight) ? 'border-accent/70 text-accent' : 'border-sub text-slate-300'} font-mono text-[10px] font-bold flex items-center justify-center shrink-0">S${sIdx + 1}</span>
                   </div>
 
                   <!-- Col 2: Target Prescription (Tap to Edit Inline) -->
@@ -1939,7 +2060,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                       <span class="text-[10px] sm:text-xs font-bold text-slate-200 group-hover:text-accent whitespace-nowrap">
                         ${(s.targetLoad !== undefined && s.targetLoad !== null && s.targetLoad !== '' && Number(s.targetLoad) > 0) ? s.targetLoad + 'x' : ''}${s.targetReps || ''}${meta.r ? 'r' : ''}
                       </span>
-                      <span class="text-[9.5px] sm:text-[10.5px] font-semibold text-accent-secondary group-hover:text-white whitespace-nowrap">@${displayTargetRpe}</span>
+                      <span class="text-[9.5px] sm:text-[10.5px] font-bold ${targetRpeTone} group-hover:text-white whitespace-nowrap">@${displayTargetRpe}</span>
                     </span>
                   </button>
 
@@ -1957,7 +2078,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                       <input type="number" step="1" inputmode="numeric" placeholder="Reps" value="${s.actualReps !== undefined && s.actualReps !== null ? s.actualReps : ''}" onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualReps', this.value)" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-white px-0.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
                     `}
 
-                    <select onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualRpe', this.value)" style="background-image: none;" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold text-accent-secondary px-0.5 appearance-none cursor-pointer">
+                    <select onchange="appActions.updateSetInput(${exIdx}, ${sIdx}, 'actualRpe', this.value)" style="background-image: none;" class="w-full h-8 bg-card-sub border border-sub rounded-lg text-center font-mono text-xs font-bold ${actualRpeTone} px-0.5 appearance-none cursor-pointer">
                       <option value="">RPE</option>
                       <option value="5.5" ${actualRpenum > 0 && actualRpenum <= 5.5 ? 'selected' : ''}>&lt;6.0</option>
                       <option value="6.0" ${actualRpenum === 6 ? 'selected' : ''}>6.0</option>
@@ -2307,7 +2428,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
           const totalCardSets = (ex.sets || []).length;
           const cardProgPct = totalCardSets > 0 ? Math.round((completedSets.length / totalCardSets) * 100) : 0;
           return `
-            <div id="active-ex-card-${exIdx}" class="bg-card-sub rounded-2xl border ${(isDensity || isTimedCard || isBfrCard) ? 'border-blue-700/80 shadow-lg' : 'border-sub'} ${supersetRailCls} p-3 space-y-2 relative overflow-hidden shadow-md scroll-mt-24">
+            <div id="active-ex-card-${exIdx}" class="bg-card-sub rounded-2xl border ${(isDensity || isTimedCard || isBfrCard) ? 'border-blue-700/80 shadow-lg' : 'border-sub'} ${(prEvent || rmPrEvent) ? 'apex-pr-card' : ''} ${supersetRailCls} p-3 space-y-2 relative overflow-hidden shadow-md scroll-mt-24">
               <div class="absolute top-0 left-0 right-0 h-[2px] bg-input/70">
                 <div class="h-full transition-all duration-300 ${cardProgPct >= 100 ? 'bg-emerald-500' : 'bg-accent-gradient'}" style="width: ${cardProgPct}%"></div>
               </div>
@@ -2319,6 +2440,7 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                       ${supersetBadge ? `<span class="text-[8.5px] font-mono px-1.5 py-0.2 rounded bg-accent/20 text-accent border border-accent/60 font-black">${supersetBadge}</span>` : ''}
                       <span class="text-[9px] font-mono uppercase text-slate-400 truncate">${ex.tier} • <b class="text-accent">${ex.scheme}</b></span>
                       ${prEvent ? `<span class="text-[8px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/60 px-1 py-0.2 rounded font-bold animate-pulse">🔥 PR +${prEvent.diff}lbs</span>` : ''}
+                      ${rmPrEvent ? `<span class="text-[8px] font-mono bg-blue-500/20 text-accent border border-accent/60 px-1 py-0.2 rounded font-bold animate-pulse">🏆 New ${rmPrEvent.reps}RM (${rmPrEvent.weight}lb)</span>` : ''}
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                       <h3 class="text-xs md:text-sm font-bold text-white">${ex.exercise}</h3>
@@ -2421,6 +2543,37 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 <div class="bg-input/90 border border-accent/40 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-[9.5px] font-mono">
                   <span class="text-accent font-bold uppercase">BFR Occlusion (30-15-15-15)</span>
                   <span class="text-slate-300">25–30% e1RM • Auto 30s Rest</span>
+                </div>
+              ` : ''}
+
+              ${isEmomCard ? (() => {
+                const eInt = Math.max(30, Number(ex.emomIntervalSec) || 60);
+                const eSec = ex.emomSec !== undefined ? Number(ex.emomSec) : eInt;
+                const eRnd = Math.max(1, Number(ex.emomRound) || 1);
+                const eTot = Math.max(1, (ex.sets || []).length || 8);
+                const isERun = Boolean(ex.emomRunning);
+                return `
+                  <div class="bg-input/90 p-2.5 rounded-xl border border-blue-800/60 space-y-2 font-mono">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                      <div class="flex items-center space-x-2">
+                        <span id="emom-round-disp-${exIdx}" class="text-[8.5px] uppercase bg-blue-950 text-blue-300 px-1.5 py-0.5 rounded border border-blue-700 font-bold">Round ${eRnd} / ${eTot}</span>
+                        <div id="emom-clock-disp-${exIdx}" class="text-base font-black tracking-wider ${isERun ? 'text-emerald-400 animate-pulse' : 'text-accent'}">${fmtTime(eSec)}</div>
+                      </div>
+                      <div class="flex items-center space-x-1">
+                        ${[60, 90, 120].map(sec => `
+                          <button type="button" onclick="appActions.setEmomInterval(${exIdx}, ${sec})" class="px-2 py-0.5 rounded-lg border text-[9px] font-bold tactile ${eInt === sec ? 'bg-blue-600 text-white border-blue-500' : 'bg-card-sub text-slate-400 border-sub hover:text-white'}">${sec === 60 ? 'EMOM' : (sec === 120 ? 'E2MOM' : '90s')}</button>
+                        `).join('')}
+                        <button type="button" onclick="appActions.toggleEmomClock(${exIdx})" class="px-2.5 py-0.5 rounded-lg text-[9.5px] font-bold tactile shadow ${isERun ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'}">${isERun ? '⏸' : '▶'}</button>
+                        <button type="button" onclick="appActions.resetEmomClock(${exIdx})" class="px-1.5 py-0.5 bg-card-sub border border-sub rounded-lg text-[9.5px] text-slate-300 hover:text-white tactile">↺</button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              })() : ''}
+
+              ${(ex.apreVerdict || ex.amrapVerdict) ? `
+                <div class="bg-emerald-950/40 border border-emerald-500/50 px-2.5 py-1.5 rounded-xl text-[9.5px] font-mono text-emerald-200 font-bold">
+                  ⚡ ${ex.apreVerdict || ex.amrapVerdict}
                 </div>
               ` : ''}
 
@@ -2619,30 +2772,52 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                     ` : ''}
 
                     <div class="mt-1.5 space-y-1.5">
-                      <input type="text" placeholder="${isBfrCard ? 'BFR cuff pressure / tightness (e.g. 7/10, 180 mmHg, strap notch 4)...' : 'Note (e.g. J-cup hole 11, bench notch 3, elbow cue)...'}"
-                        value="${String(ex.notes || '').replace(/"/g, '&quot;')}"
-                        onchange="appActions.updateExerciseNotes(${exIdx}, this.value)"
-                        class="w-full bg-input/60 border border-sub/60 rounded-xl px-2.5 py-1 text-[10px] font-mono text-slate-300 placeholder-slate-500 focus:outline-none focus:border-accent" />
-                      <div class="flex items-center justify-between px-1 font-mono text-[9.5px]">
-                        <span class="text-slate-400 uppercase font-bold">Joint Discomfort</span>
-                        <div class="flex items-center space-x-1">
-                          ${[
-                            { v: 0, lbl: '0 Clean' },
-                            { v: 1, lbl: '1 Mild' },
-                            { v: 2, lbl: '2 Nag' },
-                            { v: 3, lbl: '3 Sharp' }
-                          ].map(opt => {
-                            const curJ = Number(ex.jointDiscomfort) || 0;
-                            const active = curJ === opt.v;
-                            const activeCls = opt.v === 0
-                              ? 'bg-card-sub border-slate-400 text-white font-bold'
-                              : (opt.v === 1 ? 'bg-blue-600/30 border-blue-500 text-blue-300 font-bold'
-                                : (opt.v === 2 ? 'bg-rose-500/20 border-rose-400 text-rose-200 font-bold'
-                                  : 'bg-rose-600/30 border-rose-500 text-rose-200 font-bold'));
-                            return `<button type="button" onclick="appActions.setExerciseJointDiscomfort(${exIdx}, ${opt.v})" class="px-1.5 py-0.5 rounded-lg border text-[9px] transition tactile ${active ? activeCls : 'bg-input border-sub text-slate-500 hover:text-slate-300'}">${opt.lbl}</button>`;
-                          }).join('')}
-                        </div>
-                      </div>
+                      ${(() => {
+                        const hasNote = Boolean(ex.notes && String(ex.notes).trim());
+                        const curJ = Number(ex.jointDiscomfort) || 0;
+                        const noteOpen = Boolean(state.expandedCardNotes && state.expandedCardNotes[exIdx]);
+                        const jointOpen = Boolean((state.expandedCardJoint && state.expandedCardJoint[exIdx]) || curJ >= 2);
+                        const jointChipCls = curJ === 0
+                          ? 'bg-input border-sub text-slate-400 hover:text-white'
+                          : (curJ === 1 ? 'bg-blue-600/20 border-blue-500/60 text-blue-300 font-bold' : 'bg-rose-600/25 border-rose-500/70 text-rose-200 font-bold');
+                        return `
+                          <div class="flex flex-wrap items-center gap-1.5 font-mono text-[9.5px]">
+                            <button type="button" onclick="appActions.toggleCardNoteDrawer(${exIdx}, event)" class="px-2 py-0.5 rounded-lg border transition tactile max-w-full truncate ${hasNote ? 'bg-input border-accent/50 text-slate-200 font-semibold' : 'bg-input border-sub text-slate-400 hover:text-white'}">
+                              ${hasNote ? `✎ ${String(ex.notes).trim().slice(0, 34)}${String(ex.notes).trim().length > 34 ? '…' : ''}` : '+ Note'}
+                            </button>
+                            <button type="button" onclick="appActions.toggleCardJointDrawer(${exIdx}, event)" class="px-2 py-0.5 rounded-lg border transition tactile shrink-0 ${jointChipCls}">
+                              Joint: ${curJ}/3 ${jointOpen ? '▴' : '▾'}
+                            </button>
+                          </div>
+                          ${noteOpen ? `
+                            <input type="text" placeholder="${isBfrCard ? 'BFR cuff pressure / tightness (e.g. 7/10, 180 mmHg, strap notch 4)...' : 'Note (e.g. J-cup hole 11, bench notch 3, elbow cue)...'}"
+                              value="${String(ex.notes || '').replace(/"/g, '&quot;')}"
+                              onchange="appActions.updateExerciseNotes(${exIdx}, this.value)"
+                              class="w-full bg-input/80 border border-accent/50 rounded-xl px-2.5 py-1.5 text-[10px] font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-accent" />
+                          ` : ''}
+                          ${jointOpen ? `
+                            <div class="flex items-center justify-between px-1 font-mono text-[9.5px]">
+                              <span class="text-slate-400 uppercase font-bold">Joint Discomfort</span>
+                              <div class="flex items-center space-x-1">
+                                ${[
+                                  { v: 0, lbl: '0 Clean' },
+                                  { v: 1, lbl: '1 Mild' },
+                                  { v: 2, lbl: '2 Nag' },
+                                  { v: 3, lbl: '3 Sharp' }
+                                ].map(opt => {
+                                  const active = curJ === opt.v;
+                                  const activeCls = opt.v === 0
+                                    ? 'bg-card-sub border-slate-400 text-white font-bold'
+                                    : (opt.v === 1 ? 'bg-blue-600/30 border-blue-500 text-blue-300 font-bold'
+                                      : (opt.v === 2 ? 'bg-rose-500/20 border-rose-400 text-rose-200 font-bold'
+                                        : 'bg-rose-600/30 border-rose-500 text-rose-200 font-bold'));
+                                  return `<button type="button" onclick="appActions.setExerciseJointDiscomfort(${exIdx}, ${opt.v})" class="px-1.5 py-0.5 rounded-lg border text-[9px] transition tactile ${active ? activeCls : 'bg-input border-sub text-slate-500 hover:text-slate-300'}">${opt.lbl}</button>`;
+                                }).join('')}
+                              </div>
+                            </div>
+                          ` : ''}
+                        `;
+                      })()}
                       ${(Number(ex.jointDiscomfort) >= 2 || ex.showSwapPrompt) ? (() => {
                         const swapOpts = (core.getJointSafeSwapSuggestions ? core.getJointSafeSwapSuggestions(ex.exercise, ex.category) : []).filter(o => !o.isIrritated).slice(0, 3);
                         return `
@@ -2700,10 +2875,20 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
                 const barPct = Math.min(100, Math.max(0, Math.round((remR / totR) * 100)));
                 return `<div class="absolute bottom-0 left-0 right-0 h-[2.5px] bg-input/60"><div id="workout-rest-progress-bar" class="h-full transition-all duration-700 ${remR === 0 ? 'bg-emerald-500' : 'bg-accent-gradient'}" style="width: ${barPct}%"></div></div>`;
               })() : ''}
+              ${(() => {
+                const totSets = (state.activeWorkout || []).reduce((acc, x) => acc + ((x && x.sets) ? x.sets.length : 0), 0);
+                const doneSets = (state.activeWorkout || []).reduce((acc, x) => acc + ((x && x.sets) ? x.sets.filter(st => st && st.done).length : 0), 0);
+                const sessPct = totSets > 0 ? Math.round((doneSets / totSets) * 100) : 0;
+                const ringCol = sessPct >= 100 ? '#10b981' : 'var(--accent-primary, #38bdf8)';
+                return `
               <div class="flex flex-wrap justify-between items-center gap-2">
                 <div class="flex items-center space-x-2">
+                  <div title="Session Progress: ${doneSets}/${totSets} sets (${sessPct}%)">
+                    ${renderRadialRingSvg(sessPct, 32, 3.0, `${doneSets}/${totSets}`, ringCol)}
+                  </div>
                   <span class="text-slate-400 font-semibold">Session:</span>
-                  <span id="workout-elapsed-time" class="text-slate-200 font-bold">${fmtTime(state.sessionSecs)}</span>
+                  <span id="workout-elapsed-time" class="text-slate-200 font-bold">${fmtTime(state.sessionSecs)}</span>`;
+              })()}
                   <button type="button" onclick="appActions.toggleKeepScreenAwake(event)"
                     title="${state.keepScreenAwake ? 'Keep Screen On: ON (auto-off when leaving or after 15m idle)' : 'Keep screen awake during workout'}"
                     class="px-2 py-0.5 rounded-lg border text-[9.5px] font-bold flex items-center space-x-1 transition tactile ${state.keepScreenAwake ? 'bg-accent/20 border-accent text-accent shadow-sm' : 'bg-input border-sub text-slate-400 hover:text-white'}">
@@ -3249,13 +3434,14 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
             const effectiveW = getExerciseLoad(exName, rawW, dKey);
             const cleanRpe = roundRpe(rawRpe);
             const displayRpe = cleanRpe <= 5.5 ? '&lt;6.0' : cleanRpe.toFixed(1);
+            const rpeSpan = `<span class="${getRpeToneClass(cleanRpe)} font-bold">@${displayRpe}</span>`;
             if (rawT > 0) {
-              if (exMeta.w && rawW > 0 && exMeta.r && rawR > 0) return `${idx + 1}. ${effectiveW}lbs × ${rawR}r (${fmtTime(rawT)}) @${displayRpe}`;
-              if (exMeta.w && rawW > 0) return `${idx + 1}. ${effectiveW}lbs × ${fmtTime(rawT)} @${displayRpe}`;
-              if (exMeta.r && rawR > 0) return `${idx + 1}. ${rawR}r (${fmtTime(rawT)}) @${displayRpe}`;
-              return `${idx + 1}. ${fmtTime(rawT)} @${displayRpe}`;
+              if (exMeta.w && rawW > 0 && exMeta.r && rawR > 0) return `${idx + 1}. ${effectiveW}lbs × ${rawR}r (${fmtTime(rawT)}) ${rpeSpan}`;
+              if (exMeta.w && rawW > 0) return `${idx + 1}. ${effectiveW}lbs × ${fmtTime(rawT)} ${rpeSpan}`;
+              if (exMeta.r && rawR > 0) return `${idx + 1}. ${rawR}r (${fmtTime(rawT)}) ${rpeSpan}`;
+              return `${idx + 1}. ${fmtTime(rawT)} ${rpeSpan}`;
             }
-            return `${idx + 1}. ${effectiveW}lbs × ${rawR}r @${displayRpe}`;
+            return `${idx + 1}. ${effectiveW}lbs × ${rawR}r ${rpeSpan}`;
           }).join(' • ');
 
                 return `
@@ -3374,8 +3560,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         }).join('');
 
         html += `
-          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto" onclick="event.stopPropagation()">
-            <div class="bg-card border border-sub rounded-3xl w-full max-w-xl p-4 space-y-3.5 shadow-2xl my-auto text-xs font-mono max-h-[90vh] flex flex-col">
+          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto apex-backdrop" onclick="event.stopPropagation()">
+            <div class="bg-card border border-sub rounded-3xl w-full max-w-xl p-4 apex-modal space-y-3.5 shadow-2xl my-auto text-xs font-mono max-h-[90vh] flex flex-col">
               <div class="flex justify-between items-start border-b border-sub pb-2">
                 <div>
                   <span class="text-[9px] text-accent font-bold uppercase">${ic('wand','w-3.5 h-3.5 mr-1')}End-of-Block Review & Transition</span>
@@ -3473,8 +3659,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         const firstMissed = missedSplits.length > 0 ? missedSplits[0] : null;
 
         html += `
-          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto" onclick="event.stopPropagation()">
-            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 space-y-3.5 shadow-2xl my-auto text-xs font-mono">
+          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto apex-backdrop" onclick="event.stopPropagation()">
+            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 apex-modal space-y-3.5 shadow-2xl my-auto text-xs font-mono">
               <div class="flex justify-between items-center border-b border-sub pb-2">
                 <div>
                   <span class="text-[9px] text-accent font-bold uppercase">${monthNames[state.month]} ${d}, ${state.year}</span>
@@ -3721,8 +3907,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
       `;
     }
         html += `
-        <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto" onclick="event.stopPropagation()">
-          <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 space-y-3 shadow-2xl my-auto text-xs font-mono max-h-[88vh] flex flex-col">
+        <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto apex-backdrop" onclick="event.stopPropagation()">
+          <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 apex-modal space-y-3 shadow-2xl my-auto text-xs font-mono max-h-[88vh] flex flex-col">
             
             <div class="flex justify-between items-center border-b border-sub pb-2">
               <div>
@@ -3794,8 +3980,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
       if (state.copyModal.open) {
         const { sourceDateKey, targetYear, targetMonth, targetDay } = state.copyModal;
         html += `
-          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto" onclick="event.stopPropagation()">
-            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 space-y-3 shadow-2xl my-auto text-xs font-mono">
+          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto apex-backdrop" onclick="event.stopPropagation()">
+            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 apex-modal space-y-3 shadow-2xl my-auto text-xs font-mono">
               <div class="flex justify-between items-center border-b border-sub pb-2">
                 <span class="font-bold text-white text-sm">${ic('copy','w-4 h-4 text-accent mr-1')}Copy Workout Plan</span>
                 <button type="button" onclick="appActions.closeCopyModal()" class="text-slate-400 hover:text-white p-1">✕</button>
@@ -3833,8 +4019,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         }).join('');
 
         html += `
-          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto" onclick="event.stopPropagation()">
-            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 space-y-3.5 shadow-2xl my-auto text-xs font-mono">
+          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto apex-backdrop" onclick="event.stopPropagation()">
+            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 apex-modal space-y-3.5 shadow-2xl my-auto text-xs font-mono">
               <div class="flex justify-between items-center border-b border-sub pb-2">
                 <span class="font-bold text-white text-sm">${ic('flag','w-4 h-4 text-accent mr-1')}Finish & Save Session</span>
                 <button type="button" onclick="appActions.closeFinishModal()" class="text-slate-400 hover:text-white p-1">✕</button>
@@ -3876,8 +4062,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
       // Supabase Auth Modal
       if (state.authModal.open) {
         html += `
-          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto" onclick="event.stopPropagation()">
-            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 space-y-3 shadow-2xl my-auto max-h-[88vh] overflow-y-auto font-mono text-xs">
+          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto apex-backdrop" onclick="event.stopPropagation()">
+            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 apex-modal space-y-3 shadow-2xl my-auto max-h-[88vh] overflow-y-auto font-mono text-xs">
               <div class="flex justify-between items-center border-b border-sub pb-2">
                 <span class="text-xs font-bold text-white">${ic('cloud','w-4 h-4 text-accent mr-1')}Supabase Cloud Sync</span>
                 <button type="button" onclick="appActions.closeAuthModal()" class="text-slate-400 hover:text-white p-1">✕</button>
@@ -3976,8 +4162,8 @@ const actualRpenum = (s.actualRpe !== undefined && s.actualRpe !== null && s.act
         `).join('');
 
         html += `
-          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto" onclick="event.stopPropagation()">
-            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 space-y-3 shadow-2xl my-auto max-h-[88vh] overflow-y-auto font-mono text-xs">
+          <div class="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 z-50 overflow-y-auto apex-backdrop" onclick="event.stopPropagation()">
+            <div class="bg-card border border-sub rounded-3xl w-full max-w-sm p-4 apex-modal space-y-3 shadow-2xl my-auto max-h-[88vh] overflow-y-auto font-mono text-xs">
               <div class="flex justify-between font-bold border-b border-sub pb-2 text-slate-200">
                 <span>${state.modal.isSplitEditor ? '+ Add Slot to Blueprint' : (state.modal.isNew ? '+ Add Movement' : 'Configure Movement')}</span>
                 <button type="button" onclick="appActions.closeModal()" class="text-slate-400 hover:text-white p-1">✕</button>

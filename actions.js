@@ -283,11 +283,16 @@ core.calculate1RmEquivalent = calculate1RmEquivalent;
 window.calculate1RmEquivalent = calculate1RmEquivalent;
 if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquivalent;
 
-  // Dedicated execution router referencing Part 2's Mathematical Derivation Engine
+  // Dedicated execution router referencing Phase 4 Custom Schemes & Part 2's Mathematical Derivation Engine
   function dispatchBuildSets(scheme, e1rmVal, readyFactor = 1.0, tier = 'Main', exercise = 'Squat', mods = [], opts = {}) {
+    const cleanScheme = normalizeSchemeName(scheme);
+    const p4Builder = core.buildPhase4SchemeSets || window.apexCore?.buildPhase4SchemeSets;
+    if (typeof p4Builder === 'function') {
+      const p4Sets = p4Builder(cleanScheme, e1rmVal, readyFactor, tier, exercise, mods, opts);
+      if (Array.isArray(p4Sets) && p4Sets.length) return p4Sets;
+    }
     const builder = core.buildSets || window.apexCore?.buildSets || window.buildSets;
     if (typeof builder === 'function') {
-      const cleanScheme = normalizeSchemeName(scheme);
       return builder(cleanScheme, e1rmVal, readyFactor, tier, exercise, mods, opts);
     }
     console.error("Critical: Part 2 buildSets engine not detected.");
@@ -771,6 +776,65 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       }
     } else {
       ex.fatigueWarning = false;
+    }
+
+    // 4. APRE-6 Mid-Session Set 3 -> Set 4 Auto-Adjustment
+    if (ex.scheme === 'APRE (6RM Autoregulated)' && sIdx === 2 && s && s.done && ex.sets?.[3]) {
+      const s3Weight = Number(s.actualWeight || s.targetLoad) || 0;
+      const s3Reps = Number(s.actualReps) || 0;
+      const adj = typeof core.getApre6Adjustment === 'function' ? core.getApre6Adjustment(s3Reps) : 0;
+      const nextLoad = Math.max(0, roundLoad(s3Weight + adj));
+      if (!ex.sets[3].done && nextLoad > 0) {
+        ex.sets[3].targetLoad = nextLoad;
+        ex.sets[3].actualWeight = nextLoad;
+      }
+      ex.apreVerdict = `APRE-6 S3 (${s3Reps}r) → S4 ${adj >= 0 ? '+' : ''}${adj} lbs (${nextLoad} lbs)`;
+      if (playAlerts) showToast(ex.apreVerdict);
+    }
+
+    // 5. Kizen Auto-AMRAP & SBS RTF Final AMRAP Next-Week Directive
+    const lastIdx = (ex.sets || []).length - 1;
+    if (sIdx === lastIdx && s && s.done) {
+      const repsDone = Number(s.actualReps) || 0;
+      if (ex.scheme === 'Kizen Auto-AMRAP (5s)' && repsDone > 0) {
+        const deltaStr = repsDone >= 8 ? '+2.5% next week' : (repsDone >= 5 ? 'Hold load next week' : '-2.5% next week');
+        ex.amrapVerdict = `Kizen AMRAP: ${repsDone}r → ${deltaStr}`;
+      } else if (ex.scheme === 'SBS Reps-to-Failure (RTF)' && repsDone > 0) {
+        const targetGoal = parseInt(String(s.targetReps || '10').replace(/[^0-9]/g, ''), 10) || 10;
+        const diff = repsDone - targetGoal;
+        const tmPct = diff > 0 ? Math.min(3.0, Math.round(diff * 0.5 * 10) / 10) : (diff < 0 ? Math.max(-5.0, diff * 1.0) : 0);
+        ex.amrapVerdict = `SBS RTF: ${repsDone}/${targetGoal}r → TM ${tmPct > 0 ? '+' : ''}${tmPct}% next week`;
+      }
+    }
+
+    // 6. Actual Rep-Max PR Detection (1RM / 3RM / 5RM / 8RM / 10RM / 12RM)
+    if (meta.w && meta.r && typeof core.computeRepMaxMatrix === 'function') {
+      if (!state.sessionRepMaxPRs) state.sessionRepMaxPRs = {};
+      const rmBrackets = [1, 3, 5, 8, 10, 12];
+      const histMatrix = core.computeRepMaxMatrix(ex.exercise, cleanMods, sessionDate);
+      let bestNewRm = null;
+      (ex.sets || []).forEach(wSet => {
+        if (!wSet || !wSet.done) return;
+        const w = Number(wSet.actualWeight) || 0;
+        const r = Number(wSet.actualReps) || 0;
+        if (w <= 0 || !rmBrackets.includes(r)) return;
+        const prev = histMatrix[r];
+        if (prev && w > prev.weight) {
+          if (!bestNewRm || r < bestNewRm.reps || (r === bestNewRm.reps && w > bestNewRm.weight)) {
+            bestNewRm = { reps: r, weight: w, prevWeight: prev.weight, diff: w - prev.weight };
+          }
+        }
+      });
+      if (bestNewRm) {
+        const prevBadge = state.sessionRepMaxPRs[variantKey];
+        const isFresh = !prevBadge || bestNewRm.weight > prevBadge.weight || bestNewRm.reps !== prevBadge.reps;
+        state.sessionRepMaxPRs[variantKey] = bestNewRm;
+        if (playAlerts && isFresh) {
+          showToast(`🏆 New ${bestNewRm.reps}RM PR: ${bestNewRm.weight} lbs (+${bestNewRm.diff} lbs)!`);
+        }
+      } else {
+        delete state.sessionRepMaxPRs[variantKey];
+      }
     }
   }
 
@@ -2117,6 +2181,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
 
       state.collapsedCards = {};
       state.sessionPRs = {};
+      state.sessionRepMaxPRs = {};
       state.screen = 'logger';
       persist();
       triggerHaptic(80);
@@ -2236,6 +2301,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       apexConfirm('Remove Movement', msg, () => {
         clearInterval(ex.densityTimerObj);
         clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
         (ex.sets || []).forEach(s => clearInterval(s.lapTimerObj));
         state.activeWorkout.splice(exIdx, 1);
         persist();
@@ -2684,11 +2750,83 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       safeRender();
     },
 
+    setEmomInterval(exIdx, intervalSec) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      clearInterval(ex.emomTimerObj);
+      ex.emomRunning = false;
+      const cleanSec = Math.max(30, Math.min(300, Number(intervalSec) || 60));
+      ex.emomIntervalSec = cleanSec;
+      ex.emomSec = cleanSec;
+      ex.emomTargetEnd = null;
+      releaseWakeLock();
+      persist();
+      safeRender();
+    },
+
+    toggleEmomClock(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      const intervalSec = Math.max(30, Number(ex.emomIntervalSec) || 60);
+      const totalRounds = Math.max(1, (ex.sets || []).length || 8);
+      ex.emomIntervalSec = intervalSec;
+      if (!ex.emomRound) ex.emomRound = 1;
+      if (ex.emomSec === undefined || ex.emomSec <= 0) ex.emomSec = intervalSec;
+      ex.emomRunning = !ex.emomRunning;
+
+      if (ex.emomRunning) {
+        requestWakeLock();
+        clearInterval(ex.emomTimerObj);
+        ex.emomTargetEnd = Date.now() + (ex.emomSec * 1000);
+        ex.emomTimerObj = setInterval(() => {
+          ex.emomSec = Math.max(0, Math.ceil((ex.emomTargetEnd - Date.now()) / 1000));
+          const el = document.getElementById(`emom-clock-disp-${exIdx}`);
+          if (el) el.innerText = fmtTime(ex.emomSec);
+          if (ex.emomSec <= 0) {
+            playAudioBeep(880, 0.28);
+            triggerHaptic([70, 40, 70]);
+            if (ex.emomRound < totalRounds) {
+              ex.emomRound += 1;
+              ex.emomSec = intervalSec;
+              ex.emomTargetEnd = Date.now() + (intervalSec * 1000);
+              const rEl = document.getElementById(`emom-round-disp-${exIdx}`);
+              if (rEl) rEl.innerText = `Round ${ex.emomRound} / ${totalRounds}`;
+              if (el) el.innerText = fmtTime(ex.emomSec);
+            } else {
+              clearInterval(ex.emomTimerObj);
+              ex.emomRunning = false;
+              releaseWakeLock();
+              showToast(`✓ EMOM Complete (${totalRounds} rounds)`);
+              if (typeof window.requestDeferredRender === 'function') window.requestDeferredRender();
+              else safeRender();
+            }
+          }
+        }, 500);
+      } else {
+        clearInterval(ex.emomTimerObj);
+        releaseWakeLock();
+      }
+      safeRender();
+    },
+
+    resetEmomClock(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex) return;
+      clearInterval(ex.emomTimerObj);
+      ex.emomRunning = false;
+      ex.emomRound = 1;
+      ex.emomSec = Math.max(30, Number(ex.emomIntervalSec) || 60);
+      ex.emomTargetEnd = null;
+      releaseWakeLock();
+      safeRender();
+    },
+
     // Unified Card-Level Timer Bar for Timed Movements (Complexes, Circuits, Carries, Holds)
     setTimedMode(exIdx, mode) {
       const ex = state.activeWorkout?.[exIdx];
       if (!ex) return;
       clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
       ex.timedRunning = false;
       ex.timedMode = (mode === 'countdown') ? 'countdown' : 'stopwatch';
       ex.timedTargetSec = Math.max(10, Number(ex.timedTargetSec) || 60);
@@ -2705,6 +2843,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const ex = state.activeWorkout?.[exIdx];
       if (!ex) return;
       clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
       ex.timedRunning = false;
       const clamped = Math.min(3600, Math.max(10, Number(secs) || 60));
       ex.timedTargetSec = clamped;
@@ -2726,6 +2865,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       if (ex.timedRunning) {
         requestWakeLock();
         clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
         if (mode === 'countdown') {
           const startRem = (Number(ex.timedSec) > 0) ? Number(ex.timedSec) : ex.timedTargetSec;
           ex.timedSec = startRem;
@@ -2736,6 +2876,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
             if (el) el.innerText = fmtTime(ex.timedSec);
             if (ex.timedSec <= 0) {
               clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
               ex.timedRunning = false;
               releaseWakeLock();
               playAudioBeep(659, 0.4);
@@ -2755,6 +2896,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         }
       } else {
         clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
         if (mode === 'stopwatch' && ex.timedStart) {
           ex.timedSec = (Number(ex.timedAccumulated) || 0) + Math.floor((Date.now() - ex.timedStart) / 1000);
           ex.timedAccumulated = ex.timedSec;
@@ -2768,6 +2910,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const ex = state.activeWorkout?.[exIdx];
       if (!ex) return;
       clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
       ex.timedRunning = false;
       const mode = ex.timedMode || 'stopwatch';
       ex.timedTargetSec = Math.max(10, Number(ex.timedTargetSec) || 60);
@@ -2812,6 +2955,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
 
       // Reset clock cleanly for the next round
       clearInterval(ex.timedTimerObj);
+        clearInterval(ex.emomTimerObj);
       ex.timedRunning = false;
       ex.timedSec = (mode === 'countdown') ? targetDur : 0;
       ex.timedAccumulated = 0;
@@ -2827,6 +2971,20 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     },
 
     toggleCardCollapse(exIdx) { state.collapsedCards[exIdx] = !state.collapsedCards[exIdx]; safeRender(); },
+
+    toggleCardNoteDrawer(exIdx, e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      if (!state.expandedCardNotes) state.expandedCardNotes = {};
+      state.expandedCardNotes[exIdx] = !state.expandedCardNotes[exIdx];
+      safeRender();
+    },
+
+    toggleCardJointDrawer(exIdx, e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      if (!state.expandedCardJoint) state.expandedCardJoint = {};
+      state.expandedCardJoint[exIdx] = !state.expandedCardJoint[exIdx];
+      safeRender();
+    },
 
     toggleLastSessionExpand(exIdx, e) {
       if (e?.stopPropagation) e.stopPropagation();
@@ -2970,6 +3128,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       state.activeWorkout.forEach(x => {
         clearInterval(x.densityTimerObj);
         clearInterval(x.timedTimerObj);
+        clearInterval(x.emomTimerObj);
         (x.sets || []).forEach(s => clearInterval(s.lapTimerObj));
       });
 
@@ -3284,6 +3443,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           state.activeWorkout.forEach(x => {
             clearInterval(x.densityTimerObj);
             clearInterval(x.timedTimerObj);
+        clearInterval(x.emomTimerObj);
             (x.sets || []).forEach(s => clearInterval(s.lapTimerObj));
           });
         }
@@ -3312,6 +3472,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           state.activeWorkout.forEach(x => {
             clearInterval(x.densityTimerObj);
             clearInterval(x.timedTimerObj);
+        clearInterval(x.emomTimerObj);
             (x.sets || []).forEach(s => clearInterval(s.lapTimerObj));
           });
         }

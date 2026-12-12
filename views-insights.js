@@ -172,7 +172,11 @@
             barColor = 'bg-red-500';
           }
 
-          const pctOfMrv = Math.min(100, Math.round((sets / (mrv || 25)) * 100));
+          const barMax = Math.max((mrv || 25) * 1.12, sets, 1);
+          const pctOfMrv = Math.min(100, Math.round((sets / barMax) * 100));
+          const mevTickPct = Math.min(98, Math.round((mev / barMax) * 100));
+          const mavTickPct = Math.min(98, Math.round((mav / barMax) * 100));
+          const mrvTickPct = Math.min(98, Math.round((mrv / barMax) * 100));
 
           const barDomId = 'vol-bar-' + String(m).replace(/[^a-z0-9]/gi, '_').toLowerCase();
           const isFocused = state.analyticsFocusedMuscle === m;
@@ -188,6 +192,9 @@
               </div>
               <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden flex border border-sub/60 relative">
                 <div class="h-full ${barColor} rounded-full transition-all duration-500" style="width: ${pctOfMrv}%"></div>
+                ${mev > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] bg-amber-300/80 pointer-events-none" style="left: ${mevTickPct}%" title="MEV: ${mev} sets"></span>` : ''}
+                ${mav > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] bg-emerald-300/85 pointer-events-none" style="left: ${mavTickPct}%" title="MAV: ${mav} sets"></span>` : ''}
+                ${mrv > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] bg-rose-400/90 pointer-events-none" style="left: ${mrvTickPct}%" title="MRV: ${mrv} sets"></span>` : ''}
               </div>
               <div class="flex justify-between text-[8px] text-slate-500 pt-0.5">
                 <span>MV: ${mv}</span>
@@ -289,6 +296,35 @@
                 <div class="w-full bg-input rounded-2xl border border-sub p-2 flex items-center justify-center">
                   ${renderRichChartSvg(liftPoints, 'lbs', '#38bdf8')}
                 </div>
+
+                <!-- Actual Rep-Max PR Matrix (1RM / 3RM / 5RM / 8RM / 10RM / 12RM) -->
+                ${(() => {
+                  const rmMat = core.computeRepMaxMatrix ? core.computeRepMaxMatrix(baseName, mods) : null;
+                  if (!rmMat) return '';
+                  const brackets = [1, 3, 5, 8, 10, 12];
+                  const hasAny = brackets.some(r => rmMat[r] !== null);
+                  if (!hasAny) return '';
+                  return `
+                    <div class="space-y-1.5 pt-1 border-t border-sub/50">
+                      <div class="flex justify-between items-center text-[9.5px]">
+                        <span class="text-accent font-bold uppercase">Actual Rep-Max PR Matrix</span>
+                        <span class="text-slate-500">Heaviest completed set by rep count</span>
+                      </div>
+                      <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center">
+                        ${brackets.map(r => {
+                          const rec = rmMat[r];
+                          return `
+                            <div class="bg-input p-2 rounded-xl border ${rec ? 'border-accent/40' : 'border-sub/60 opacity-60'}">
+                              <div class="text-[8.5px] text-slate-400 uppercase font-bold">${r}RM</div>
+                              <div class="text-xs font-black ${rec ? 'text-white' : 'text-slate-500'} mt-0.5">${rec ? rec.weight + ' lb' : '—'}</div>
+                              <div class="text-[8px] text-slate-500 mt-0.5">${rec ? `${rec.date.slice(5).replace('-', '/')}${rec.rpe ? ` @${rec.rpe.toFixed(1)}` : ''}` : 'No log'}</div>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    </div>
+                  `;
+                })()}
 
                 <div class="space-y-1.5 pt-2 border-t border-sub/50">
                   <span class="text-[10px] text-accent font-bold uppercase">Completed Performance Sessions (${filteredLiftHistory.length})</span>
@@ -1342,8 +1378,8 @@ function syncCoachDrawerDOM() {
       `).join('');
 
   portal.innerHTML = `
-    <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col justify-end" onclick="appActions.toggleCoachDrawer(event)">
-      <div class="bg-card border-t border-sub rounded-t-3xl p-3.5 sm:p-5 max-h-[92vh] sm:max-h-[86vh] flex flex-col space-y-2.5 shadow-2xl font-mono text-xs w-full max-w-2xl mx-auto" onclick="event.stopPropagation()">
+    <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col justify-end apex-backdrop" onclick="appActions.toggleCoachDrawer(event)">
+      <div class="bg-card border-t border-sub rounded-t-3xl p-3.5 sm:p-5 max-h-[92vh] sm:max-h-[86vh] flex flex-col space-y-2.5 shadow-2xl font-mono text-xs w-full max-w-2xl mx-auto apex-sheet" onclick="event.stopPropagation()">
         
         <!-- Drawer Header -->
         <div class="flex justify-between items-center border-b border-sub pb-2 shrink-0">
