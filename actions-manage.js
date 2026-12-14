@@ -458,6 +458,100 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
       persist(); 
       triggerCloudSync(2000); 
     },
+
+    recalculateAllE1rmsFromHistory() {
+      const activeFormula = (state.settings?.oneRmFormula || 'apex').toUpperCase();
+      const rpeLabel = activeFormula === 'APEX' ? `APEX (${state.settings?.rpeTable || 'High Capacity'})` : activeFormula;
+      apexConfirm(
+        'Recalculate All e1RMs',
+        `Rebuild all stored e1RMs, working anchors, and PR ledger entries from your workout history using ${rpeLabel}? Only reliable diagnostic sets (1–10 reps @ ≥7.0 RPE, non-deload) are counted. Manual lifts with no logged history are preserved.`,
+        () => {
+          const nonDiagSchemes = core.NON_DIAGNOSTIC_E1RM_SCHEMES || {};
+          const getUnified = core.getUnifiedE1RM || window.getUnifiedE1RM;
+          const cutoff90 = Date.now() - (90 * 86400000);
+          const datesAsc = Object.keys(state.dayLogs || {}).sort();
+
+          const allTimePeak = {};
+          const recent90Peak = {};
+          const latestDiagE1 = {};
+          const rebuiltLedger = [];
+
+          datesAsc.forEach(dKey => {
+            const normKey = normalizeDateKey(dKey);
+            const wk = state.dayLogs[dKey]?.workout;
+            if (!wk || !wk.done || wk.isDeload || wk.isRecovery || wk.phase === 'Deload' || !Array.isArray(wk.exercises)) return;
+
+            const parts = normKey.split('-').map(Number);
+            const ep = (parts.length >= 3) ? new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0).getTime() : 0;
+            const in90 = ep >= cutoff90;
+
+            const dayVariantPeaks = {};
+            wk.exercises.forEach(exObj => {
+              if (!exObj || !exObj.exercise) return;
+              const meta = getExMeta(exObj.exercise);
+              if (!meta.r) return;
+              const scheme = normalizeSchemeName(exObj.scheme || 'Straight Sets');
+              if (nonDiagSchemes[scheme] && scheme !== 'Inverted Juggernaut') return;
+              const minDiagRpe = (scheme === 'Inverted Juggernaut') ? 8.5 : 7.0;
+              const cleanMods = sanitizeModifiers(exObj.modifiers || []);
+              const vKey = getVariantKey(exObj.exercise, cleanMods);
+
+              (exObj.sets || []).forEach(s => {
+                if (!s || !s.done || !s.actualReps || !s.actualRpe) return;
+                const rVal = Number(s.actualReps) || 0;
+                const rpeVal = roundRpe(s.actualRpe);
+                if (rVal < 1 || rVal > 10 || rpeVal < minDiagRpe) return;
+                const effW = getExerciseLoad(exObj.exercise, s.actualWeight, normKey, cleanMods);
+                if (effW <= 0) return;
+                const est = typeof getUnified === 'function'
+                  ? getUnified(s.actualWeight, rVal, rpeVal, exObj.exercise, normKey, cleanMods)
+                  : Math.round(effW / (Math.max(30, getPct(rVal, rpeVal)) / 100));
+                if (est > 0 && (!dayVariantPeaks[vKey] || est > dayVariantPeaks[vKey])) {
+                  dayVariantPeaks[vKey] = est;
+                }
+              });
+            });
+
+            Object.entries(dayVariantPeaks).forEach(([vKey, peak]) => {
+              latestDiagE1[vKey] = peak;
+              if (in90 && (!recent90Peak[vKey] || peak > recent90Peak[vKey])) {
+                recent90Peak[vKey] = peak;
+              }
+              const prevBest = allTimePeak[vKey] || 0;
+              if (peak > prevBest) {
+                if (prevBest > 0) {
+                  rebuiltLedger.unshift({
+                    date: normKey,
+                    lift: vKey,
+                    oldVal: prevBest,
+                    newVal: peak,
+                    diff: peak - prevBest
+                  });
+                }
+                allTimePeak[vKey] = peak;
+              }
+            });
+          });
+
+          if (!state.e1rms) state.e1rms = {};
+          if (!state.anchorE1rms) state.anchorE1rms = {};
+          let updatedCount = 0;
+
+          Object.keys(allTimePeak).forEach(vKey => {
+            state.e1rms[vKey] = allTimePeak[vKey];
+            state.anchorE1rms[vKey] = recent90Peak[vKey] || latestDiagE1[vKey] || allTimePeak[vKey];
+            updatedCount++;
+          });
+
+          state.prLedger = rebuiltLedger;
+          persist();
+          if (typeof window.pushToCloud === 'function') window.pushToCloud(true, true);
+          triggerHaptic(60);
+          showToast(`Recalculated ${updatedCount} lift(s) using ${rpeLabel} (1–10r @ ≥7.0 RPE)`);
+        },
+        { confirmLabel: 'Recalculate', tone: 'primary' }
+      );
+    },
     saveSettings() { persist(); window.pushToCloud(false); state.screen = 'calendar'; safeRender(); },
     setTheme(themeName) { state.settings.theme = themeName; persist(); window.pushToCloud(false); safeRender(); },
     setFontFamily(fontName) { state.settings.fontFamily = fontName; persist(); window.pushToCloud(false); safeRender(); },

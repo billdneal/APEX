@@ -182,8 +182,21 @@ if (!state.editingRpeProfile) {
   core.getBaseAnchorE1rm = getBaseAnchorE1rm;
   window.apexCore.getBaseAnchorE1rm = getBaseAnchorE1rm;
 
-  // Biomechanical Load Resolver (BW + External Load for Calisthenics)
-  function getExerciseLoad(exName, inputWeight = 0, targetDateKey = null) {
+  // Detects two-hand (bilateral) dumbbell movements logged per-hand (excludes Single Arm, Goblet, Suitcase)
+  function isBilateralDumbbell(exName = '', mods = []) {
+    const cleanMods = Array.isArray(mods) ? mods : [];
+    const lower = String(exName || '').toLowerCase();
+    const isDb = cleanMods.includes('Dumbbell') || / (db|dumbbell|hammer curl|incline curl|lateral raise|lu raise) /i.test(lower);
+    if (!isDb) return false;
+    if (cleanMods.includes('Single Arm')) return false;
+    if (/ (single arm|one arm|1[- ]?arm|suitcase|goblet) /i.test(lower)) return false;
+    return true;
+  }
+  core.isBilateralDumbbell = isBilateralDumbbell;
+  window.apexCore.isBilateralDumbbell = isBilateralDumbbell;
+
+  // Biomechanical Load Resolver (BW + External Load for Calisthenics, x2 for Bilateral DBs)
+  function getExerciseLoad(exName, inputWeight = 0, targetDateKey = null, mods = []) {
   const name = String(exName || '').trim();
   const lower = name.toLowerCase();
   const meta = getExMeta(name);
@@ -204,6 +217,9 @@ if (!state.editingRpeProfile) {
   }
   if (!meta.w && meta.r) {
     return Math.round(bw * 0.70) + w;
+  }
+  if (w > 0 && isBilateralDumbbell(name, mods)) {
+    return Math.round(w * 2 * 10) / 10;
   }
   return w;
 }
@@ -232,14 +248,14 @@ if (!state.editingRpeProfile) {
 // Evaluates performance across APEX (RPE/RIR), Epley, Brzycki, Wathan, & Lombardi
 // Incorporates biomechanical bodyweight factoring via getExerciseLoad
 // ============================================================================
-function getUnifiedE1RM(weight, reps, rpe = 10, exName = '', targetDateKey = null) {
+function getUnifiedE1RM(weight, reps, rpe = 10, exName = '', targetDateKey = null, mods = []) {
   const w = Number(weight) || 0;
   const r = Number(reps) || 0;
   if (r <= 0) return 0;
 
-  // 1. Resolve true biomechanical system load (e.g. +90% BW for Dips, +100% BW for Pull-Ups)
+  // 1. Resolve true biomechanical system load (e.g. +90% BW for Dips, +100% BW for Pull-Ups, x2 for Bilateral DBs)
   const loadResolver = core.getExerciseLoad || window.apexCore?.getExerciseLoad;
-  const effectiveLoad = typeof loadResolver === 'function' ? loadResolver(exName, w, targetDateKey) : w;
+  const effectiveLoad = typeof loadResolver === 'function' ? loadResolver(exName, w, targetDateKey, mods) : w;
   if (effectiveLoad <= 0) return 0;
 
   // 2. Read user's chosen formula from Settings
@@ -645,7 +661,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const actW = Number(s0.actualWeight);
       const actR = Number(s0.actualReps);
       const actRpe = roundRpe(s0.actualRpe || s0.targetRpe || 8.0);
-      const liveE1 = getUnifiedE1RM(actW, actR, actRpe, ex.exercise, sessionDate);
+      const liveE1 = getUnifiedE1RM(actW, actR, actRpe, ex.exercise, sessionDate, cleanMods);
       const anchorE1 = Number(
         ex.e1rm ||
         getBaseAnchorE1rm(ex.exercise, cleanMods) ||
@@ -687,18 +703,28 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       delete ex.liveAnchorSync;
     }
 
-    // 2. Session Peak e1RM & PR Ledger Reconciliation (handles both new PRs and post-log corrections)
-    if (meta.r) {
+    // 2. Session Peak e1RM & PR Ledger Reconciliation (with 1-10r / >=7.0 RPE Reliability Guardrail)
+    const isNonDiagSession = Boolean(state.activeWorkoutContext?.isRecovery || state.activeWorkoutContext?.phase === 'Deload');
+    const nonDiagSchemes = core.NON_DIAGNOSTIC_E1RM_SCHEMES || {};
+    if (meta.r && !isNonDiagSession) {
       let sessionPeak = 0;
       (state.activeWorkout || []).forEach(wEx => {
         if (!wEx) return;
         const wKey = getVariantKey(wEx.exercise, sanitizeModifiers(wEx.modifiers || []));
         if (wKey !== variantKey) return;
+        const wScheme = normalizeSchemeName(wEx.scheme || 'Straight Sets');
+        if (nonDiagSchemes[wScheme] && wScheme !== 'Inverted Juggernaut') return;
+        const minDiagRpe = (wScheme === 'Inverted Juggernaut') ? 8.5 : 7.0;
         (wEx.sets || []).forEach(wSet => {
           if (!wSet || !wSet.done || !wSet.actualReps || !wSet.actualRpe) return;
-          const effW = getExerciseLoad(wEx.exercise, wSet.actualWeight, sessionDate);
+          const rVal = Number(wSet.actualReps) || 0;
+          const rpeVal = roundRpe(wSet.actualRpe);
+          // Reliability guardrail: exclude >10-rep high-fatigue sets and <7.0 RPE warmups from stamping e1RM PRs
+          if (rVal < 1 || rVal > 10 || rpeVal < minDiagRpe) return;
+          const wMods = sanitizeModifiers(wEx.modifiers || []);
+          const effW = getExerciseLoad(wEx.exercise, wSet.actualWeight, sessionDate, wMods);
           if (effW <= 0) return;
-          const ach = getUnifiedE1RM(wSet.actualWeight, wSet.actualReps, roundRpe(wSet.actualRpe), wEx.exercise, sessionDate);
+          const ach = getUnifiedE1RM(wSet.actualWeight, rVal, rpeVal, wEx.exercise, sessionDate, wMods);
           if (ach > sessionPeak) sessionPeak = ach;
         });
       });
@@ -973,8 +999,13 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       effectiveDecimal = (basePct + (Number(calc.modPct) || 0)) / 100;
     }
 
-    if (load > 0 && effectiveDecimal > 0) {
-      calc.customE1rm = Math.round(load / effectiveDecimal);
+    const activeWk = state.activeWorkout || state.stagedWorkout;
+    const exArr = Array.isArray(activeWk) ? activeWk : activeWk?.exercises;
+    const curExObj = exArr?.[exIdx];
+    const isBilat = curExObj ? isBilateralDumbbell(curExObj.exercise, sanitizeModifiers(curExObj.modifiers || [])) : false;
+    const totalLoad = isBilat ? (load * 2) : load;
+    if (totalLoad > 0 && effectiveDecimal > 0) {
+      calc.customE1rm = Math.round(totalLoad / effectiveDecimal);
     }
     safeRender();
   },
@@ -997,9 +1028,13 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     calc.calcMode = 'rpe';
 
     if (weight && reps && rpe) {
+      const activeWk = state.activeWorkout || state.stagedWorkout;
+      const exArr = Array.isArray(activeWk) ? activeWk : activeWk?.exercises;
+      const curExObj = exArr?.[exIdx];
+      const isBilat = curExObj ? isBilateralDumbbell(curExObj.exercise, sanitizeModifiers(curExObj.modifiers || [])) : false;
       const rawPct = typeof getPct === 'function' ? getPct(calc.reps, calc.rpe) : 80.7;
       const decPct = (rawPct > 1 ? rawPct / 100 : rawPct) || 0.8;
-      calc.customE1rm = Math.round(Number(weight) / decPct);
+      calc.customE1rm = Math.round((isBilat ? Number(weight) * 2 : Number(weight)) / decPct);
     }
 
     triggerHaptic(40);
@@ -1027,6 +1062,62 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     persist();
     triggerHaptic(50);
     showToast(`Applied ${targetLoad} lbs × ${targetReps} to S${setIdx + 1}`);
+    safeRender();
+  },
+
+  applyCalcE1rmToAll(exIdx, newE1rm) {
+    const activeWorkout = state.activeWorkout || state.stagedWorkout;
+    if (!activeWorkout) return;
+    const exList = Array.isArray(activeWorkout) ? activeWorkout : activeWorkout.exercises;
+    const ex = exList?.[exIdx];
+    const e1 = Math.round(Number(newE1rm) || 0);
+    if (!ex || e1 <= 0) return;
+
+    const cleanMods = sanitizeModifiers(ex.modifiers || []);
+    const sessionDate = state.isEditingHistorical ? state.historicalDateKey : (state.activeWorkoutDateKey || getCurKey());
+    const buildOpts = {
+      dateKey: sessionDate,
+      isGrounding: Boolean(ex.isGrounding),
+      skipBackoffs: Boolean(ex.skipBackoffs)
+    };
+    if (state.activeWorkoutContext?.phase) buildOpts.phase = state.activeWorkoutContext.phase;
+
+    // Temporarily bypass baseOnLastWorkout so the exact user-chosen calculator e1RM drives all open sets
+    const prevBaseOnLast = state.settings?.baseOnLastWorkout;
+    let freshSets = [];
+    try {
+      if (state.settings) state.settings.baseOnLastWorkout = false;
+      freshSets = dispatchBuildSets(ex.scheme, e1, 1.0, ex.tier || 'Main', ex.exercise, cleanMods, buildOpts);
+    } finally {
+      if (state.settings) state.settings.baseOnLastWorkout = prevBaseOnLast;
+    }
+
+    if (!Array.isArray(freshSets) || !freshSets.length) return;
+
+    let updatedCount = 0;
+    ex.e1rm = e1;
+    delete ex.liveAnchorSync;
+    ex.sets = (ex.sets || []).map((oldSet, idx) => {
+      if (oldSet && oldSet.done) return oldSet;
+      const rep = freshSets[idx] || freshSets[freshSets.length - 1];
+      if (!rep) return oldSet;
+      updatedCount++;
+      return {
+        ...oldSet,
+        label: rep.label || oldSet.label,
+        targetLoad: rep.targetLoad,
+        actualWeight: rep.targetLoad,
+        targetReps: rep.targetReps,
+        actualReps: rep.actualReps,
+        targetRpe: rep.targetRpe,
+        actualRpe: rep.targetRpe
+      };
+    });
+
+    persist();
+    triggerCloudSync(1500);
+    triggerHaptic(50);
+    showToast(`Applied ${e1} lbs e1RM across ${updatedCount} open set${updatedCount === 1 ? '' : 's'}`);
     safeRender();
   },
 

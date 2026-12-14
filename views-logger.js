@@ -132,7 +132,7 @@
   const rawW = Number(s.actualWeight) || 0;
   if (s.actualReps && s.actualRpe) {
     const cleanRpe = roundRpe(s.actualRpe);
-    const c = getUnifiedE1RM(rawW, s.actualReps, cleanRpe, ex.exercise, sessionDateKey);
+    const c = getUnifiedE1RM(rawW, s.actualReps, cleanRpe, ex.exercise, sessionDateKey, cleanMods);
     if (c > 0) {
       if (c > livePeakE1) livePeakE1 = c;
       liveLastE1 = c;
@@ -308,9 +308,12 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
         effectivePct = Math.round((basePct + (Number(calcState.modPct) || 0)) * 10) / 10;
       }
 
-      // Recommended Load calculation
+      // Recommended Load calculation (halved to per-hand for bilateral Dumbbell lifts)
+      const isBilatCalc = core.isBilateralDumbbell ? core.isBilateralDumbbell(ex.exercise, cleanMods) : false;
+      const rawRecLoad = activeE1rm * (effectivePct / 100);
+      const perHandRec = isBilatCalc ? (rawRecLoad / 2) : rawRecLoad;
       const recommendedLoad = activeE1rm > 0 
-        ? (typeof roundLoad === 'function' ? roundLoad(activeE1rm * (effectivePct / 100), rounding) : Math.round((activeE1rm * (effectivePct / 100)) / rounding) * rounding) 
+        ? (typeof roundLoad === 'function' ? roundLoad(perHandRec, rounding) : Math.round(perHandRec / rounding) * rounding) 
         : 0;
 
       // Delta against movement anchor
@@ -522,11 +525,19 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                 </div>
               </div>
 
-              <button type="button" 
-                onclick="appActions.applyCalcToSet(${exIdx}, ${targetSetIdx}, ${recommendedLoad}, ${Number(calcState.reps) || 8})"
-                class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[10px] font-bold shadow-md transition-colors whitespace-nowrap tactile">
-                ↳ Apply to S${targetSetIdx + 1}
-              </button>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button type="button" 
+                  onclick="appActions.applyCalcToSet(${exIdx}, ${targetSetIdx}, ${recommendedLoad}, ${Number(calcState.reps) || 8})"
+                  class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[10px] font-bold shadow-md transition-colors whitespace-nowrap tactile">
+                  ↳ Apply to S${targetSetIdx + 1}
+                </button>
+                <button type="button" 
+                  onclick="appActions.applyCalcE1rmToAll(${exIdx}, ${activeE1rm})"
+                  title="Rebuild all open sets using ${activeE1rm} lbs e1RM"
+                  class="px-2.5 py-1.5 bg-input hover:bg-slate-800 border border-accent/60 text-accent rounded-xl text-[10px] font-bold transition-colors whitespace-nowrap tactile">
+                  ↳ Apply e1RM to All
+                </button>
+              </div>
             </div>
           </div>
 

@@ -805,7 +805,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         if (w <= 0 || r <= 0) return;
 
         const estE1 = typeof core.getUnifiedE1RM === 'function'
-          ? core.getUnifiedE1RM(w, r, rpe, exName, h.date)
+          ? core.getUnifiedE1RM(w, r, rpe, exName, h.date, cleanMods)
           : Math.round(w / (Math.max(30, getPct(r, rpe)) / 100));
 
         const snap = { w, r, rpe, e1: estE1 };
@@ -845,7 +845,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       const rpe = roundRpe(s.actualRpe || s.rpe || 8.0);
       if (w > 0 && r >= minZoneRep && r <= maxZoneRep) {
         const est = typeof core.getUnifiedE1RM === 'function'
-          ? core.getUnifiedE1RM(w, r, rpe, exName, sessionDateKey)
+          ? core.getUnifiedE1RM(w, r, rpe, exName, sessionDateKey, cleanMods)
           : Math.round(w / (Math.max(30, getPct(r, rpe)) / 100));
         if (est > liveZonePeakE1) liveZonePeakE1 = est;
       }
@@ -892,7 +892,9 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       if (snap.r === tReps && roundRpe(snap.rpe) === tRpe) {
         return `Exact match • ${shortD}`;
       }
-      const eqLoad = roundLoad(snap.e1 * (targetPct / 100));
+      const isBilatGhost = core.isBilateralDumbbell ? core.isBilateralDumbbell(exName, cleanMods) : false;
+      const rawEq = snap.e1 * (targetPct / 100);
+      const eqLoad = roundLoad(isBilatGhost ? (rawEq / 2) : rawEq);
       return `≈ ${eqLoad}x${tReps}r @${fmtRpe(tRpe)} • ${shortD}`;
     };
 

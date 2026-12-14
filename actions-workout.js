@@ -1141,7 +1141,7 @@
           const completedSets = ex.sets.filter(s => s.done);
           const totalReps = completedSets.reduce((sum, s) => sum + (s.actualReps || 0), 0);
           const tonnage = completedSets.reduce((sum, s) => {
-            const effW = getExerciseLoad(ex.exercise, s.actualWeight, targetKey);
+            const effW = getExerciseLoad(ex.exercise, s.actualWeight, targetKey, sanitizeModifiers(ex.modifiers || []));
             return sum + (effW * (s.actualReps || 0));
           }, 0);
 

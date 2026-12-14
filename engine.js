@@ -77,16 +77,21 @@
           return { ...s, targetLoad: cableLoad, actualWeight: cableLoad };
         }
 
-        // 2. Dumbbell Dynamic Ceiling & Smart Pivot Engine
+        // 2. Dumbbell Dynamic Ceiling & Smart Pivot Engine (with Automatic x2 Bilateral Per-Hand Conversion)
         if (isDB) {
-          const dbStepLoad = Math.round(Number(s.targetLoad) / dbStep) * dbStep;
+          const isBilatDb = typeof window.apexCore?.isBilateralDumbbell === 'function'
+            ? window.apexCore.isBilateralDumbbell(exName, cleanMods)
+            : (!cleanMods.includes('Single Arm') && !/ (single arm|one arm|1[- ]?arm|suitcase|goblet) /i.test(exName));
+          const rawPerHand = isBilatDb ? (Number(s.targetLoad) / 2) : Number(s.targetLoad);
+          const perHandE1rm = isBilatDb ? (effectiveE1rm / 2) : effectiveE1rm;
+          const dbStepLoad = Math.max(dbStep, Math.round(rawPerHand / dbStep) * dbStep);
           if (dbStepLoad <= activeDbCeiling) {
             const cue = (dbStepLoad > pairedMax && isHeavyHandleMovement)
               ? `Using Heavy Loadable Handle (${dbStepLoad} lbs > ${pairedMax}lb paired max)`
               : undefined;
             return {
               ...s,
-              loadBasis: 'per_hand',
+              loadBasis: isBilatDb ? 'per_hand_x2' : 'per_hand',
               targetLoad: dbStepLoad,
               actualWeight: dbStepLoad,
               ...(cue ? { smartHardwareCue: cue } : {})
@@ -96,7 +101,7 @@
           // Ceiling Exceeded! Calculate exact equivalent reps at the ceiling load to match target RPE
           const targetRpe = roundRpe(s.targetRpe || 8.0);
           const rir = 10.0 - targetRpe;
-          const pctAtCap = Math.min(96, Math.max(45, (activeDbCeiling / Math.max(activeDbCeiling, effectiveE1rm)) * 100));
+          const pctAtCap = Math.min(96, Math.max(45, (activeDbCeiling / Math.max(activeDbCeiling, perHandE1rm)) * 100));
           const totalEffReps = Math.round(1 + ((100 - pctAtCap) / 2.15));
           const baseMinRep = parseInt(String(s.targetReps).split('-')[0], 10) || 6;
           const pivotedReps = Math.min(25, Math.max(baseMinRep + 2, Math.round(totalEffReps - rir)));
