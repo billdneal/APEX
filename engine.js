@@ -81,8 +81,8 @@
         if (isDB) {
           const isBilatDb = typeof window.apexCore?.isBilateralDumbbell === 'function'
             ? window.apexCore.isBilateralDumbbell(exName, cleanMods)
-            : (!cleanMods.includes('Single Arm') && !/ (single arm|one arm|1[- ]?arm|suitcase|goblet) /i.test(exName));
-          const rawPerHand = isBilatDb ? (Number(s.targetLoad) / 2) : Number(s.targetLoad);
+            : (!cleanMods.includes('Single Arm') && !/\b(single arm|one arm|1[- ]?arm|suitcase|goblet)\b/i.test(exName));
+          const rawPerHand = (isBilatDb && !s.alreadyPerHand) ? (Number(s.targetLoad) / 2) : Number(s.targetLoad);
           const perHandE1rm = isBilatDb ? (effectiveE1rm / 2) : effectiveE1rm;
           const dbStepLoad = Math.max(dbStep, Math.round(rawPerHand / dbStep) * dbStep);
           if (dbStepLoad <= activeDbCeiling) {
@@ -492,39 +492,45 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
         let lastDoneSets = null;
         let didGraduate = false;
         let didStallReset = false;
+        let fromPrevHistory = false;
 
         if (!opts.isPreview && exName) {
           const hist = getLiftHistory(exName, true, mods, true);
-          const validSessions = (hist || []).filter(h => Array.isArray(h.sets) && h.sets.some(s => s && s.done && Number(s.actualWeight) > 0));
+          const validSessions = (hist || []).filter(h =>
+            Array.isArray(h.sets) && h.sets.some(s => s && s.done && (meta.w ? Number(s.actualWeight) > 0 : Number(s.actualReps) > 0))
+          );
           if (validSessions.length > 0) {
             const doneSets = validSessions[0].sets.filter(s => s && s.done);
             lastDoneSets = doneSets;
-            const prevTopWeight = Math.max(...doneSets.map(s => Number(s.actualWeight) || 0));
+            if (meta.w) {
+              fromPrevHistory = true;
+              const prevTopWeight = Math.max(...doneSets.map(s => Number(s.actualWeight) || 0));
 
-            if (dpMode === 'first') {
-              didGraduate = (Number(doneSets[0]?.actualReps) || 0) >= maxRep;
-            } else {
-              didGraduate = doneSets.length > 0 && doneSets.every(s => (Number(s.actualReps) || 0) >= maxRep);
-            }
+              if (dpMode === 'first') {
+                didGraduate = (Number(doneSets[0]?.actualReps) || 0) >= maxRep;
+              } else {
+                didGraduate = doneSets.length > 0 && doneSets.every(s => (Number(s.actualReps) || 0) >= maxRep);
+              }
 
-            if (didGraduate) {
-              workingLoad = prevTopWeight + stepLbs;
-            } else if (deloadPct < 100 && validSessions.length >= 2) {
-              const prev2Sets = validSessions[1].sets.filter(s => s && s.done);
-              const prev2TopW = Math.max(...prev2Sets.map(s => Number(s.actualWeight) || 0));
-              const reps1 = doneSets.reduce((acc, s) => acc + (Number(s.actualReps) || 0), 0);
-              const reps2 = prev2Sets.reduce((acc, s) => acc + (Number(s.actualReps) || 0), 0);
-              const avgRpe1 = doneSets.reduce((acc, s) => acc + (Number(s.actualRpe) || 8), 0) / Math.max(1, doneSets.length);
-              const avgRpe2 = prev2Sets.reduce((acc, s) => acc + (Number(s.actualRpe) || 8), 0) / Math.max(1, prev2Sets.length);
-              // Only trigger stall reset on comparable set counts and equal/higher effort (avoids false stalls on trimmed/lighter days)
-              if (prevTopWeight === prev2TopW && doneSets.length >= prev2Sets.length && reps1 <= reps2 && avgRpe1 >= (avgRpe2 - 0.25)) {
-                workingLoad = roundLoad(prevTopWeight * (deloadPct / 100));
-                didStallReset = true;
+              if (didGraduate) {
+                workingLoad = prevTopWeight + stepLbs;
+              } else if (deloadPct < 100 && validSessions.length >= 2) {
+                const prev2Sets = validSessions[1].sets.filter(s => s && s.done);
+                const prev2TopW = Math.max(...prev2Sets.map(s => Number(s.actualWeight) || 0));
+                const reps1 = doneSets.reduce((acc, s) => acc + (Number(s.actualReps) || 0), 0);
+                const reps2 = prev2Sets.reduce((acc, s) => acc + (Number(s.actualReps) || 0), 0);
+                const avgRpe1 = doneSets.reduce((acc, s) => acc + (Number(s.actualRpe) || 8), 0) / Math.max(1, doneSets.length);
+                const avgRpe2 = prev2Sets.reduce((acc, s) => acc + (Number(s.actualRpe) || 8), 0) / Math.max(1, prev2Sets.length);
+                // Only trigger stall reset on comparable set counts and equal/higher effort (avoids false stalls on trimmed/lighter days)
+                if (prevTopWeight === prev2TopW && doneSets.length >= prev2Sets.length && reps1 <= reps2 && avgRpe1 >= (avgRpe2 - 0.25)) {
+                  workingLoad = roundLoad(prevTopWeight * (deloadPct / 100));
+                  didStallReset = true;
+                } else {
+                  workingLoad = prevTopWeight;
+                }
               } else {
                 workingLoad = prevTopWeight;
               }
-            } else {
-              workingLoad = prevTopWeight;
             }
           }
         }
@@ -533,23 +539,37 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
           const isTop = (idx === 0 && isGrounding);
           let setLoad = workingLoad;
           let carryRep = minRep;
+          let hasBumpedTarget = false;
 
           if (lastDoneSets && lastDoneSets[idx] && !didGraduate && !didStallReset) {
-            const prevSetW = Number(lastDoneSets[idx].actualWeight) || workingLoad;
-            const prevSetR = Number(lastDoneSets[idx].actualReps) || minRep;
-            if (dpMode === 'independent' && prevSetR >= maxRep) {
-              setLoad = prevSetW + stepLbs;
-              carryRep = minRep;
+            const prevSetR = Number(lastDoneSets[idx].actualReps) || 0;
+            if (!meta.w) {
+              // Bodyweight Double Progression: bump each set +1 rep from previous session without weight reset
+              if (prevSetR > 0) {
+                carryRep = prevSetR + 1;
+                hasBumpedTarget = true;
+              }
             } else {
-              if (dpMode === 'independent') setLoad = prevSetW;
-              carryRep = Math.min(maxRep, Math.max(minRep, prevSetR + 1));
+              const prevSetW = Number(lastDoneSets[idx].actualWeight) || workingLoad;
+              if (dpMode === 'independent' && prevSetR >= maxRep) {
+                setLoad = prevSetW + stepLbs;
+                carryRep = minRep;
+              } else {
+                if (dpMode === 'independent') setLoad = prevSetW;
+                if (prevSetR > 0) {
+                  carryRep = Math.min(maxRep, Math.max(minRep, prevSetR + 1));
+                  hasBumpedTarget = true;
+                }
+              }
             }
           }
 
-          if (idx > 0 && backoffStep) {
-            setLoad = Math.max(0, setLoad - (idx * stepLbs));
-          } else if (idx > 0 && isGrounding) {
-            setLoad = roundLoad(setLoad * 0.90);
+          if (meta.w) {
+            if (idx > 0 && backoffStep) {
+              setLoad = Math.max(0, setLoad - (idx * stepLbs));
+            } else if (idx > 0 && isGrounding) {
+              setLoad = roundLoad(setLoad * 0.90);
+            }
           }
 
           const cleanLoad = roundLoad(setLoad);
@@ -558,13 +578,14 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
           return {
             label: isTop ? '🔥 Grounding Step (@9.0)' : (isGrounding ? `Back-off ${idx} (-10%)` : (opts.isPreview ? `Set ${idx + 1} (+${stepLbs}lb step)` : `Set ${idx + 1}`)),
             targetLoad: meta.w ? cleanLoad : 0,
-            targetReps: rangeStr,
+            targetReps: hasBumpedTarget ? String(carryRep) : rangeStr,
             targetTime: 0,
             targetRpe: rpe,
             actualWeight: meta.w ? cleanLoad : 0,
             actualReps: meta.r ? carryRep : 0,
             actualTime: 0,
             actualRpe: rpe,
+            alreadyPerHand: Boolean(meta.w && fromPrevHistory),
             done: false,
             lapRunning: false
           };
@@ -669,6 +690,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
         let repList = Array.from({ length: count }, () => defaultReps);
         let prevTotalReps = 0;
         let graduated = false;
+        let fromPrevDensityWeight = false;
 
         if (!opts.isPreview && exName && meta.r) {
           const hist = getLiftHistory(exName, true, mods, true);
@@ -686,10 +708,11 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
               if (prevTotalReps >= repGoal && prevWeight > 0) {
                 dLoad = roundLoad(prevWeight + loadStep);
                 graduated = true;
+                fromPrevDensityWeight = true;
                 count = skipBackoffs ? 1 : doneSets.length;
                 repList = doneSets.map(s => Math.max(4, Math.round((Number(s.actualReps) || defaultReps) * 0.85)));
               } else {
-                if (prevWeight > 0) dLoad = prevWeight;
+                if (prevWeight > 0) { dLoad = prevWeight; fromPrevDensityWeight = true; }
                 count = skipBackoffs ? 1 : doneSets.length;
                 repList = doneSets.map((s, i) => (Number(s.actualReps) || defaultReps) + (i === 0 ? 1 : 0));
               }
@@ -712,6 +735,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
             actualRpe: sRpe,
             densityPrevReps: prevTotalReps,
             densityGoalReps: repGoal,
+            alreadyPerHand: Boolean(meta.w && fromPrevDensityWeight),
             done: false,
             lapRunning: false
           };

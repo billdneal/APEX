@@ -139,19 +139,44 @@
         const t = state.modal.isMid ? state.activeWorkout[state.modal.idx] : state.stagedSlots[state.modal.idx];
         const oldScheme = t.scheme;
         const oldEx = t.exercise;
+        const oldModsKey = sanitizeModifiers(t.modifiers || []).slice().sort().join('|');
+        const newModsKey = cleanMods.slice().sort().join('|');
+        const didChange = (oldScheme !== scheme || oldEx !== state.modal.ex || oldModsKey !== newModsKey);
         t.category = state.modal.cat;
         t.exercise = state.modal.ex;
         t.modifiers = [...cleanMods];
         t.scheme = scheme;
-        if (state.modal.isMid) {
+
+        if (didChange && !state.isEditingHistorical) {
           const anchorE1 = getBaseAnchorE1rm(t.exercise, t.modifiers);
-          const hasLoggedSets = (t.sets || []).some(s => s && s.done);
-          if (!state.isEditingHistorical && !hasLoggedSets && (oldScheme !== scheme || oldEx !== t.exercise)) {
-            t.sets = dispatchBuildSets(scheme, anchorE1, 1.0, t.tier, t.exercise, t.modifiers, {
-              dateKey: targetDateKey,
-              isGrounding: t.isGrounding,
-              skipBackoffs: t.skipBackoffs
-            });
+          const buildOpts = {
+            dateKey: targetDateKey,
+            isGrounding: Boolean(t.isGrounding),
+            skipBackoffs: Boolean(t.skipBackoffs)
+          };
+          if (state.modal.isMid && state.activeWorkoutContext?.phase) {
+            buildOpts.phase = state.activeWorkoutContext.phase;
+          } else if (!state.modal.isMid && state.stagingContext?.phaseOverride) {
+            buildOpts.phase = state.stagingContext.phaseOverride;
+          }
+
+          let freshSets = dispatchBuildSets(scheme, anchorE1, 1.0, t.tier, t.exercise, t.modifiers, buildOpts);
+          const recMode = state.modal.isMid ? state.activeWorkoutContext?.recoveryMode : state.stagingContext?.recoveryMode;
+          if (recMode && typeof applyRecoverySetsTransform === 'function') {
+            freshSets = applyRecoverySetsTransform(freshSets, recMode);
+          }
+
+          if (state.modal.isMid) {
+            const hasLoggedSets = (t.sets || []).some(s => s && s.done);
+            delete t.liveAnchorSync;
+            t.fatigueWarning = false;
+            if (hasLoggedSets) {
+              t.sets = (t.sets || []).map((oldS, idx) => (oldS && oldS.done) ? oldS : (freshSets[idx] || freshSets[freshSets.length - 1] || oldS));
+            } else {
+              t.sets = freshSets;
+            }
+          } else {
+            t.sets = freshSets;
           }
         }
     }

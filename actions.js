@@ -186,10 +186,10 @@ if (!state.editingRpeProfile) {
   function isBilateralDumbbell(exName = '', mods = []) {
     const cleanMods = Array.isArray(mods) ? mods : [];
     const lower = String(exName || '').toLowerCase();
-    const isDb = cleanMods.includes('Dumbbell') || / (db|dumbbell|hammer curl|incline curl|lateral raise|lu raise) /i.test(lower);
+    const isDb = cleanMods.includes('Dumbbell') || /\b(db|dumbbell|hammer curl|incline curl|lateral raise|lu raise)\b/i.test(lower);
     if (!isDb) return false;
     if (cleanMods.includes('Single Arm')) return false;
-    if (/ (single arm|one arm|1[- ]?arm|suitcase|goblet) /i.test(lower)) return false;
+    if (/\b(single arm|one arm|1[- ]?arm|suitcase|goblet)\b/i.test(lower)) return false;
     return true;
   }
   core.isBilateralDumbbell = isBilateralDumbbell;
