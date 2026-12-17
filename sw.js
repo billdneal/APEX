@@ -1,94 +1,41 @@
 const CACHE_NAME = 'apex-engine-cache-v5.4.5';
 
-const CORE_ASSETS = [
-  './',
-  './index.html',
-  './core.js',
-  './engine.js',
-  './actions.js',
-  './nutrition.js',
-  './views-manage.js',
-'./views-insights.js',
-  './views.js',
-  './manifest.json',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'
-];
-
-// Pre-cache App Shell & Core Assets
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(CORE_ASSETS).catch((err) => {
-        console.warn('Non-fatal pre-cache asset fetch warning:', err);
-      });
-    })
-  );
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
-// Purge Stale Caches on Activation
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
-// Fetch Interceptor: Network-First for App Shell/Code, SWR for Static Vendor Libs
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method !== 'GET') return;
+
   const url = new URL(req.url);
+  // Only intercept same-origin app assets (skip Supabase API calls & external CDNs)
+  if (url.origin !== self.location.origin) return;
 
-  // Bypass Cache for Supabase API Calls & Non-GET Requests
-  if (req.method !== 'GET' || url.hostname.includes('supabase.co')) {
-    return;
-  }
-
-  // Network-First for core application modules and HTML to ensure immediate updates
-  const isCoreCode = url.pathname.endsWith('/core.js') ||
-                     url.pathname.endsWith('/engine.js') ||
-                     url.pathname.endsWith('/actions.js') ||
-                     url.pathname.endsWith('/nutrition.js') ||
-                     url.pathname.endsWith('/views.js') ||
-                     url.pathname.endsWith('/index.html') || 
-                     url.pathname === '/' || 
-                     url.pathname.endsWith('/');
-
-  if (isCoreCode) {
-    event.respondWith(
-      fetch(req, { cache: 'no-store' })
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const resClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone));
-          }
-          return networkResponse;
-        })
-        .catch(() => caches.match(req, { ignoreSearch: true }))
-    );
-    return;
-  }
-
-  // Stale-While-Revalidate for external CDNs, manifest, and icons
   event.respondWith(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      const cachedResponse = await cache.match(req);
-
-      const fetchPromise = fetch(req).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type !== 'opaque') {
-          cache.put(req, networkResponse.clone());
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }
-        return networkResponse;
-      }).catch(() => cachedResponse);
-
-      return cachedResponse || fetchPromise;
-    })
+        return res;
+      })
+      .catch(() => caches.match(req))
   );
 });
+Reviewing service worker caching implementation

@@ -850,8 +850,18 @@
 
               <div class="space-y-3">
                 <div class="p-3 bg-card-sub rounded-2xl border border-sub space-y-2">
-                  <div class="flex justify-between items-center text-[10px] text-accent font-bold uppercase">
-                    <span>Active Block: Week ${state.activeWeek}${currentRealTimePos.block?.openEnded ? ' • Emerging Strategies (Open-Ended)' : ' of ' + curWeeks}</span>
+                  <div class="flex flex-wrap justify-between items-center gap-1.5 text-[10px] text-accent font-bold uppercase">
+                    <span>Active Block: Week ${state.activeWeek}${currentRealTimePos.block?.openEnded ? ' • ES (Open-Ended)' : ' of ' + curWeeks}${currentRealTimePos.block?.blockStartDate ? ` • Start ${currentRealTimePos.block.blockStartDate.slice(5)}` : ''}</span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="appActions.toggleAutoMondayWeek()" class="px-1.5 py-0.5 rounded-lg border text-[8.5px] font-bold tactile ${state.settings?.autoMondayWeek !== false ? 'bg-blue-600/30 border-blue-500 text-blue-300' : 'bg-input border-sub text-slate-400'}">
+                        ${state.settings?.autoMondayWeek !== false ? 'Auto-Mon: ON' : 'Auto-Mon: OFF'}
+                      </button>
+                      ${(currentRealTimePos.phase === 'Pivot / Washout' || state.prePivotSplitBackup) ? `
+                        <button type="button" onclick="appActions.togglePivotVariationSwaps()" class="px-1.5 py-0.5 rounded-lg border text-[8.5px] font-bold tactile ${state.prePivotSplitBackup ? 'bg-amber-600/30 border-amber-500 text-amber-200' : 'bg-input border-accent/60 text-accent'}">
+                          ${state.prePivotSplitBackup ? '↺ Restore Mains' : '⇄ Swap Pivot Mains'}
+                        </button>
+                      ` : ''}
+                    </div>
                   </div>
                   <div class="flex gap-1.5 pt-0.5 overflow-x-auto">
                     ${Array.from({ length: currentRealTimePos.block?.openEnded ? Math.max(curWeeks, Number(state.activeWeek) || 1) : curWeeks }, (_, i) => i + 1).map(w => `
@@ -890,7 +900,7 @@
                                     Peak W${l.peakWeek}: <b class="text-slate-200">${l.peakE1}</b> → Cur: <b class="text-accent">${l.latestE1}</b> (${l.deltaFromFirst >= 0 ? '+' : ''}${l.deltaFromFirst} lbs)${l.histTtpWeek ? ` • TTP W${l.histTtpWeek}` : ''}
                                   </div>
                                 </div>
-                                <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold shrink-0 ${l.badge}">${l.status === 'Past Peak' ? `Past Peak (${l.flatOrDownStreak}w)` : l.status}</span>
+                                <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold shrink-0 ${l.badge}">${l.nonDiagThisWeek && l.status !== 'Non-Diag (Skipped)' ? `${l.status} • Non-Diag` : (l.status === 'Past Peak' ? `Past Peak (${l.flatOrDownStreak}w)` : l.status)}</span>
                               </div>
                             `).join('')}
                           </div>
@@ -924,13 +934,44 @@
               </div>
             </div>
 
-            <!-- Completed Block Archive -->
+            <!-- Completed Block Archive & ES "What Worked" Comparison -->
             ${(Array.isArray(state.blockHistory) && state.blockHistory.length > 0) ? `
-              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 font-mono text-xs shadow-md">
+              <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 font-mono text-xs shadow-md">
                 <div class="flex justify-between items-center border-b border-sub/50 pb-1.5">
-                  <span class="text-[10px] text-accent font-bold uppercase">Completed Block Archive (${state.blockHistory.length})</span>
-                  <span class="text-[9px] text-slate-400">Saved on Wizard Commit</span>
+                  <span class="text-[10px] text-accent font-bold uppercase">ES "What Worked" &amp; Block Archive (${state.blockHistory.length})</span>
+                  <span class="text-[9px] text-slate-400">Ranked by e1RM Gain/Wk</span>
                 </div>
+                ${state.blockHistory.length >= 2 ? (() => {
+                  const ranked = [...state.blockHistory].map(h => {
+                    const totGain = (Array.isArray(h.topGainers) ? h.topGainers : []).reduce((s, g) => s + (Number(g.delta) || 0), 0);
+                    const gainPerWk = Math.round((totGain / Math.max(1, Number(h.weeks) || 1)) * 10) / 10;
+                    return { ...h, totGain, gainPerWk };
+                  }).sort((a, b) => b.gainPerWk - a.gainPerWk);
+                  return `
+                    <div class="overflow-x-auto rounded-xl border border-sub bg-input/60">
+                      <table class="w-full text-left text-[9.5px]">
+                        <thead>
+                          <tr class="text-[8.5px] text-slate-400 uppercase border-b border-sub/70">
+                            <th class="py-1.5 px-2">Block</th>
+                            <th class="py-1.5 px-1.5 text-center">TTP</th>
+                            <th class="py-1.5 px-1.5 text-center">ACWR</th>
+                            <th class="py-1.5 px-2 text-right">Gain/Wk</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-sub/30">
+                          ${ranked.slice(0, 5).map(r => `
+                            <tr>
+                              <td class="py-1.5 px-2 font-bold text-white truncate max-w-[130px]">${r.phase === 'DUP' ? 'Adaptive DUP' : r.phase} <span class="text-slate-500 font-normal">(${r.weeks}w)</span></td>
+                              <td class="py-1.5 px-1.5 text-center text-slate-300">W${r.peakWeek || r.weeks}</td>
+                              <td class="py-1.5 px-1.5 text-center text-accent">${r.avgAcwr ? r.avgAcwr + 'x' : '—'}</td>
+                              <td class="py-1.5 px-2 text-right font-bold ${r.gainPerWk > 0 ? 'text-emerald-400' : 'text-slate-400'}">${r.gainPerWk > 0 ? '+' : ''}${r.gainPerWk} lb</td>
+                            </tr>
+                          `).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  `;
+                })() : ''}
                 <div class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
                   ${state.blockHistory.map(h => `
                     <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-start gap-2 text-[10px]">

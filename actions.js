@@ -864,6 +864,192 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     }
   }
 
+  // ==========================================================================
+  // EMERGING STRATEGIES (ES) RUNTIME ENHANCEMENTS:
+  // 1. Auto-Monday Week Rollover via blockStartDate + Open-Ended ES Projection
+  // 2. DUP/ES Hybrid "Non-Diag (Skipped)" Guard
+  // 3. 1-Tap ES Pivot Variation Swaps (Auto-Backup & Auto-Restore)
+  // ==========================================================================
+  function getMondayIsoForDate(dateInput = null) {
+    let d = new Date();
+    if (typeof dateInput === 'string' && dateInput.includes('-')) {
+      const [y, m, day] = dateInput.split('-').map(Number);
+      if (y && m && day) d = new Date(y, m - 1, day);
+    } else if (dateInput instanceof Date) {
+      d = new Date(dateInput);
+    }
+    d.setHours(0, 0, 0, 0);
+    const dow = d.getDay();
+    const diff = (dow === 0 ? -6 : 1) - dow;
+    d.setDate(d.getDate() + diff);
+    return formatIsoDate(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
+  function computeAutoMondayWeek(blockStartDate, refDate = null) {
+    if (!blockStartDate || !String(blockStartDate).includes('-')) return 1;
+    const [sy, sm, sd] = String(blockStartDate).split('-').map(Number);
+    const startMon = new Date(sy, sm - 1, sd);
+    startMon.setHours(0, 0, 0, 0);
+    const refMonStr = getMondayIsoForDate(refDate || new Date());
+    const [ry, rm, rd] = refMonStr.split('-').map(Number);
+    const refMon = new Date(ry, rm - 1, rd);
+    refMon.setHours(0, 0, 0, 0);
+    const diffWks = Math.floor((refMon - startMon) / (7 * 86400000));
+    return Math.max(1, diffWks + 1);
+  }
+
+  const PIVOT_VARIATION_MAP = {
+    'Squat': 'Front Squat',
+    'Bench Press': 'Incline Bench',
+    'Deadlift (conv)': 'RDL',
+    'Deadlift (sumo)': 'RDL',
+    'Standing Military': 'Seated Military'
+  };
+
+  function applyPivotMainSwaps() {
+    if (!state.customSplitBlueprints) return 0;
+    if (!state.prePivotSplitBackup) {
+      state.prePivotSplitBackup = JSON.parse(JSON.stringify(state.customSplitBlueprints));
+    }
+    let swapped = 0;
+    Object.keys(state.customSplitBlueprints).forEach(sp => {
+      const list = state.customSplitBlueprints[sp];
+      if (!Array.isArray(list)) return;
+      list.forEach(slot => {
+        if (!slot || slot.tier !== 'Main') return;
+        const alt = PIVOT_VARIATION_MAP[slot.exercise];
+        if (alt) {
+          slot.exercise = alt;
+          slot.modifiers = [];
+          swapped++;
+        }
+      });
+    });
+    return swapped;
+  }
+
+  function restorePrePivotSplits() {
+    if (!state.prePivotSplitBackup) return false;
+    state.customSplitBlueprints = JSON.parse(JSON.stringify(state.prePivotSplitBackup));
+    delete state.prePivotSplitBackup;
+    return true;
+  }
+
+  // Upgrade core.getMesocyclePosition to support Auto-Monday blockStartDate & Open-Ended ES future projection
+  if (typeof core.getMesocyclePosition === 'function' && !core._esPosUpgraded) {
+    core._esPosUpgraded = true;
+    const upgradedGetPos = function(targetDate = null) {
+      if (!state.mesocycle || !state.mesocycle.length) {
+        return { blockIdx: 0, week: 1, phase: 'Hypertrophy', block: { phase: 'Hypertrophy', weeks: 3 } };
+      }
+      const activeIdx = Math.min(Math.max(0, Number(state.activeBlockIdx) || 0), state.mesocycle.length - 1);
+      const activeBlock = state.mesocycle[activeIdx] || state.mesocycle[0];
+      const isOpenEnded = Boolean(activeBlock.openEnded);
+      const maxBlockWeeks = Math.max(1, Number(activeBlock.weeks) || 3);
+
+      // Auto-Monday week calculation when enabled and blockStartDate is stamped
+      const autoMonday = state.settings?.autoMondayWeek !== false;
+      let baseWeek = Math.max(1, Number(state.activeWeek) || 1);
+      if (autoMonday && activeBlock.blockStartDate) {
+        const calcW = computeAutoMondayWeek(activeBlock.blockStartDate, new Date());
+        baseWeek = isOpenEnded ? calcW : Math.min(calcW, maxBlockWeeks);
+        if (state.activeWeek !== baseWeek) state.activeWeek = baseWeek;
+      } else if (!isOpenEnded) {
+        baseWeek = Math.min(baseWeek, maxBlockWeeks);
+      }
+
+      if (!targetDate) {
+        return { blockIdx: activeIdx, week: baseWeek, phase: activeBlock.phase, block: activeBlock };
+      }
+
+      try {
+        const todayMonStr = getMondayIsoForDate(new Date());
+        const targetMonStr = getMondayIsoForDate(targetDate);
+        const [ty, tm, td] = todayMonStr.split('-').map(Number);
+        const [cy, cm, cd] = targetMonStr.split('-').map(Number);
+        const diffWeeks = Math.floor((new Date(cy, cm - 1, cd) - new Date(ty, tm - 1, td)) / (7 * 86400000));
+        if (diffWeeks <= 0) {
+          if (autoMonday && activeBlock.blockStartDate) {
+            const exactW = computeAutoMondayWeek(activeBlock.blockStartDate, targetDate);
+            return { blockIdx: activeIdx, week: isOpenEnded ? exactW : Math.min(exactW, maxBlockWeeks), phase: activeBlock.phase, block: activeBlock };
+          }
+          return { blockIdx: activeIdx, week: baseWeek, phase: activeBlock.phase, block: activeBlock };
+        }
+
+        // Open-ended ES blocks keep incrementing weeks into the future instead of capping at block.weeks
+        if (isOpenEnded) {
+          return { blockIdx: activeIdx, week: baseWeek + diffWeeks, phase: activeBlock.phase, block: activeBlock };
+        }
+
+        let remWeeks = diffWeeks;
+        let bIdx = activeIdx;
+        let wNum = baseWeek;
+        while (remWeeks > 0 && bIdx < state.mesocycle.length) {
+          const bLimit = Math.max(1, Number(state.mesocycle[bIdx].weeks) || 3);
+          if (wNum < bLimit) {
+            wNum++;
+            remWeeks--;
+          } else if (bIdx < state.mesocycle.length - 1) {
+            bIdx++;
+            wNum = 1;
+            remWeeks--;
+          } else {
+            wNum = bLimit;
+            break;
+          }
+        }
+        const resolvedBlock = state.mesocycle[bIdx];
+        return { blockIdx: bIdx, week: wNum, phase: resolvedBlock.phase, block: resolvedBlock };
+      } catch (e) {}
+
+      return { blockIdx: activeIdx, week: baseWeek, phase: activeBlock.phase, block: activeBlock };
+    };
+    core.getMesocyclePosition = upgradedGetPos;
+    window.apexCore.getMesocyclePosition = upgradedGetPos;
+  }
+
+  // Upgrade core.computeEmergingStrategiesSummary with DUP/ES "Non-Diag (Skipped)" Guard
+  if (typeof core.computeEmergingStrategiesSummary === 'function' && !core._esGuardUpgraded) {
+    core._esGuardUpgraded = true;
+    const origEsFn = core.computeEmergingStrategiesSummary;
+    const wrappedEsFn = function() {
+      const res = origEsFn.apply(this, arguments);
+      if (!res || !Array.isArray(res.lifts)) return res;
+      const nonDiagSchemes = core.NON_DIAGNOSTIC_E1RM_SCHEMES || {};
+      const curMonStr = getMondayIsoForDate(new Date());
+      const nonDiagThisWeekSet = new Set();
+      Object.keys(state.dayLogs || {}).forEach(dKey => {
+        if (normalizeDateKey(dKey) < curMonStr) return;
+        const wk = state.dayLogs[dKey]?.workout;
+        if (!wk || !wk.done || !Array.isArray(wk.exercises)) return;
+        wk.exercises.forEach(exObj => {
+          if (!exObj || !exObj.exercise) return;
+          const sch = normalizeSchemeName(exObj.scheme || 'Straight Sets');
+          const vKey = getVariantKey(exObj.exercise, sanitizeModifiers(exObj.modifiers || []));
+          const hasDiagSet = !wk.isDeload && !wk.isRecovery && !nonDiagSchemes[sch] && (exObj.sets || []).some(s => {
+            if (!s || !s.done) return false;
+            const r = Number(s.actualReps) || 0;
+            const rpe = roundRpe(s.actualRpe);
+            return r >= 1 && r <= 10 && rpe >= 7.0;
+          });
+          if (!hasDiagSet) nonDiagThisWeekSet.add(vKey);
+        });
+      });
+      res.lifts.forEach(l => {
+        if (l && nonDiagThisWeekSet.has(l.variant)) {
+          l.nonDiagThisWeek = true;
+          if (l.status === 'Past Peak' && Number(l.flatOrDownStreak) <= 1) {
+            l.status = 'Non-Diag (Skipped)';
+            l.badge = 'bg-slate-700/60 text-slate-300 border-slate-500/60';
+          }
+        }
+      });
+      return res;
+    };
+    core.computeEmergingStrategiesSummary = wrappedEsFn;
+    window.apexCore.computeEmergingStrategiesSummary = wrappedEsFn;
+  }
+
   window.apexActionHelpers = {
     safeRender,
     triggerCloudSync,
@@ -883,7 +1069,11 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
     applyLinkedSplitForBlock,
     rebuildStagedSlotSets,
     getLastExerciseNote,
-    recalculateExerciseTelemetry
+    recalculateExerciseTelemetry,
+    getMondayIsoForDate,
+    computeAutoMondayWeek,
+    applyPivotMainSwaps,
+    restorePrePivotSplits
   };
 
   Object.assign(window.appActions, {
@@ -2088,18 +2278,26 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
             id: Date.now(),
             phase: bridgeType,
             weeks: 1,
+            blockStartDate: getMondayIsoForDate(new Date()),
             progressionMode: 'load',
             rpeCap: bridgeType === 'Deload' ? 6.5 : 7.5,
             notes: `Auto-inserted 1-week ${bridgeType} bridge`
           });
           state.activeBlockIdx = insertIdx;
           state.activeWeek = 1;
-          launchedLabel = `${bridgeType} (1-Wk Bridge)`;
+          if (bridgeType === 'Pivot / Washout') {
+            const sw = applyPivotMainSwaps();
+            launchedLabel = sw > 0 ? `${bridgeType} (1-Wk • ${sw} Main Swaps)` : `${bridgeType} (1-Wk Bridge)`;
+          } else {
+            launchedLabel = `${bridgeType} (1-Wk Bridge)`;
+          }
         } else {
+          if (curBlock?.phase === 'Pivot / Washout') restorePrePivotSplits();
           state.activeBlockIdx = (state.activeBlockIdx + 1) % state.mesocycle.length;
           state.activeWeek = 1;
           const nextBlk = state.mesocycle[state.activeBlockIdx];
           if (nextBlk) {
+            nextBlk.blockStartDate = getMondayIsoForDate(new Date());
             launchedLabel = nextBlk.phase;
             applyLinkedSplitForBlock(nextBlk);
           }

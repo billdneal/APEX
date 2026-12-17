@@ -61,7 +61,10 @@
     applyRecoverySetsTransform,
     applyLinkedSplitForBlock,
     getLastExerciseNote,
-    recalculateExerciseTelemetry
+    recalculateExerciseTelemetry,
+    getMondayIsoForDate,
+    applyPivotMainSwaps,
+    restorePrePivotSplits
   } = window.apexActionHelpers || {};
 
   Object.assign(window.appActions, {
@@ -199,13 +202,50 @@
 
     // Mesocycle & Blueprint Architecture
     setActiveBlock(idx) {
+      const prevBlk = state.mesocycle?.[state.activeBlockIdx];
       state.activeBlockIdx = Number(idx) || 0;
       state.activeWeek = 1;
       const blk = state.mesocycle?.[state.activeBlockIdx];
+      if (blk) blk.blockStartDate = getMondayIsoForDate ? getMondayIsoForDate(new Date()) : '';
+      let restoredPivot = false;
+      if (prevBlk?.phase === 'Pivot / Washout' && blk?.phase !== 'Pivot / Washout' && typeof restorePrePivotSplits === 'function') {
+        restoredPivot = restorePrePivotSplits();
+      }
       const swapped = applyLinkedSplitForBlock(blk);
       persist();
       window.pushToCloud(false);
-      if (swapped) showToast(`Activated ${blk.phase} & switched to "${blk.linkedSplitSchedule}" split`);
+      if (restoredPivot) showToast(`Activated ${blk?.phase || 'Block'} & restored primary Main lifts`);
+      else if (swapped) showToast(`Activated ${blk.phase} & switched to "${blk.linkedSplitSchedule}" split`);
+      safeRender();
+    },
+
+    toggleAutoMondayWeek() {
+      if (!state.settings) state.settings = {};
+      state.settings.autoMondayWeek = (state.settings.autoMondayWeek === false);
+      const curBlk = state.mesocycle?.[state.activeBlockIdx];
+      if (state.settings.autoMondayWeek && curBlk && !curBlk.blockStartDate && typeof getMondayIsoForDate === 'function') {
+        const d = new Date();
+        d.setDate(d.getDate() - (Math.max(0, (Number(state.activeWeek) || 1) - 1) * 7));
+        curBlk.blockStartDate = getMondayIsoForDate(d);
+      }
+      persist();
+      window.pushToCloud(false);
+      showToast(state.settings.autoMondayWeek ? 'Auto-Monday Week Rollover: ON' : 'Auto-Monday Week Rollover: Manual Only');
+      safeRender();
+    },
+
+    togglePivotVariationSwaps() {
+      if (state.prePivotSplitBackup) {
+        if (typeof restorePrePivotSplits === 'function') restorePrePivotSplits();
+        persist();
+        window.pushToCloud(false);
+        showToast('Restored primary Main lifts from pre-pivot backup');
+      } else {
+        const cnt = typeof applyPivotMainSwaps === 'function' ? applyPivotMainSwaps() : 0;
+        persist();
+        window.pushToCloud(false);
+        showToast(cnt > 0 ? `Swapped ${cnt} Main lift(s) to Pivot variations (auto-restores next block)` : 'No matching Main lifts found to swap');
+      }
       safeRender();
     },
     setActiveMacroBlock(idx) {
