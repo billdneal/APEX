@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apex-engine-cache-v5.4.5';
+const CACHE_NAME = 'apex-engine-cache-v5.4.6';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
