@@ -897,7 +897,7 @@
                                 <div class="min-w-0">
                                   <div class="font-bold text-white truncate">${l.variant}</div>
                                   <div class="text-[8.5px] text-slate-400">
-                                    Peak W${l.peakWeek}: <b class="text-slate-200">${l.peakE1}</b> → Cur: <b class="text-accent">${l.latestE1}</b> (${l.deltaFromFirst >= 0 ? '+' : ''}${l.deltaFromFirst} lbs)${l.histTtpWeek ? ` • TTP W${l.histTtpWeek}` : ''}
+                                    Peak W${l.peakWeek}${l.peakExposure ? `/E${l.peakExposure}` : ''}: <b class="text-slate-200">${l.peakE1}</b> → Cur${l.exposures ? ` (E${l.exposures})` : ''}: <b class="text-accent">${l.latestE1}</b> (${l.deltaFromFirst >= 0 ? '+' : ''}${l.deltaFromFirst} lbs)${l.histTtpWeek ? ` • TTP W${l.histTtpWeek}` : ''}
                                   </div>
                                 </div>
                                 <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold shrink-0 ${l.badge}">${l.nonDiagThisWeek && l.status !== 'Non-Diag (Skipped)' ? `${l.status} • Non-Diag` : (l.status === 'Past Peak' ? `Past Peak (${l.flatOrDownStreak}w)` : l.status)}</span>
