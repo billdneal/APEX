@@ -86,13 +86,27 @@
 
     toggleMod(m) {
       const i = state.modal.mods.indexOf(m);
-      if (i > -1) state.modal.mods.splice(i, 1); else state.modal.mods.push(m);
+      const isNowActive = (i === -1);
+      if (isNowActive) state.modal.mods.push(m); else state.modal.mods.splice(i, 1);
+      const btn = (typeof window !== 'undefined' && window.event && window.event.target)
+        ? window.event.target.closest('button')
+        : null;
+      if (btn) {
+        if (isNowActive) {
+          btn.classList.remove('bg-input', 'text-slate-300', 'text-slate-400', 'border-sub');
+          btn.classList.add('bg-blue-600', 'text-white', 'border-blue-500', 'shadow');
+        } else {
+          btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-500', 'border-blue-400', 'shadow');
+          btn.classList.add('bg-input', 'text-slate-400', 'border-sub');
+        }
+        return;
+      }
       safeRender();
     },
 
     onModalCatChange(cat) { state.modal.cat = cat; state.modal.ex = state.exercises[cat][0]; state.modal.mods = []; safeRender(); },
     setModalEx(val) { state.modal.ex = val; state.modal.mods = []; safeRender(); },
-    setModalScheme(val) { state.modal.scheme = normalizeSchemeName(val); safeRender(); },
+    setModalScheme(val) { state.modal.scheme = normalizeSchemeName(val); },
 
     applyConfig() {
       const tier = ['Knee Dominant', 'Hip Dominant', 'Horizontal Push'].includes(state.modal.cat) ? 'Main' : 'Assistance';
