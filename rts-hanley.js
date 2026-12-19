@@ -459,6 +459,67 @@
   window.apexCore.buildPhase4SchemeSets = core.buildPhase4SchemeSets;
 
   // ==========================================================================
+  // 3B. RECENCY-CAPPED WORKING ANCHORS (90-DAY CAP + 60-DAY DECAY)
+  //     Decouples All-Time PRs from live working prescriptions
+  // ==========================================================================
+  function get90DayDiagnosticPeak(exName, cleanMods = []) {
+    const vKey = getVariantKey(exName, sanitizeModifiers(cleanMods));
+    const nonDiagSchemes = core.NON_DIAGNOSTIC_E1RM_SCHEMES || {};
+    const now = Date.now();
+    const cutoff90 = now - (90 * 86400000);
+    let peak90 = 0;
+    let latestEp = 0;
+
+    Object.keys(state.dayLogs || {}).forEach(dKey => {
+      const nk = normalizeDateKey(dKey);
+      const parts = nk.split('-').map(Number);
+      if (parts.length < 3) return;
+      const ep = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0).getTime();
+      if (ep < cutoff90) return;
+
+      const wk = state.dayLogs[dKey]?.workout;
+      if (!wk || !wk.done || wk.isDeload || wk.isRecovery || wk.phase === 'Deload' || !Array.isArray(wk.exercises)) return;
+      wk.exercises.forEach(exObj => {
+        if (!exObj || !exObj.exercise) return;
+        const k = getVariantKey(exObj.exercise, sanitizeModifiers(exObj.modifiers || []));
+        if (k !== vKey) return;
+        const sch = normalizeSchemeName(exObj.scheme || 'Straight Sets');
+        if (nonDiagSchemes[sch] && sch !== 'Inverted Juggernaut') return;
+        const minRpe = sch === 'Inverted Juggernaut' ? 8.5 : 7.0;
+
+        (exObj.sets || []).forEach(s => {
+          if (!s || !s.done || !s.actualReps || !s.actualRpe) return;
+          const r = Number(s.actualReps) || 0;
+          const rpe = roundRpe(s.actualRpe);
+          if (r < 1 || r > 10 || rpe < minRpe) return;
+          const e1 = typeof core.getUnifiedE1RM === 'function'
+            ? core.getUnifiedE1RM(s.actualWeight, r, rpe, exObj.exercise, nk, sanitizeModifiers(exObj.modifiers || []))
+            : 0;
+          if (e1 > 0) {
+            if (e1 > peak90) peak90 = e1;
+            if (ep > latestEp) latestEp = ep;
+          }
+        });
+      });
+    });
+
+    const daysSinceLast = latestEp > 0 ? Math.floor((now - latestEp) / 86400000) : 999;
+    return { peak90, daysSinceLast };
+  }
+
+  core.getRecencyCappedAnchor = function(exName, cleanMods = []) {
+    if (state.settings?.recencyCapAnchors === false) return 0;
+    const { peak90, daysSinceLast } = get90DayDiagnosticPeak(exName, cleanMods);
+    if (peak90 <= 0) return 0;
+    // Gentle detraining buffer if unlogged for 60-90 days
+    let decay = 1.0;
+    if (daysSinceLast >= 75) decay = 0.95;
+    else if (daysSinceLast >= 60) decay = 0.975;
+    return roundLoad(peak90 * decay);
+  };
+  window.apexCore.getRecencyCappedAnchor = core.getRecencyCappedAnchor;
+
+  // ==========================================================================
   // 4. RTS FATIGUE PERCENTS DYNAMIC BACK-OFF CAP CONTROLLER
   // ==========================================================================
   if (window.appActions) {
@@ -490,7 +551,29 @@
       window.appActions.logSet = function(exIdx, sIdx) {
         const res = origLogSet.apply(this, arguments);
         const ex = state.activeWorkout?.[exIdx];
-        if (!ex || normalizeSchemeName(ex.scheme) !== 'RTS Fatigue Percents') return res;
+        if (!ex) return res;
+
+        // Priority #4: Data Schema Sanity Check (>12% jump over 90-day e1RM -> New PR or missing modifier?)
+        const loggedSet = ex.sets?.[sIdx];
+        if (loggedSet && loggedSet.done && Number(loggedSet.actualWeight) > 0 && Number(loggedSet.actualReps) >= 1 && Number(loggedSet.actualReps) <= 10) {
+          const rpeVal = roundRpe(loggedSet.actualRpe || loggedSet.targetRpe || 7.5);
+          if (rpeVal >= 7.0) {
+            const cleanMods = sanitizeModifiers(ex.modifiers || []);
+            const { peak90 } = get90DayDiagnosticPeak(ex.exercise, cleanMods);
+            if (peak90 >= 45) {
+              const nk = state.activeWorkoutDateKey || '';
+              const impliedE1 = typeof core.getUnifiedE1RM === 'function'
+                ? core.getUnifiedE1RM(loggedSet.actualWeight, Number(loggedSet.actualReps), rpeVal, ex.exercise, nk, cleanMods)
+                : 0;
+              const pctJump = ((impliedE1 - peak90) / peak90) * 100;
+              if (pctJump > 12) {
+                showToast(`⚠️ +${Math.round(pctJump)}% vs 90d e1RM (${impliedE1} vs ${peak90}) — New PR or missing modifier?`);
+              }
+            }
+          }
+        }
+
+        if (normalizeSchemeName(ex.scheme) !== 'RTS Fatigue Percents') return res;
 
         const s0 = ex.sets?.[0];
         const curSet = ex.sets?.[sIdx];
@@ -689,48 +772,66 @@
         });
       }
 
+      const isLoggerCollapsed = (screen === 'logger' && !state._loggerTelemetryOpen && rtsFatigueIndices.length === 0);
       const hud = document.createElement('div');
       hud.id = 'apex-rts-hanley-hud';
-      hud.className = 'p-2.5 bg-card-sub rounded-2xl border border-sub font-mono text-[10px] space-y-1.5 shadow-sm';
-      hud.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[9.5px] text-accent font-bold uppercase">${labelPrefix} Stress &amp; HNFM</span>
-            <span class="px-1.5 py-0.5 rounded-lg border text-[8.5px] font-bold ${rts.budgetBadge}">${rts.budgetLabel}</span>
+      hud.className = isLoggerCollapsed
+        ? 'px-3 py-1.5 bg-card-sub rounded-xl border border-sub font-mono text-[10px] shadow-sm cursor-pointer'
+        : 'p-2.5 bg-card-sub rounded-2xl border border-sub font-mono text-[10px] space-y-1.5 shadow-sm';
+      if (isLoggerCollapsed) {
+        hud.setAttribute('onclick', 'state._loggerTelemetryOpen = true; if (window.render) window.render();');
+        hud.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-[9px] text-slate-400 font-bold uppercase">Telemetry</span>
+              <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold ${rts.budgetBadge}">${rts.budgetLabel}</span>
+              <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold ${hnfm.zone.badge}">HNFM ${hnfm.peak}</span>
+            </div>
+            <span class="text-[9px] text-slate-400 shrink-0">Expand ▾</span>
           </div>
-          <div class="flex items-center gap-2 text-[9.5px]">
-            <span class="text-slate-400">CNS <b class="text-rose-300">${rts.central}</b></span>
-            <span class="text-slate-400">Perip <b class="text-blue-300">${rts.peripheral}</b></span>
-            <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold ${hnfm.zone.badge}">HNFM ${hnfm.peak} • ${hnfm.zone.label}</span>
+        `;
+      } else {
+        hud.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[9.5px] text-accent font-bold uppercase">${labelPrefix} Stress &amp; HNFM</span>
+              <span class="px-1.5 py-0.5 rounded-lg border text-[8.5px] font-bold ${rts.budgetBadge}">${rts.budgetLabel}</span>
+            </div>
+            <div class="flex items-center gap-2 text-[9.5px]">
+              <span class="text-slate-400">CNS <b class="text-rose-300">${rts.central}</b></span>
+              <span class="text-slate-400">Perip <b class="text-blue-300">${rts.peripheral}</b></span>
+              <span class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold ${hnfm.zone.badge}">HNFM ${hnfm.peak} • ${hnfm.zone.label}</span>
+              ${screen === 'logger' ? `<button type="button" onclick="state._loggerTelemetryOpen = false; if (window.render) window.render();" class="text-[9px] text-slate-400 hover:text-white ml-1">Hide ▴</button>` : ''}
+            </div>
           </div>
-        </div>
-        ${hnfm.items.length ? `
-          <div class="flex flex-wrap gap-1 pt-0.5">
-            ${hnfm.items.slice(0, 6).map(it => `
-              <span class="px-1.5 py-0.5 rounded bg-input border border-sub/70 text-[8.5px] text-slate-300">
-                ${it.exercise}: <b class="${it.zone.color}">${it.score}</b>
-              </span>
-            `).join('')}
-          </div>
-        ` : ''}
-        ${rtsFatigueIndices.length ? `
-          <div class="pt-1 border-t border-sub/50 space-y-1">
-            ${rtsFatigueIndices.map(({ idx, ex }) => {
-              const curPct = Number(ex.rtsFatiguePct || 5);
-              return `
-                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[9px]">
-                  <span class="text-slate-300 font-bold truncate">${ex.exercise} Fatigue % Budget:${ex.rtsCapReached ? ' <span class="text-emerald-400">✓ CAP HIT</span>' : ''}</span>
-                  <div class="flex gap-1">
-                    ${[4, 5, 6, 7, 8, 9].map(p => `
-                      <button type="button" onclick="appActions.setRtsFatiguePct(${idx}, ${p})" class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold tactile ${curPct === p ? 'bg-blue-600 text-white border-blue-400' : 'bg-input text-slate-400 border-sub'}">-${p}%</button>
-                    `).join('')}
+          ${hnfm.items.length ? `
+            <div class="flex flex-wrap gap-1 pt-0.5">
+              ${hnfm.items.slice(0, 6).map(it => `
+                <span class="px-1.5 py-0.5 rounded bg-input border border-sub/70 text-[8.5px] text-slate-300">
+                  ${it.exercise}: <b class="${it.zone.color}">${it.score}</b>
+                </span>
+              `).join('')}
+            </div>
+          ` : ''}
+          ${rtsFatigueIndices.length ? `
+            <div class="pt-1 border-t border-sub/50 space-y-1">
+              ${rtsFatigueIndices.map(({ idx, ex }) => {
+                const curPct = Number(ex.rtsFatiguePct || 5);
+                return `
+                  <div class="flex flex-wrap items-center justify-between gap-1.5 text-[9px]">
+                    <span class="text-slate-300 font-bold truncate">${ex.exercise} Fatigue % Budget:${ex.rtsCapReached ? ' <span class="text-emerald-400">✓ CAP HIT</span>' : ''}</span>
+                    <div class="flex gap-1">
+                      ${[4, 5, 6, 7, 8, 9].map(p => `
+                        <button type="button" onclick="appActions.setRtsFatiguePct(${idx}, ${p})" class="px-1.5 py-0.5 rounded border text-[8.5px] font-bold tactile ${curPct === p ? 'bg-blue-600 text-white border-blue-400' : 'bg-input text-slate-400 border-sub'}">-${p}%</button>
+                      `).join('')}
+                    </div>
                   </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        ` : ''}
-      `;
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        `;
+      }
       mainEl.insertBefore(hud, mainEl.children[1] || mainEl.firstChild);
     } catch (e) {}
   }

@@ -167,6 +167,7 @@ if (!state.editingRpeProfile) {
 
   // Resolves the Block-Locked Anchor e1RM for Prescriptions
   function getBaseAnchorE1rm(exName, cleanMods = []) {
+    if (typeof core.getRecencyCappedAnchor === 'function') { const rc = core.getRecencyCappedAnchor(exName, cleanMods); if (rc > 0) return rc; }
     const vKey = getVariantKey(exName, cleanMods);
     if (state.anchorE1rms && state.anchorE1rms[vKey] !== undefined) {
       return state.anchorE1rms[vKey];
