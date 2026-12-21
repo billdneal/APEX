@@ -547,7 +547,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           badge: 'bg-teal-500/20 text-teal-300 border-teal-500/50',
           isManual: true
         };
-      } else if (effectivePhase === 'DUP' && typeof window.apexCore?.resolveAdaptiveDupForMovement === 'function') {
+      } else if (effectivePhase === 'DUP' && !(s.manualSchemeLock && effectiveDupOverride === 'auto') && typeof window.apexCore?.resolveAdaptiveDupForMovement === 'function') {
         adaptiveDup = window.apexCore.resolveAdaptiveDupForMovement(
           s.exercise,
           s.tier || 'Main',
@@ -606,7 +606,8 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const opts = {
         dateKey: targetDateKey,
         isGrounding: Boolean(s.isGrounding),
-        skipBackoffs: Boolean(s.skipBackoffs)
+        skipBackoffs: Boolean(s.skipBackoffs),
+        manualSchemeLock: Boolean(s.manualSchemeLock && effectiveDupOverride === 'auto')
       };
       if (phaseOverride) opts.phase = phaseOverride;
       if (adaptiveDup) {
@@ -625,6 +626,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
         modifiers: cleanMods,
         scheme: normScheme,
         dupOverride: cardDupOverride,
+        manualSchemeLock: Boolean(s.manualSchemeLock && effectiveDupOverride === 'auto'),
         adaptiveDup: adaptiveDup || null,
         prevJointScore,
         isGrounding: Boolean(s.isGrounding),
@@ -1917,7 +1919,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const k = formatIsoDate(state.year, state.month, state.selectedDay);
       if (!state.stagingContext) state.stagingContext = { mode: 'plan', phaseOverride: null, splitOverride: null, isDetour: false, dupOverride: 'auto' };
       state.stagingContext.dupOverride = mode || 'auto';
-      (state.stagedSlots || []).forEach(sl => { if (sl) sl.dupOverride = 'auto'; });
+      (state.stagedSlots || []).forEach(sl => { if (sl) { sl.dupOverride = 'auto'; sl.manualSchemeLock = false; } });
       state.stagedSlots = rebuildStagedSlotSets(state.stagedSlots, k, state.stagingContext.phaseOverride || null, state.stagingContext.recoveryMode || null);
       persist();
       showToast(mode === 'auto' ? 'Adaptive DUP: Auto Telemetry Routing' : `Adaptive DUP Override: ${mode.toUpperCase()}`);
@@ -1930,7 +1932,7 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       const order = ['auto', 'force', 'hypertrophy', 'speed'];
       const cur = slot.dupOverride || 'auto';
       const next = order[(order.indexOf(cur) + 1) % order.length];
-      slot.dupOverride = next;
+      slot.dupOverride = next; slot.manualSchemeLock = false;
       const k = formatIsoDate(state.year, state.month, state.selectedDay);
       const rebuilt = rebuildStagedSlotSets([slot], k, state.stagingContext?.phaseOverride || null, state.stagingContext?.recoveryMode || null);
       if (rebuilt && rebuilt[0]) state.stagedSlots[slotIdx] = rebuilt[0];
@@ -2060,29 +2062,28 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       }, { confirmLabel: 'Remove' });
     },
 
-    changeSlotScheme(i, val) { 
+    changeSlotScheme(i, val) {
       const cleanVal = normalizeSchemeName(val);
-      state.stagedSlots[i].scheme = cleanVal; 
       const slot = state.stagedSlots[i];
-
-      // Update recurring day template so next week automatically inherits this scheme
-      const focus = getDayFocus(state.selectedDay);
-      if (state.customSplitBlueprints && state.customSplitBlueprints[focus] && state.customSplitBlueprints[focus][i]) {
-        state.customSplitBlueprints[focus][i].scheme = cleanVal;
-      }
+      if (!slot) return;
+      slot.scheme = cleanVal;
+      slot.manualSchemeLock = true;
+      slot.adaptiveDup = null;
+      slot.dupOverride = 'auto';
 
       const anchorE1 = getBaseAnchorE1rm(slot.exercise, slot.modifiers);
       const targetDateKey = formatIsoDate(state.year, state.month, state.selectedDay);
       const buildOpts = {
         dateKey: targetDateKey,
         isGrounding: slot.isGrounding,
-        skipBackoffs: slot.skipBackoffs
+        skipBackoffs: slot.skipBackoffs,
+        manualSchemeLock: true
       };
       if (state.stagingContext?.phaseOverride) buildOpts.phase = state.stagingContext.phaseOverride;
       slot.sets = dispatchBuildSets(cleanVal, anchorE1, 1.0, slot.tier, slot.exercise, slot.modifiers, buildOpts);
-      persist(); 
-      triggerCloudSync(2000); 
-      safeRender(); 
+      persist();
+      triggerCloudSync(2000);
+      safeRender();
     },
 
     toggleTopSingle() { state.settings.includeTopSingle = !state.settings.includeTopSingle; persist(); window.pushToCloud(false); safeRender(); },

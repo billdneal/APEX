@@ -353,7 +353,7 @@
     );
 
     // Adaptive DUP per-movement rep range & RPE cap resolution
-    if (phase === 'DUP' && !hasRecipeRepLock && !hasSpecificOverride) {
+    if (phase === 'DUP' && !hasRecipeRepLock && !hasSpecificOverride && !opts.manualSchemeLock) {
       const dupPlan = opts.adaptiveDup || (window.apexCore?.resolveAdaptiveDupForMovement ? window.apexCore.resolveAdaptiveDupForMovement(exName, tier, mods, targetDateKey, opts.dupOverride || null) : null);
       if (dupPlan) {
         minRep = dupPlan.minRep;
@@ -496,9 +496,11 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
 
         if (!opts.isPreview && exName) {
           const hist = getLiftHistory(exName, true, mods, true);
-          const validSessions = (hist || []).filter(h =>
-            Array.isArray(h.sets) && h.sets.some(s => s && s.done && (meta.w ? Number(s.actualWeight) > 0 : Number(s.actualReps) > 0))
-          );
+          const validSessions = (hist || []).filter(h => {
+            const hSch = typeof normalizeSchemeName === 'function' ? normalizeSchemeName(h.scheme || '') : String(h.scheme || '');
+            const isDpHist = !hSch || hSch === cleanScheme || hSch === 'Double Progression' || bpPool[hSch]?.pattern === 'double_progression';
+            return isDpHist && Array.isArray(h.sets) && h.sets.some(s => s && s.done && (meta.w ? Number(s.actualWeight) > 0 : Number(s.actualReps) > 0));
+          });
           if (validSessions.length > 0) {
             const doneSets = validSessions[0].sets.filter(s => s && s.done);
             lastDoneSets = doneSets;
@@ -694,9 +696,11 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
 
         if (!opts.isPreview && exName && meta.r) {
           const hist = getLiftHistory(exName, true, mods, true);
-          const lastDensity = (hist || []).find(h =>
-            Array.isArray(h.sets) && h.sets.some(s => s && s.done && Number(s.actualReps) > 0)
-          );
+          const lastDensity = (hist || []).find(h => {
+            const hSch = typeof normalizeSchemeName === 'function' ? normalizeSchemeName(h.scheme || '') : String(h.scheme || '');
+            const isDensHist = hSch === cleanScheme || hSch === 'Density Block' || hSch === 'Montana 7-Min Density' || bpPool[hSch]?.pattern === 'density_block';
+            return isDensHist && Array.isArray(h.sets) && h.sets.some(s => s && s.done && Number(s.actualReps) > 0);
+          });
           if (lastDensity) {
             const doneSets = lastDensity.sets.filter(s => s && s.done && Number(s.actualReps) > 0);
             if (doneSets.length > 0) {

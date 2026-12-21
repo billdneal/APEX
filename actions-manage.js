@@ -163,13 +163,20 @@
         t.exercise = state.modal.ex;
         t.modifiers = [...cleanMods];
         t.scheme = scheme;
+        if (oldScheme !== scheme) {
+          t.manualSchemeLock = true;
+          t.adaptiveDup = null;
+          t.dupOverride = 'auto';
+          delete t.dupBucket;
+        }
 
         if (didChange && !state.isEditingHistorical) {
           const anchorE1 = getBaseAnchorE1rm(t.exercise, t.modifiers);
           const buildOpts = {
             dateKey: targetDateKey,
             isGrounding: Boolean(t.isGrounding),
-            skipBackoffs: Boolean(t.skipBackoffs)
+            skipBackoffs: Boolean(t.skipBackoffs),
+            manualSchemeLock: Boolean(t.manualSchemeLock)
           };
           if (state.modal.isMid && state.activeWorkoutContext?.phase) {
             buildOpts.phase = state.activeWorkoutContext.phase;
@@ -184,11 +191,29 @@
           }
 
           if (state.modal.isMid) {
+            const bpObj = state.schemeBlueprints?.[scheme] || DEFAULT_SCHEME_BLUEPRINTS[scheme] || {};
+            const recObj = state.schemeRecipes?.[scheme] || {};
+            if (scheme === 'Density Block' || scheme === 'Montana 7-Min Density' || bpObj.pattern === 'density_block') {
+              if (t.densityTimerObj) { clearInterval(t.densityTimerObj); t.densityTimerObj = null; }
+              const dPct = Number(bpObj.targetLoadPct || recObj.targetLoadPct) || 65;
+              const dMins = Number(bpObj.defaultMinutes || recObj.defaultMinutes) || (scheme === 'Montana 7-Min Density' ? 7 : 8);
+              const dTotalSecs = Math.max(60, dMins * 60);
+              t.densityLoad = calcLoad(anchorE1, dPct);
+              t.densitySec = dTotalSecs;
+              t.densityTotalSec = dTotalSecs;
+              t.densityRunning = false;
+              t.densityReps = 0;
+            }
             const hasLoggedSets = (t.sets || []).some(s => s && s.done);
             delete t.liveAnchorSync;
             t.fatigueWarning = false;
             if (hasLoggedSets) {
-              t.sets = (t.sets || []).map((oldS, idx) => (oldS && oldS.done) ? oldS : (freshSets[idx] || freshSets[freshSets.length - 1] || oldS));
+              if (oldScheme !== scheme) {
+                const doneSets = (t.sets || []).filter(s => s && s.done);
+                t.sets = [...doneSets, ...freshSets];
+              } else {
+                t.sets = (t.sets || []).map((oldS, idx) => (oldS && oldS.done) ? oldS : (freshSets[idx] || freshSets[freshSets.length - 1] || oldS));
+              }
             } else {
               t.sets = freshSets;
             }
