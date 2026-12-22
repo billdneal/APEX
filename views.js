@@ -129,6 +129,28 @@
           </div>
         </header>
 
+        ${(isWorkoutActive && state.screen === 'logger') ? (() => {
+          let totalSets = 0;
+          let doneSets = 0;
+          (state.activeWorkout || []).forEach(ex => {
+            const arr = Array.isArray(ex?.sets) ? ex.sets : [];
+            totalSets += arr.length;
+            arr.forEach(s => { if (s && s.done) doneSets++; });
+          });
+          const pct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
+          return `
+            <div class="pt-1.5 pb-1 shrink-0 font-mono">
+              <div class="flex items-center justify-between text-[9.5px] text-slate-400 mb-1">
+                <span>Session Progress</span>
+                <span class="apex-num text-accent font-bold">${doneSets}/${totalSets} sets • ${pct}%</span>
+              </div>
+              <div class="w-full h-1.5 bg-input rounded-full overflow-hidden border border-sub/60">
+                <div class="h-full bg-accent rounded-full transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+            </div>
+          `;
+        })() : ''}
+
         ${(state.pwaUpdateReady && !state.pwaUpdateDismissed) ? `
           <div class="bg-emerald-950/80 border border-emerald-500/60 px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-xs font-mono shadow-lg shrink-0">
             <div class="flex items-center space-x-2 min-w-0">

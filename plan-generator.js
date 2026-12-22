@@ -1425,7 +1425,7 @@
         <!-- Scope Tabs -->
         <div class="grid grid-cols-5 gap-1 p-1 bg-input rounded-xl border border-sub font-mono text-[10px]">
           ${scopes.map(([k, lbl]) => `
-            <button type="button" onclick="appActions.architectSet('scope','${k}')" class="py-1.5 rounded-lg font-bold transition ${archState.scope === k ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">${lbl}</button>
+            <button type="button" onclick="appActions.architectSet('scope','${k}')" class="py-2 rounded-lg font-bold transition tactile ${archState.scope === k ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">${lbl}</button>
           `).join('')}
         </div>
 
@@ -1499,10 +1499,10 @@
               </button>
             ` : ''}
           </div>
-          <div class="flex flex-wrap gap-1">
+          <div class="flex flex-wrap gap-1.5">
             ${EQUIPMENT_KEYS.map(eq => {
               const on = archState.equipment.includes(eq);
-              return `<button type="button" onclick="appActions.architectToggleEq('${eq}')" class="px-2 py-0.5 rounded-lg border text-[9.5px] font-bold ${on ? 'bg-blue-600/80 text-white border-blue-400' : 'bg-input text-slate-500 border-sub'}">${eq}</button>`;
+              return `<button type="button" onclick="appActions.architectToggleEq('${eq}')" class="px-2.5 py-1.5 rounded-lg border text-[10px] font-bold tactile ${on ? 'bg-blue-600/80 text-white border-blue-400' : 'bg-input text-slate-500 border-sub'}">${eq}</button>`;
             }).join('')}
           </div>
         </div>
@@ -1511,14 +1511,14 @@
           <div class="space-y-1 font-mono">
             <div class="flex items-center justify-between">
               <span class="text-[9px] text-slate-400 uppercase">Priority Focus (Optional, Max 2)</span>
-              <button type="button" onclick="appActions.architectSet('includeFinisher', ${!archState.includeFinisher})" class="text-[9px] ${archState.includeFinisher ? 'text-emerald-300' : 'text-slate-500'}">
+              <button type="button" onclick="appActions.architectSet('includeFinisher', ${!archState.includeFinisher})" class="text-[9.5px] py-0.5 tactile ${archState.includeFinisher ? 'text-emerald-300' : 'text-slate-500'}">
                 ${archState.includeFinisher ? '✓ GPP Finisher ON' : '+ Add GPP Finisher'}
               </button>
             </div>
-            <div class="flex flex-wrap gap-1">
+            <div class="flex flex-wrap gap-1.5">
               ${priorities.map(pr => {
                 const on = archState.priorityMuscles.includes(pr);
-                return `<button type="button" onclick="appActions.architectTogglePriority('${pr}')" class="px-2 py-0.5 rounded-lg border text-[9.5px] font-bold ${on ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-input text-slate-400 border-sub'}">${pr}</button>`;
+                return `<button type="button" onclick="appActions.architectTogglePriority('${pr}')" class="px-2.5 py-1.5 rounded-lg border text-[10px] font-bold tactile ${on ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-input text-slate-400 border-sub'}">${pr}</button>`;
               }).join('')}
             </div>
           </div>

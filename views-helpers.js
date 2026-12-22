@@ -284,6 +284,10 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     document.documentElement.style.setProperty('--card-bg', curThemeObj.card);
     document.documentElement.style.setProperty('--input-bg', curThemeObj.input);
     document.documentElement.style.setProperty('--border-sub', curThemeObj.border);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta && themeMeta.getAttribute('content') !== curThemeObj.bg) {
+      themeMeta.setAttribute('content', curThemeObj.bg);
+    }
 
     const font = state.settings?.fontFamily || 'JetBrains Mono';
     const rawMonoFont = state.settings?.monoFontFamily || (state.settings?.splitTypography ? 'JetBrains Mono' : 'Match UI');
@@ -324,7 +328,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
           font-family: '${font}', monospace, sans-serif !important;
         }
       `}
-      .font-mono, input[type="number"], #workout-elapsed-time, #workout-rest-display, #workout-rest-countdown, .apex-num {
+      .font-mono, input[type="number"], table, td, th, time, [id*="timer"], [id*="clock"], #workout-elapsed-time, #workout-rest-display, #workout-rest-countdown, .apex-num {
         font-variant-numeric: tabular-nums;
       }
       #app main::after {
