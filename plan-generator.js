@@ -17,6 +17,7 @@
 
   const persist = () => (typeof window.persist === 'function' ? window.persist() : null);
   const showToast = (msg) => (typeof core.showToast === 'function' ? core.showToast(msg) : console.log(msg));
+  const ic = (name, cls = 'w-3 h-3') => (typeof window.apexIcon === 'function' ? window.apexIcon(name, cls) : '');
   const roundLoad = (v) => (typeof core.roundLoad === 'function' ? core.roundLoad(v) : Math.round(Number(v) / 5) * 5);
   const sanitizeModifiers = (m) => (typeof core.sanitizeModifiers === 'function' ? core.sanitizeModifiers(m) : (Array.isArray(m) ? m : []));
   const normalizeSchemeName = (s) => (typeof core.normalizeSchemeName === 'function' ? core.normalizeSchemeName(s) : String(s || 'Straight Sets'));
@@ -614,7 +615,7 @@
         raw = Math.min(pairedMax, raw / 2);
       }
       prescribedLoad = Math.max(15, roundLoad(raw));
-      bottleneckInfo = `${tpl.bottleneckEx} 90d e1RM (${bE1} lbs) -> ${prescribedLoad} lbs${tpl.perHand ? '/hand' : ''}`;
+      bottleneckInfo = `${tpl.bottleneckEx} 90d e1RM (${bE1} lbs) → ${prescribedLoad} lbs${tpl.perHand ? '/hand' : ''}`;
     }
 
     return {
@@ -1231,7 +1232,7 @@
               <div class="text-xs font-bold text-white">${p.title}</div>
               <div class="text-[10px] text-accent">${p.subtitle}</div>
             </div>
-            ${p.tpl.emomChime ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-amber-300 text-[9px] font-bold shrink-0">🔔 60s EMOM</span>` : ''}
+            ${p.tpl.emomChime ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-amber-300 text-[10px] font-bold shrink-0">${ic('bell', 'w-3 h-3')} 60s EMOM</span>` : ''}
           </div>
           <div class="p-2 bg-card-sub rounded-lg border border-sub/70 text-[10.5px] text-slate-200 leading-relaxed">
             ${p.tpl.sequence}
@@ -1416,7 +1417,7 @@
       <div class="bg-card border border-sub rounded-2xl w-full max-w-md p-4 space-y-3 shadow-2xl my-auto max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between border-b border-sub pb-2">
           <div>
-            <div class="text-xs font-black tracking-wide text-white uppercase">⚡ APEX Plan Architect</div>
+            <div class="flex items-center gap-1.5 text-xs font-black tracking-wide text-white uppercase">${ic('bolt', 'w-3.5 h-3.5 text-accent')} APEX Plan Architect</div>
             <div class="text-[9.5px] font-mono text-slate-400">Offline 5-Tier Builder • Zero-KB Equipment Aware</div>
           </div>
           <button type="button" onclick="appActions.closePlanArchitect()" class="w-7 h-7 rounded-lg bg-input border border-sub text-slate-400 hover:text-white text-xs">✕</button>
@@ -1529,15 +1530,15 @@
 
         <!-- Footer Controls -->
         <div class="flex items-center gap-2 pt-1 font-mono">
-          <button type="button" onclick="appActions.architectReroll()" class="px-3 py-2.5 bg-card-sub hover:bg-slate-800 border border-sub text-blue-300 font-bold rounded-xl text-xs shrink-0">
-            ↻ Reroll
+          <button type="button" onclick="appActions.architectReroll()" class="inline-flex items-center gap-1.5 px-3 py-2.5 bg-card-sub hover:bg-slate-800 border border-sub text-blue-300 font-bold rounded-xl text-xs shrink-0 tactile">
+            ${ic('refresh', 'w-3.5 h-3.5')} Reroll
           </button>
           ${actionButtons}
         </div>
 
         ${state._architectUndoSnapshot ? `
-          <button type="button" onclick="appActions.architectUndo()" class="w-full py-1.5 bg-amber-950/40 border border-amber-700/60 rounded-xl text-[10px] font-mono font-bold text-amber-300">
-            ↶ Undo Last Architect Apply
+          <button type="button" onclick="appActions.architectUndo()" class="w-full inline-flex items-center justify-center gap-1.5 py-2 bg-amber-950/40 border border-amber-700/60 rounded-xl text-[10.5px] font-mono font-bold text-amber-300 tactile">
+            ${ic('undo', 'w-3.5 h-3.5')} Undo Last Architect Apply
           </button>
         ` : ''}
       </div>
@@ -1662,27 +1663,27 @@
       if (screen === 'logger') {
         bar.innerHTML = `
           <span class="text-slate-400">Need a finisher or complex?</span>
-          <button type="button" onclick="appActions.openPlanArchitect('circuit')" class="px-2.5 py-1 rounded-lg bg-blue-600/20 border border-blue-500/50 text-blue-300 font-bold text-[10px]">
-            ⚡ Add Circuit / GPP
+          <button type="button" onclick="appActions.openPlanArchitect('circuit')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600/20 border border-blue-500/50 text-blue-300 font-bold text-[10px] tactile">
+            ${ic('bolt', 'w-3 h-3')} Add Circuit / GPP
           </button>
         `;
       } else if (screen === 'blocks') {
         bar.innerHTML = `
-          <span class="text-slate-300 font-bold">⚡ Plan Architect</span>
+          <span class="inline-flex items-center gap-1 text-slate-300 font-bold">${ic('bolt', 'w-3 h-3 text-accent')} Plan Architect</span>
           <div class="flex gap-1.5">
-            <button type="button" onclick="appActions.openPlanArchitect('microcycle')" class="px-2 py-1 rounded-lg bg-input border border-sub text-slate-300 font-bold text-[9.5px]">Micro</button>
-            <button type="button" onclick="appActions.openPlanArchitect('mesocycle')" class="px-2 py-1 rounded-lg bg-blue-600/20 border border-blue-500/50 text-blue-300 font-bold text-[9.5px]">Meso</button>
-            <button type="button" onclick="appActions.openPlanArchitect('program')" class="px-2 py-1 rounded-lg bg-purple-600/20 border border-purple-500/50 text-purple-300 font-bold text-[9.5px]">Program</button>
+            <button type="button" onclick="appActions.openPlanArchitect('microcycle')" class="px-2 py-1 rounded-lg bg-input border border-sub text-slate-300 font-bold text-[10px] tactile">Micro</button>
+            <button type="button" onclick="appActions.openPlanArchitect('mesocycle')" class="px-2 py-1 rounded-lg bg-blue-600/20 border border-blue-500/50 text-blue-300 font-bold text-[10px] tactile">Meso</button>
+            <button type="button" onclick="appActions.openPlanArchitect('program')" class="px-2 py-1 rounded-lg bg-purple-600/20 border border-purple-500/50 text-purple-300 font-bold text-[10px] tactile">Program</button>
           </div>
         `;
       } else {
         // Staging
         bar.innerHTML = `
-          <span class="text-slate-300 font-bold">⚡ Plan Architect</span>
+          <span class="inline-flex items-center gap-1 text-slate-300 font-bold">${ic('bolt', 'w-3 h-3 text-accent')} Plan Architect</span>
           <div class="flex gap-1.5">
-            <button type="button" onclick="appActions.openPlanArchitect('circuit')" class="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold text-[9.5px]">+ Circuit</button>
-            <button type="button" onclick="appActions.openPlanArchitect('workout')" class="px-2 py-1 rounded-lg bg-blue-600/20 border border-blue-500/50 text-blue-300 font-bold text-[9.5px]">Workout</button>
-            <button type="button" onclick="appActions.openPlanArchitect('program')" class="px-2 py-1 rounded-lg bg-purple-600/20 border border-purple-500/50 text-purple-300 font-bold text-[9.5px]">Program</button>
+            <button type="button" onclick="appActions.openPlanArchitect('circuit')" class="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold text-[10px] tactile">+ Circuit</button>
+            <button type="button" onclick="appActions.openPlanArchitect('workout')" class="px-2 py-1 rounded-lg bg-blue-600/20 border border-blue-500/50 text-blue-300 font-bold text-[10px] tactile">Workout</button>
+            <button type="button" onclick="appActions.openPlanArchitect('program')" class="px-2 py-1 rounded-lg bg-purple-600/20 border border-purple-500/50 text-purple-300 font-bold text-[10px] tactile">Program</button>
           </div>
         `;
       }

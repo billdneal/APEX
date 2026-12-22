@@ -546,7 +546,7 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
             <div class="flex justify-between items-center text-[9px] font-bold uppercase tracking-wider text-slate-400">
               <span class="flex items-center gap-1">
                 <span>Recent History</span>
-                <span class="text-[8px] bg-input border border-sub px-1.5 py-0.2 rounded text-slate-300 font-mono">${recentSets.length}</span>
+                <span class="text-[10px] bg-input border border-sub px-1.5 py-0.5 rounded text-slate-300 font-mono">${recentSets.length}</span>
               </span>
               <span class="text-[8px] text-slate-500 font-normal">Scroll for past entries</span>
             </div>
@@ -572,18 +572,18 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                   <span class="text-xs text-slate-400 shrink-0">${isCollapsed ? '▶' : '▼'}</span>
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
-                      ${supersetBadge ? `<span class="text-[8.5px] font-mono px-1.5 py-0.2 rounded bg-accent/20 text-accent border border-accent/60 font-black">${supersetBadge}</span>` : ''}
+                      ${supersetBadge ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-accent/20 text-accent border border-accent/60 font-black">${supersetBadge}</span>` : ''}
                       <span class="text-[9px] font-mono uppercase text-slate-400 truncate">${ex.tier} • <b class="text-accent">${ex.scheme}</b></span>
-                      ${prEvent ? `<span class="text-[8px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/60 px-1 py-0.2 rounded font-bold animate-pulse">🔥 PR +${prEvent.diff}lbs</span>` : ''}
-                      ${rmPrEvent ? `<span class="text-[8px] font-mono bg-blue-500/20 text-accent border border-accent/60 px-1 py-0.2 rounded font-bold animate-pulse">🏆 New ${rmPrEvent.reps}RM (${rmPrEvent.weight}lb)</span>` : ''}
+                      ${prEvent ? `<span class="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/60 px-1 py-0.5 rounded font-bold animate-pulse">${ic('flame', 'w-3 h-3')} PR +${prEvent.diff} lbs</span>` : ''}
+                      ${rmPrEvent ? `<span class="text-[10px] font-mono bg-blue-500/20 text-accent border border-accent/60 px-1 py-0.5 rounded font-bold animate-pulse">${ic('trophy', 'w-3 h-3')} New ${rmPrEvent.reps}RM (${rmPrEvent.weight} lbs)</span>` : ''}
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                       <h3 class="text-xs md:text-sm font-bold text-white">${ex.exercise}</h3>
-                      ${prevJointScore >= 2 ? `<span class="text-[8px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/60 px-1.5 py-0.2 rounded font-bold" title="Previous session logged joint discomfort ${prevJointScore}/3">Prev Joint: ${prevJointScore}/3</span>` : ''}
+                      ${prevJointScore >= 2 ? `<span class="text-[10px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/60 px-1.5 py-0.5 rounded font-bold" title="Previous session logged joint discomfort ${prevJointScore}/3">Prev Joint: ${prevJointScore}/3</span>` : ''}
                     </div>
 
                     <div class="flex flex-wrap gap-1 mt-1 cursor-pointer" onclick="event.stopPropagation(); appActions.openConfig(${exIdx}, true)" title="Tap to adjust modifiers">
-                      ${cleanMods.length ? cleanMods.map(m => `<span class="text-[8px] font-mono bg-input text-slate-300 hover:text-white px-1.5 py-0.2 rounded border border-sub">${m}</span>`).join('') : `<span class="text-[8px] font-mono text-slate-500 hover:text-accent">+ Add Modifiers</span>`}
+                      ${cleanMods.length ? cleanMods.map(m => `<span class="text-[10px] font-mono bg-input text-slate-300 hover:text-white px-1.5 py-0.5 rounded border border-sub">${m}</span>`).join('') : `<span class="text-[10px] font-mono text-slate-500 hover:text-accent">+ Add Modifiers</span>`}
                     </div>
                     ${lastSessionRefStr ? `
                       <button type="button" onclick="appActions.toggleLastSessionExpand(${exIdx}, event)" title="Tap to expand all sets or copy weights"
@@ -708,7 +708,7 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
 
               ${(ex.apreVerdict || ex.amrapVerdict) ? `
                 <div class="bg-emerald-950/40 border border-emerald-500/50 px-2.5 py-1.5 rounded-xl text-[9.5px] font-mono text-emerald-200 font-bold">
-                  ⚡ ${ex.apreVerdict || ex.amrapVerdict}
+                  ${ic('bolt', 'w-3 h-3')} ${ex.apreVerdict || ex.amrapVerdict}
                 </div>
               ` : ''}
 
@@ -965,7 +965,7 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                               ${!isBfrCard ? `
                                 <button type="button" onclick="appActions.switchMovementToBfr(${exIdx}, true)"
                                   class="px-2 py-1 bg-teal-600/80 hover:bg-teal-500 text-white border border-teal-400/60 rounded-lg font-bold text-[9.5px] tactile">
-                                  ⚡ Switch to BFR (30-15-15-15)
+                                  ${ic('bolt', 'w-3 h-3')} Switch to BFR (30-15-15-15)
                                 </button>
                               ` : ''}
                               ${swapOpts.length ? swapOpts.map(opt => `

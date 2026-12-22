@@ -477,7 +477,7 @@
           <div class="min-w-0 flex-1">
             <div class="font-bold text-white truncate flex items-center gap-1.5">
               <span class="truncate">${r.name}</span>
-              ${r.source === 'barcode' ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
+              ${r.source === 'barcode' ? `<span class="text-[10px] px-1 py-0.5 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
             </div>
             <div class="text-[9px] text-slate-400">${r.serving} • ${r.kcal} kcal • ${fmtMacro(r.p, 'P')} / ${fmtMacro(r.c, 'C')} / ${fmtMacro(r.f, 'F')}</div>
           </div>
@@ -501,7 +501,7 @@
         <div class="min-w-0 flex-1">
           <div class="font-bold text-white truncate flex items-center gap-1.5">
             <span class="truncate">${m.name}</span>
-            ${m.upc ? `<span class="text-[8px] px-1 py-0.2 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
+            ${m.upc ? `<span class="text-[10px] px-1 py-0.5 rounded bg-card-sub border border-sub text-accent shrink-0">UPC</span>` : ''}
           </div>
           <div class="text-[9px] text-slate-400">${m.serving ? m.serving + ' • ' : ''}${m.kcal} kcal • ${fmtMacro(m.p, 'P')} / ${fmtMacro(m.c, 'C')} / ${fmtMacro(m.f, 'F')}</div>
         </div>
@@ -707,7 +707,7 @@
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
                     <span class="font-bold text-white truncate">${it.name}</span>
-                    ${it.sourceBadge ? `<span class="text-[8px] px-1.5 py-0.2 rounded border font-bold shrink-0 ${badgeStyle(it.sourceBadge)}">${it.sourceBadge}</span>` : ''}
+                    ${it.sourceBadge ? `<span class="text-[10px] px-1.5 py-0.5 rounded border font-bold shrink-0 ${badgeStyle(it.sourceBadge)}">${it.sourceBadge}</span>` : ''}
                   </div>
                   <div class="text-[9px] text-slate-400 mt-0.5">
                     ${it.serving ? it.serving + ' • ' : ''}<b class="text-slate-200">${tKcal} kcal</b> • ${fmtMacro(tP, 'P')} / ${fmtMacro(tC, 'C')} / ${fmtMacro(tF, 'F')}

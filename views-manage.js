@@ -577,7 +577,7 @@
     ${activeScope !== 'Global' ? `
       <div class="flex justify-between items-center text-[10px] font-mono pt-1 border-t border-sub/40">
         <span class="${hasOverride ? 'text-accent font-bold' : 'text-slate-400'}">
-          ${hasOverride ? `⚡ Customizing ${activeScope} rules` : `🔗 Inheriting Global defaults for ${activeScope}`}
+          ${hasOverride ? `${ic('bolt', 'w-3 h-3')} Customizing ${activeScope} rules` : `${ic('link', 'w-3 h-3')} Inheriting Global defaults for ${activeScope}`}
         </span>
         ${hasOverride ? `
           <button type="button" onclick="appActions.clearPhaseOverride('${curScheme}', '${activeScope}')" class="text-rose-400 hover:text-rose-300 underline font-semibold">
@@ -978,7 +978,7 @@
                       <div class="min-w-0 flex-1 space-y-0.5">
                         <div class="flex flex-wrap items-center gap-1.5">
                           <span class="font-bold text-white">${h.phase === 'DUP' ? 'Adaptive DUP' : h.phase}</span>
-                          ${h.openEnded ? `<span class="text-[8px] px-1.5 py-0.2 rounded bg-emerald-950/70 border border-emerald-700/60 text-emerald-300 font-bold">ES</span>` : ''}
+                          ${h.openEnded ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/60 text-emerald-300 font-bold">ES</span>` : ''}
                           <span class="text-[9px] text-slate-400">(${h.weeks}w${h.peakWeek ? ` • Peak W${h.peakWeek}` : ''} • Ended ${h.completedDate})</span>
                         </div>
                         <div class="text-[9px] text-slate-400">
@@ -986,7 +986,7 @@
                         </div>
                         ${(Array.isArray(h.topGainers) && h.topGainers.length) ? `
                           <div class="flex flex-wrap gap-1 pt-0.5">
-                            ${h.topGainers.map(g => `<span class="px-1.5 py-0.2 rounded bg-emerald-950/50 border border-emerald-700/50 text-emerald-300 text-[8.5px] font-bold">+${g.delta} lbs ${g.lift}</span>`).join('')}
+                            ${h.topGainers.map(g => `<span class="px-1.5 py-0.5 rounded bg-emerald-950/50 border border-emerald-700/50 text-emerald-300 text-[10px] font-bold">+${g.delta} lbs ${g.lift}</span>`).join('')}
                           </div>
                         ` : ''}
                         ${h.notes ? `<div class="text-[9px] text-slate-400 italic truncate">${h.notes}</div>` : ''}
@@ -1063,7 +1063,7 @@
                           const ov = normalizeRepBookends(overrides[k], 8, 12);
                           const str = (ov.min === ov.max) ? `${ov.min}r` : `${ov.min}-${ov.max}r`;
                           return `
-                            <span class="inline-flex items-center space-x-1 bg-card-sub border border-blue-800/80 px-1.5 py-0.2 rounded text-[8px] text-accent font-bold">
+                            <span class="inline-flex items-center space-x-1 bg-card-sub border border-blue-800/80 px-1.5 py-0.5 rounded text-[10px] text-accent font-bold">
                               <span>${k}: ${str}</span>
                               <button type="button" onclick="event.stopPropagation(); appActions.deleteExerciseRepOverride('${ex}', '${k}')" class="text-slate-500 hover:text-red-400 ml-0.5">×</button>
                             </span>
@@ -1090,7 +1090,7 @@
                             ${muscleEntries.length ? `
                               <div class="flex flex-wrap gap-1 items-center pt-0.5">
                                 ${muscleEntries.map(([mName, w]) => `
-                                  <span class="px-1.5 py-0.2 rounded text-[8px] border ${w >= 1.0 ? 'bg-emerald-950/50 border-emerald-700/70 text-emerald-300 font-bold' : 'bg-card-sub border-sub text-slate-400'}">${mName} ${w}×</span>
+                                  <span class="px-1.5 py-0.5 rounded text-[10px] border ${w >= 1.0 ? 'bg-emerald-950/50 border-emerald-700/70 text-emerald-300 font-bold' : 'bg-card-sub border-sub text-slate-400'}">${mName} ${w}×</span>
                                 `).join('')}
                               </div>
                             ` : `<div class="text-[8.5px] text-slate-500">No muscles assigned — tap Muscles to map</div>`}

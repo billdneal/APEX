@@ -910,7 +910,7 @@
        </div>
        ${cleanMods.length ? `
         <div class="flex flex-wrap gap-1">
-         ${cleanMods.map(m => `<span class="text-[8px] bg-card-sub text-accent px-1.5 py-0.2 rounded-md border border-sub">${m}</span>`).join('')}
+         ${cleanMods.map(m => `<span class="text-[10px] bg-card-sub text-accent px-1.5 py-0.5 rounded-md border border-sub">${m}</span>`).join('')}
         </div>
        ` : ''}
        <div class="text-[10px] text-slate-400 pt-1 border-t border-sub/50 flex justify-between">

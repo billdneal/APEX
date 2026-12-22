@@ -112,6 +112,20 @@
       font-variant-numeric: tabular-nums;
     }
 
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent-primary, #38bdf8);
+      outline-offset: 1px;
+    }
+
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.5rem center;
+      padding-right: 1.75rem !important;
+    }
+
     /* Custom App Scrollbars */
     ::-webkit-scrollbar {
       width: 4px;
@@ -248,33 +262,27 @@
           window.location.reload();
         });
 
-        function showUpdateBanner(worker) {
-          if (!worker || document.getElementById('apex-sw-update-banner')) return;
-          const banner = document.createElement('div');
-          banner.id = 'apex-sw-update-banner';
-          banner.style.cssText = 'position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9999;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:#0f172a;border:1px solid var(--accent-primary,#38bdf8);box-shadow:0 8px 24px rgba(0,0,0,0.55);font-family:monospace;font-size:11px;color:#f8fafc;';
-          banner.innerHTML = '<span>⚡ New APEX update ready</span>'
-            + '<button id="apex-sw-reload-btn" type="button" style="padding:4px 10px;border-radius:8px;border:none;background:var(--accent-primary,#38bdf8);color:#000;font-weight:700;cursor:pointer;font-size:11px;">Reload</button>'
-            + '<button id="apex-sw-dismiss-btn" type="button" aria-label="Dismiss" style="padding:2px 6px;border-radius:6px;border:none;background:transparent;color:#94a3b8;cursor:pointer;font-size:12px;">✕</button>';
-          document.body.appendChild(banner);
-          document.getElementById('apex-sw-reload-btn').onclick = () => {
-            worker.postMessage({ type: 'SKIP_WAITING' });
-          };
-          document.getElementById('apex-sw-dismiss-btn').onclick = () => {
-            banner.remove();
-          };
-        }
+        const notifyUpdateReady = (reg) => {
+          window._apexWaitingSwReg = reg || window._apexWaitingSwReg || null;
+          if (window.state) {
+            window.state.pwaUpdateReady = true;
+            window.state.pwaUpdateDismissed = false;
+          }
+          if (typeof window.requestDeferredRender === 'function') window.requestDeferredRender();
+          else if (typeof window.render === 'function') window.render();
+        };
 
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+          window._apexWaitingSwReg = reg;
           if (reg.waiting && navigator.serviceWorker.controller) {
-            showUpdateBanner(reg.waiting);
+            notifyUpdateReady(reg);
           }
           reg.addEventListener('updatefound', () => {
             const installing = reg.installing;
             if (!installing) return;
             installing.addEventListener('statechange', () => {
               if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                showUpdateBanner(installing);
+                notifyUpdateReady(reg);
               }
             });
           });

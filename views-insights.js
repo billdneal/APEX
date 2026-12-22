@@ -842,7 +842,7 @@
 
                     ${cal.ready ? `
                       <button type="button" onclick="appActions.generateFittedRpeProfile()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs shadow tactile">
-                        ⚡ Generate &amp; Activate Fitted RPE Profile (${cal.slopeFactor.toFixed(2)}x Decay)
+                        ${ic('bolt', 'w-3 h-3')} Generate &amp; Activate Fitted RPE Profile (${cal.slopeFactor.toFixed(2)}x Decay)
                       </button>
                     ` : ''}
                   </div>
@@ -887,7 +887,7 @@
                     </div>
                     <div class="text-right">
                       <div class="text-amber-300 font-black text-sm">${pr.newVal}lbs</div>
-                      <span class="text-[8px] bg-amber-500/20 text-amber-300 border border-amber-500/50 px-1 py-0.2 rounded font-bold">+${pr.diff}lbs PR</span>
+                      <span class="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/50 px-1 py-0.5 rounded font-bold">+${pr.diff} lbs PR</span>
                     </div>
                   </div>
                 `).join('') : `<div class="text-center py-6 text-slate-500">No PR records logged yet.</div>`}
@@ -1150,7 +1150,7 @@ function renderApexCoachSettingsCard() {
           <div class="text-[9px] text-slate-400">Bring-your-own-key telemetry analysis & autoregulated block orchestration</div>
         </div>
         <button type="button" onclick="appActions.refreshCoachModels()" class="px-2.5 py-1 bg-input border border-sub rounded-xl text-[10px] text-slate-200 hover:border-accent tactile">
-          ↻ Sync Models
+          ${ic('refresh', 'w-3 h-3')} Sync Models
         </button>
       </div>
 

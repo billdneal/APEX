@@ -88,7 +88,7 @@
             </button>
             <div class="flex items-center space-x-1.5 cursor-pointer shrink-0" onclick="appActions.navigate('calendar', event)">
               <span class="font-black tracking-wider text-base text-white font-mono">APEX</span>
-              <span class="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-input border border-accent-secondary text-accent-secondary font-bold">PRO</span>
+              <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-input border border-accent-secondary text-accent-secondary font-bold">PRO</span>
             </div>
             <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2 py-1 rounded-lg border border-sub text-slate-300 truncate min-w-0 max-w-[135px] sm:max-w-[180px] tactile">
               ${currentRealTimePos.phase} (W${currentRealTimePos.week}${currentRealTimePos.block?.openEnded ? ' • ES' : '/' + currentRealTimePos.block.weeks})
@@ -619,7 +619,7 @@
               <div class="px-2 py-1.5 rounded-xl border border-rose-500/50 flex items-center justify-between gap-2 text-[9px] font-mono" style="background: rgba(76, 5, 25, 0.4);">
                 <span class="text-rose-200 font-bold">Prev Joint: ${slot.prevJointScore}/3</span>
                 <button type="button" onclick="appActions.switchMovementToBfr(${i}, false)" class="px-2 py-0.5 bg-teal-600/80 hover:bg-teal-500 text-white rounded-lg font-bold text-[9px] tactile shrink-0">
-                  ⚡ Switch to BFR (30-15-15-15)
+                  ${ic('bolt', 'w-3 h-3')} Switch to BFR (30-15-15-15)
                 </button>
               </div>
             ` : ''}
@@ -978,7 +978,7 @@
               <div>
                 <div class="flex items-center space-x-1.5">
                   <span class="text-[9px] text-emerald-400 uppercase font-bold">✓ Historical Record</span>
-                  ${baseWorkout.isRecovery ? `<span class="text-[8.5px] px-1.5 py-0.2 rounded bg-teal-500/20 border border-teal-500/60 text-teal-300 font-bold uppercase">Recovery</span>` : ''}
+                  ${baseWorkout.isRecovery ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/20 border border-teal-500/60 text-teal-300 font-bold uppercase">Recovery</span>` : ''}
                 </div>
                 <h2 class="text-base font-bold text-white">${dKey} Completed Session</h2>
               </div>
@@ -1084,7 +1084,7 @@
                     </div>
                     ${cleanMods.length ? `
                       <div class="flex flex-wrap gap-1">
-                        ${cleanMods.map(m => `<span class="text-[8px] bg-input text-accent px-1.5 py-0.2 rounded border border-sub">${m}</span>`).join('')}
+                        ${cleanMods.map(m => `<span class="text-[10px] bg-input text-accent px-1.5 py-0.5 rounded border border-sub">${m}</span>`).join('')}
                       </div>
                     ` : ''}
                     <div class="text-[10px] text-slate-300 pt-1 border-t border-sub/50 leading-relaxed">
