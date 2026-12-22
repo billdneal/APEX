@@ -1,13 +1,64 @@
 const CACHE_NAME = 'apex-engine-cache-v5.5.2';
+const CDN_CACHE_NAME = 'apex-cdn-cache-v1';
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+const APP_SHELL = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icons/icon-192.png',
+  './icon-512.png',
+  './core-data.js',
+  './core.js',
+  './core-sync.js',
+  './engine.js',
+  './engine-analytics.js',
+  './actions.js',
+  './actions-workout.js',
+  './actions-manage.js',
+  './nutrition.js',
+  './views-helpers.js',
+  './views-logger.js',
+  './views-modals.js',
+  './views-manage.js',
+  './views-settings.js',
+  './views-insights.js',
+  './views.js',
+  './rts-hanley.js',
+  './plan-generator.js'
+];
+
+const CACHEABLE_CDN_HOSTS = new Set([
+  'cdn.tailwindcss.com',
+  'cdn.jsdelivr.net',
+  'unpkg.com',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com'
+]);
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        APP_SHELL.map((url) =>
+          fetch(url, { cache: 'no-cache' })
+            .then((res) => (res && res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      )
+    )
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== CACHE_NAME && k !== CDN_CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -23,9 +74,29 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Only intercept same-origin app assets (skip Supabase API calls & external CDNs)
-  if (url.origin !== self.location.origin) return;
 
+  // 1. Stale-while-revalidate for allowlisted static CDN assets (Tailwind, Supabase SDK, QR, Fonts)
+  if (url.origin !== self.location.origin) {
+    if (!CACHEABLE_CDN_HOSTS.has(url.hostname)) return;
+    event.respondWith(
+      caches.open(CDN_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkFetch = fetch(req)
+            .then((res) => {
+              if (res && (res.ok || res.type === 'opaque')) {
+                cache.put(req, res.clone());
+              }
+              return res;
+            })
+            .catch(() => cached);
+          return cached || networkFetch;
+        })
+      )
+    );
+    return;
+  }
+
+  // 2. Network-first with cache fallback (including ignoreSearch for versioned scripts) for same-origin assets
   event.respondWith(
     fetch(req, { cache: 'no-cache' })
       .then((res) => {
@@ -35,6 +106,8 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() =>
+        caches.match(req).then((hit) => hit || caches.match(req, { ignoreSearch: true }))
+      )
   );
 });
