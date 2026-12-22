@@ -275,40 +275,161 @@
     ]
   };
 
-  const PRIORITY_TO_SLOT = {
-    'Chest': { cat: 'Horizontal Push', ex: 'Incline Bench', mods: ['Dumbbell'] },
-    'Back': { cat: 'Horizontal Pull', ex: 'Chest Supported Row', mods: ['Dumbbell'] },
-    'Quads': { cat: 'Knee Dominant', ex: 'Bulgarian Split Squat', mods: ['Dumbbell'] },
-    'Hamstrings': { cat: 'Hip Dominant', ex: 'RDL', mods: ['Dumbbell'] },
-    'Shoulders': { cat: 'Isolation', ex: 'Lateral Raise', mods: ['Dumbbell'] },
-    'Arms': { cat: 'Isolation', ex: 'Hammer Curl', mods: ['Dumbbell'] }
+  const PRIORITY_POOLS = {
+    'Chest': [
+      { cat: 'Horizontal Push', ex: 'Incline Bench', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Horizontal Push', ex: 'Incline Bench', mods: ['Barbell'], eq: 'Barbell', axial: 'low' },
+      { cat: 'Horizontal Push', ex: 'Bench Press', mods: ['Barbell'], eq: 'Barbell', axial: 'low' },
+      { cat: 'Horizontal Push', ex: 'Floor Press', mods: ['Swiss Bar'], eq: 'Specialty Bars', axial: 'low' },
+      { cat: 'Horizontal Push', ex: 'Push Up', mods: [], eq: 'Bodyweight', axial: 'low' }
+    ],
+    'Back': [
+      { cat: 'Horizontal Pull', ex: 'Chest Supported Row', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Horizontal Pull', ex: 'Cable Row', mods: ['Cable'], eq: 'Cable', axial: 'low' },
+      { cat: 'Horizontal Pull', ex: 'Pendlay Row', mods: ['Barbell'], eq: 'Barbell', axial: 'high' },
+      { cat: 'Horizontal Pull', ex: 'Seal Row', mods: ['Barbell'], eq: 'Barbell', axial: 'low' },
+      { cat: 'Vertical Pull', ex: 'BW Pull Up', mods: [], eq: 'Bodyweight', axial: 'low' }
+    ],
+    'Quads': [
+      { cat: 'Knee Dominant', ex: 'Bulgarian Split Squat', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Knee Dominant', ex: 'Front Squat', mods: ['Barbell'], eq: 'Barbell', axial: 'med' },
+      { cat: 'Knee Dominant', ex: 'Squat', mods: ['Safety Bar'], eq: 'Specialty Bars', axial: 'med' },
+      { cat: 'Knee Dominant', ex: 'Goblet Squat', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Knee Dominant', ex: 'Bulgarian Split Squat', mods: [], eq: 'Bodyweight', axial: 'low' }
+    ],
+    'Hamstrings': [
+      { cat: 'Hip Dominant', ex: 'RDL', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Hip Dominant', ex: 'RDL', mods: ['Barbell'], eq: 'Barbell', axial: 'med' },
+      { cat: 'Hip Dominant', ex: 'Pull Through', mods: ['Cable'], eq: 'Cable', axial: 'low' },
+      { cat: 'Hip Dominant', ex: 'Hip Thrust', mods: ['Barbell'], eq: 'Barbell', axial: 'low' },
+      { cat: 'Hip Dominant', ex: 'Hip Thrust', mods: [], eq: 'Bodyweight', axial: 'low' }
+    ],
+    'Shoulders': [
+      { cat: 'Isolation', ex: 'Lateral Raise', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Isolation', ex: 'Lateral Raise', mods: ['Cable'], eq: 'Cable', axial: 'low' },
+      { cat: 'Vertical Push', ex: 'Seated Military', mods: ['Barbell'], eq: 'Barbell', axial: 'med' },
+      { cat: 'Isolation', ex: 'Lu Raise', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Vertical Push', ex: 'BW Dips', mods: [], eq: 'Bodyweight', axial: 'low' }
+    ],
+    'Arms': [
+      { cat: 'Isolation', ex: 'Hammer Curl', mods: ['Dumbbell'], eq: 'Dumbbells', axial: 'low' },
+      { cat: 'Isolation', ex: 'Tricep Pushdowns', mods: ['Cable'], eq: 'Cable', axial: 'low' },
+      { cat: 'Isolation', ex: 'Curls', mods: ['Barbell'], eq: 'Barbell', axial: 'low' },
+      { cat: 'Isolation', ex: 'Curls', mods: ['EZ Bar'], eq: 'Specialty Bars', axial: 'low' },
+      { cat: 'Vertical Push', ex: 'BW Dips', mods: [], eq: 'Bodyweight', axial: 'low' }
+    ]
   };
 
   // ==========================================================================
-  // 2. ARCHITECT STATE & SCHEME RESOLVER
+  // 2. ARCHITECT STATE, PREFERENCE PERSISTENCE & SCHEME RESOLVER
   // ==========================================================================
+  const ARCHITECT_PREFS_KEY = 'apex_architect_prefs';
+
+  function loadSavedPrefs() {
+    try {
+      const fromState = state.settings && state.settings.architectPrefs;
+      if (fromState && typeof fromState === 'object') return fromState;
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(ARCHITECT_PREFS_KEY) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  const savedPrefs = loadSavedPrefs();
+
   const archState = {
     open: false,
     scope: 'circuit',           // circuit | workout | microcycle | mesocycle | program
-    bias: 'Powerbuilding',      // Strength | Hypertrophy | Powerbuilding | GPP / Conditioning | Joint-Friendly / Low Axial
-    methodology: 'Emerging Strategies', // Emerging Strategies | Adaptive DUP | Montana / Hanley (H/P/S) | Linear / Block | RTS Autoregulated
-    daysPerWeek: 4,
-    timeCap: 45,
-    workoutFocus: 'Auto',       // Auto | Full Body | Upper | Lower | Push | Pull
-    blockWeeks: 4,
-    openEnded: true,
-    priorityMuscles: [],
-    equipment: [...EQUIPMENT_KEYS],
-    includeFinisher: true,
+    bias: savedPrefs.bias || 'Powerbuilding', // Strength | Hypertrophy | Powerbuilding | GPP / Conditioning | Joint-Friendly / Low Axial
+    methodology: savedPrefs.methodology || 'Emerging Strategies', // Emerging Strategies | Adaptive DUP | Montana / Hanley (H/P/S) | Linear / Block | RTS Autoregulated
+    daysPerWeek: Number(savedPrefs.daysPerWeek) || 4,
+    timeCap: Number(savedPrefs.timeCap) || 45,
+    workoutFocus: savedPrefs.workoutFocus || 'Auto', // Auto | Full Body | Upper | Lower | Push | Pull
+    blockWeeks: Number(savedPrefs.blockWeeks) || 4,
+    openEnded: typeof savedPrefs.openEnded === 'boolean' ? savedPrefs.openEnded : true,
+    priorityMuscles: Array.isArray(savedPrefs.priorityMuscles) ? savedPrefs.priorityMuscles.slice(0, 2) : [],
+    equipment: Array.isArray(savedPrefs.equipment) && savedPrefs.equipment.length
+      ? savedPrefs.equipment.filter(e => EQUIPMENT_KEYS.includes(e))
+      : [...EQUIPMENT_KEYS],
+    includeFinisher: typeof savedPrefs.includeFinisher === 'boolean' ? savedPrefs.includeFinisher : true,
+    preferAnchored: typeof savedPrefs.preferAnchored === 'boolean' ? savedPrefs.preferAnchored : true,
     seed: 1,
     lockedSlots: {},            // index -> true (for workout reroll)
     preview: null
   };
+  if (!archState.equipment.length) archState.equipment = [...EQUIPMENT_KEYS];
+
+  function saveArchPrefs() {
+    const prefs = {
+      bias: archState.bias,
+      methodology: archState.methodology,
+      daysPerWeek: archState.daysPerWeek,
+      timeCap: archState.timeCap,
+      workoutFocus: archState.workoutFocus,
+      blockWeeks: archState.blockWeeks,
+      openEnded: archState.openEnded,
+      priorityMuscles: [...archState.priorityMuscles],
+      equipment: [...archState.equipment],
+      includeFinisher: archState.includeFinisher,
+      preferAnchored: archState.preferAnchored
+    };
+    try {
+      if (state.settings && typeof state.settings === 'object') {
+        state.settings.architectPrefs = prefs;
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(ARCHITECT_PREFS_KEY, JSON.stringify(prefs));
+      }
+      persist();
+    } catch (e) {}
+  }
 
   function seededPick(arr, offset = 0) {
     if (!Array.isArray(arr) || !arr.length) return null;
     const idx = Math.abs((archState.seed * 7 + offset * 3)) % arr.length;
     return arr[idx];
+  }
+
+  function hasRealAnchor(exName) {
+    const a = Number(state.anchorE1rms?.[exName]);
+    const e = Number(state.e1rms?.[exName]);
+    return (Number.isFinite(a) && a > 0) || (Number.isFinite(e) && e > 0);
+  }
+
+  function getCategoryPool(cat) {
+    const base = PATTERN_POOLS[cat] || [];
+    const userExList = Array.isArray(state.exercises?.[cat]) ? state.exercises[cat] : [];
+    if (!userExList.length) return base;
+    const existingNames = new Set(base.map(i => i.ex));
+    const extras = [];
+    userExList.forEach(exName => {
+      if (!exName || existingNames.has(exName)) return;
+      const meta = state.exerciseMeta?.[exName];
+      const isBw = meta && meta.w === false;
+      const lower = String(exName).toLowerCase();
+      const inferredEq = isBw
+        ? 'Bodyweight'
+        : (lower.includes('cable') || lower.includes('pulldown') || lower.includes('pushdown')
+          ? 'Cable'
+          : (lower.includes('db') || lower.includes('dumbbell')
+            ? 'Dumbbells'
+            : (lower.includes('trap') || lower.includes('safety') || lower.includes('swiss') || lower.includes('ez')
+              ? 'Specialty Bars'
+              : 'Barbell')));
+      const inferredMods = inferredEq === 'Dumbbells' ? ['Dumbbell'] : (inferredEq === 'Cable' ? ['Cable'] : []);
+      extras.push({
+        ex: exName,
+        mods: inferredMods,
+        eq: inferredEq,
+        tier: 'Secondary',
+        axial: 'low',
+        isCustom: true
+      });
+    });
+    return extras.length ? [...base, ...extras] : base;
   }
 
   function resolveSchemeFor(tier, methodology, bias, slotIdx = 0) {
@@ -345,16 +466,22 @@
   }
 
   function pickMovement(cat, tierPref, lowAxialOnly, usedSet, offset = 0) {
-    const pool = (PATTERN_POOLS[cat] || []).filter(item => {
+    const fullPool = getCategoryPool(cat);
+    const pool = fullPool.filter(item => {
       if (!archState.equipment.includes(item.eq)) return false;
       if (lowAxialOnly && item.axial === 'high') return false;
       return true;
     });
-    const fallbackPool = (PATTERN_POOLS[cat] || []).filter(item => archState.equipment.includes(item.eq));
-    const candidates = pool.length ? pool : (fallbackPool.length ? fallbackPool : (PATTERN_POOLS[cat] || []));
+    const fallbackPool = fullPool.filter(item => archState.equipment.includes(item.eq));
+    const candidates = pool.length ? pool : (fallbackPool.length ? fallbackPool : fullPool);
     const tierFiltered = candidates.filter(c => c.tier === tierPref && !usedSet.has(c.ex));
     const fresh = candidates.filter(c => !usedSet.has(c.ex));
-    const chosen = seededPick(tierFiltered.length ? tierFiltered : (fresh.length ? fresh : candidates), offset) || { ex: 'Row', mods: ['Dumbbell'], tier: tierPref };
+    let shortlist = tierFiltered.length ? tierFiltered : (fresh.length ? fresh : candidates);
+    if (archState.preferAnchored) {
+      const anchored = shortlist.filter(c => hasRealAnchor(c.ex));
+      if (anchored.length) shortlist = anchored;
+    }
+    const chosen = seededPick(shortlist, offset) || { ex: 'Row', mods: ['Dumbbell'], tier: tierPref };
     usedSet.add(chosen.ex);
     return {
       tier: tierPref,
@@ -362,6 +489,109 @@
       exercise: chosen.ex,
       modifiers: [...(chosen.mods || [])]
     };
+  }
+
+  function pickPriorityMovement(priorityKey, lowAxialOnly, usedSet, offset = 0) {
+    const raw = PRIORITY_POOLS[priorityKey] || [];
+    const eqFiltered = raw.filter(item => archState.equipment.includes(item.eq) && (!lowAxialOnly || item.axial !== 'high'));
+    const eqFallback = raw.filter(item => archState.equipment.includes(item.eq));
+    const base = eqFiltered.length ? eqFiltered : (eqFallback.length ? eqFallback : raw);
+    const fresh = base.filter(c => !usedSet.has(c.ex));
+    let shortlist = fresh.length ? fresh : base;
+    if (archState.preferAnchored) {
+      const anchored = shortlist.filter(c => hasRealAnchor(c.ex));
+      if (anchored.length) shortlist = anchored;
+    }
+    const chosen = seededPick(shortlist, offset) || raw[0];
+    if (!chosen) return null;
+    usedSet.add(chosen.ex);
+    return {
+      tier: 'Assistance',
+      category: chosen.cat,
+      exercise: chosen.ex,
+      modifiers: [...(chosen.mods || [])]
+    };
+  }
+
+  function resolveAutoWorkoutFocus(dateKey) {
+    const dayLogs = state.dayLogs || {};
+    const baseDate = new Date(`${dateKey}T12:00:00`);
+    const tally = { upper: 0, lower: 0, push: 0, pull: 0 };
+    let mostRecentTag = '';
+    let mostRecentDaysAgo = 99;
+
+    if (!Number.isNaN(baseDate.getTime())) {
+      for (let d = 1; d <= 3; d++) {
+        const dt = new Date(baseDate.getTime() - d * 86400000);
+        const key = formatIsoDate(dt.getFullYear(), dt.getMonth(), dt.getDate());
+        const log = dayLogs[key];
+        const w = Array.isArray(log?.workout) ? log.workout : [];
+        if (!w.length) continue;
+        const weight = d === 1 ? 3 : (d === 2 ? 2 : 1);
+        let dayUpper = 0;
+        let dayLower = 0;
+        w.forEach(item => {
+          const cat = String(item?.category || '').toLowerCase();
+          const name = String(item?.exercise || '').toLowerCase();
+          if (cat.includes('knee') || cat.includes('hip') || /squat|deadlift|rdl|lunge|leg |calf|thrust/.test(name)) {
+            tally.lower += weight;
+            dayLower++;
+          } else if (cat.includes('push') || /bench|press|dip|push up|tricep/.test(name)) {
+            tally.upper += weight;
+            tally.push += weight;
+            dayUpper++;
+          } else if (cat.includes('pull') || /row|pull|curl|shrug|chin/.test(name)) {
+            tally.upper += weight;
+            tally.pull += weight;
+            dayUpper++;
+          }
+        });
+        if (d < mostRecentDaysAgo && (dayUpper || dayLower)) {
+          mostRecentDaysAgo = d;
+          mostRecentTag = dayLower > dayUpper ? 'Lower' : (dayUpper > dayLower ? 'Upper' : 'Full Body');
+        }
+      }
+    }
+
+    if (mostRecentDaysAgo <= 2) {
+      if (tally.lower > tally.upper * 1.2) {
+        return { focus: 'Upper', reason: `Auto → Upper (Lower logged ${mostRecentDaysAgo}d ago)` };
+      }
+      if (tally.upper > tally.lower * 1.2) {
+        return { focus: 'Lower', reason: `Auto → Lower (Upper logged ${mostRecentDaysAgo}d ago)` };
+      }
+      if (tally.push > tally.pull * 1.5) {
+        return { focus: 'Pull', reason: `Auto → Pull (Push logged ${mostRecentDaysAgo}d ago)` };
+      }
+      if (tally.pull > tally.push * 1.5) {
+        return { focus: 'Push', reason: `Auto → Push (Pull logged ${mostRecentDaysAgo}d ago)` };
+      }
+    }
+
+    // Fallback to today's weekdaySplit if it specifies a clear focus
+    if (!Number.isNaN(baseDate.getTime()) && state.weekdaySplit) {
+      const splitName = String(state.weekdaySplit[baseDate.getDay()] || '').toLowerCase();
+      if (splitName && !splitName.includes('rest')) {
+        if (splitName.includes('lower') || splitName.includes('squat') || splitName.includes('deadlift')) {
+          return { focus: 'Lower', reason: 'Auto → Lower (today’s split)' };
+        }
+        if (splitName.includes('upper')) {
+          return { focus: 'Upper', reason: 'Auto → Upper (today’s split)' };
+        }
+        if (splitName.includes('push') || splitName.includes('bench')) {
+          return { focus: 'Push', reason: 'Auto → Push (today’s split)' };
+        }
+        if (splitName.includes('pull')) {
+          return { focus: 'Pull', reason: 'Auto → Pull (today’s split)' };
+        }
+        if (splitName.includes('full')) {
+          return { focus: 'Full Body', reason: 'Auto → Full Body (today’s split)' };
+        }
+      }
+    }
+
+    const fallback = seededPick(['Upper', 'Lower', 'Full Body'], 2) || 'Full Body';
+    return { focus: fallback, reason: `Auto → ${fallback} (fresh recovery)` };
   }
 
   // ==========================================================================
@@ -403,9 +633,11 @@
     const lowAxial = (archState.bias === 'Joint-Friendly / Low Axial') || (readiness < 70);
 
     let focus = archState.workoutFocus;
+    let autoReason = '';
     if (focus === 'Auto') {
-      const fOpts = ['Upper', 'Lower', 'Full Body'];
-      focus = seededPick(fOpts, 2);
+      const resolved = resolveAutoWorkoutFocus(dateKey);
+      focus = resolved.focus;
+      autoReason = resolved.reason;
     }
 
     let blueprintCats = [];
@@ -456,12 +688,15 @@
     const maxSlots = archState.timeCap <= 20 ? 2 : (archState.timeCap <= 35 ? 3 : (archState.timeCap <= 50 ? 4 : 5));
     blueprintCats = blueprintCats.slice(0, maxSlots);
 
-    // Inject priority muscle slot if selected & room allows
+    // Inject up to 2 equipment-aware priority muscle slots when room allows
     if (archState.priorityMuscles.length && blueprintCats.length >= 3) {
-      const pKey = archState.priorityMuscles[0];
-      const pMeta = PRIORITY_TO_SLOT[pKey];
-      if (pMeta) {
-        blueprintCats[blueprintCats.length - 1] = { cat: pMeta.cat, tier: 'Assistance', priorityHint: pMeta };
+      const pCount = Math.min(archState.priorityMuscles.length, blueprintCats.length >= 4 ? 2 : 1);
+      for (let i = 0; i < pCount; i++) {
+        const pKey = archState.priorityMuscles[i];
+        if (PRIORITY_POOLS[pKey]) {
+          const targetIdx = blueprintCats.length - 1 - i;
+          blueprintCats[targetIdx] = { cat: PRIORITY_POOLS[pKey][0].cat, tier: 'Assistance', priorityKey: pKey };
+        }
       }
     }
 
@@ -473,9 +708,9 @@
         return prevSlots[idx];
       }
       let mv;
-      if (spec.priorityHint) {
-        mv = { tier: 'Assistance', category: spec.priorityHint.cat, exercise: spec.priorityHint.ex, modifiers: [...spec.priorityHint.mods] };
-        used.add(mv.exercise);
+      if (spec.priorityKey) {
+        mv = pickPriorityMovement(spec.priorityKey, lowAxial, used, idx + 1)
+          || pickMovement(spec.cat, spec.tier, lowAxial, used, idx + 1);
       } else {
         mv = pickMovement(spec.cat, spec.tier, lowAxial, used, idx + 1);
       }
@@ -510,9 +745,10 @@
     return {
       scope: 'workout',
       title: `${focus} Session (${archState.timeCap}m • ${archState.bias})`,
-      subtitle: `Readiness ${readiness}%${lowAxial ? ' • Low-Axial Guard Active' : ''} • ${archState.methodology}`,
+      subtitle: `${autoReason ? `${autoReason} • ` : ''}Readiness ${readiness}%${lowAxial ? ' • Low-Axial Guard Active' : ''} • ${archState.methodology}`,
       readiness,
       lowAxial,
+      autoReason,
       slots
     };
   }
@@ -570,15 +806,16 @@
           skipBackoffs: false
         };
       });
-      // Priority muscle bonus on Day 1 & Day 3
+      // Priority muscle bonus on Day 1 & Day 3 (equipment-aware)
       if (archState.priorityMuscles.length && (dIdx === 0 || dIdx === 2)) {
-        const pMeta = PRIORITY_TO_SLOT[archState.priorityMuscles[dIdx % archState.priorityMuscles.length]];
-        if (pMeta && !slots.some(s => s.exercise === pMeta.ex)) {
+        const pKey = archState.priorityMuscles[(dIdx === 0 ? 0 : 1) % archState.priorityMuscles.length];
+        const pMv = pickPriorityMovement(pKey, lowAxial, used, dIdx + 7);
+        if (pMv && !slots.some(s => s.exercise === pMv.exercise)) {
           slots.push({
             tier: 'Assistance',
-            category: pMeta.cat,
-            exercise: pMeta.ex,
-            modifiers: [...pMeta.mods],
+            category: pMv.category,
+            exercise: pMv.exercise,
+            modifiers: [...pMv.modifiers],
             scheme: 'Double Progression',
             isGrounding: false,
             skipBackoffs: false
@@ -730,7 +967,9 @@
       activeBlockIdx: state.activeBlockIdx || 0,
       activeWeek: state.activeWeek || 1,
       weekdaySplit: JSON.parse(JSON.stringify(state.weekdaySplit || {})),
-      stagedSlots: JSON.parse(JSON.stringify(state.stagedSlots || []))
+      stagedSlots: JSON.parse(JSON.stringify(state.stagedSlots || [])),
+      customSplitBlueprints: JSON.parse(JSON.stringify(state.customSplitBlueprints || {})),
+      savedSplitSchedules: JSON.parse(JSON.stringify(state.savedSplitSchedules || {}))
     };
   }
 
@@ -958,6 +1197,12 @@
     state.activeWeek = snap.activeWeek;
     state.weekdaySplit = JSON.parse(JSON.stringify(snap.weekdaySplit));
     state.stagedSlots = JSON.parse(JSON.stringify(snap.stagedSlots));
+    if (snap.customSplitBlueprints) {
+      state.customSplitBlueprints = JSON.parse(JSON.stringify(snap.customSplitBlueprints));
+    }
+    if (snap.savedSplitSchedules) {
+      state.savedSplitSchedules = JSON.parse(JSON.stringify(snap.savedSplitSchedules));
+    }
     delete state._architectUndoSnapshot;
     persist();
     triggerSync();
@@ -1246,7 +1491,14 @@
 
         <!-- Equipment Filter (Zero Kettlebells) -->
         <div class="space-y-1 font-mono">
-          <div class="text-[9px] text-slate-400 uppercase">Equipment Filter</div>
+          <div class="flex items-center justify-between">
+            <span class="text-[9px] text-slate-400 uppercase">Equipment Filter</span>
+            ${archState.scope !== 'circuit' ? `
+              <button type="button" onclick="appActions.architectSet('preferAnchored', ${!archState.preferAnchored})" class="text-[9px] ${archState.preferAnchored ? 'text-emerald-300' : 'text-slate-500'}">
+                ${archState.preferAnchored ? '✓ Prefer Anchored Lifts' : '+ Prefer Anchored Lifts'}
+              </button>
+            ` : ''}
+          </div>
           <div class="flex flex-wrap gap-1">
             ${EQUIPMENT_KEYS.map(eq => {
               const on = archState.equipment.includes(eq);
@@ -1321,6 +1573,7 @@
       architectSet(field, val) {
         archState[field] = val;
         if (field === 'scope' || field === 'workoutFocus') archState.lockedSlots = {};
+        if (field !== 'scope') saveArchPrefs();
         archState.preview = computePreview(archState.preview);
         renderModalDom();
       },
@@ -1332,6 +1585,7 @@
         } else {
           archState.equipment.push(eq);
         }
+        saveArchPrefs();
         archState.preview = computePreview(archState.preview);
         renderModalDom();
       },
@@ -1343,6 +1597,7 @@
           if (archState.priorityMuscles.length >= 2) archState.priorityMuscles.shift();
           archState.priorityMuscles.push(m);
         }
+        saveArchPrefs();
         archState.preview = computePreview(archState.preview);
         renderModalDom();
       },
