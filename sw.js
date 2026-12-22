@@ -38,4 +38,3 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(req))
   );
 });
-Reviewing service worker caching implementation
