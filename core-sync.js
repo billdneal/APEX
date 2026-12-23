@@ -608,6 +608,12 @@
           if (Array.isArray(data.settings.blockHistory)) state.blockHistory = data.settings.blockHistory;
           if (data.settings.savedSplitSchedules && typeof data.settings.savedSplitSchedules === 'object') state.savedSplitSchedules = { ...(state.savedSplitSchedules || {}), ...data.settings.savedSplitSchedules };
           if (data.settings.blockVolumeAdjustments && typeof data.settings.blockVolumeAdjustments === 'object') state.blockVolumeAdjustments = data.settings.blockVolumeAdjustments;
+          if (Array.isArray(data.settings.bpLogs)) {
+            const seenBp = new Set();
+            state.bpLogs = [...data.settings.bpLogs, ...(Array.isArray(state.bpLogs) ? state.bpLogs : [])]
+              .filter(e => e && e.id && !seenBp.has(e.id) && seenBp.add(e.id))
+              .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+          }
           if (data.settings.equipment) {
             state.equipment = {
               ...defaultEquipmentInventory,

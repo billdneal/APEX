@@ -236,13 +236,15 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-5 gap-1 p-1 bg-input rounded-2xl border border-sub font-mono text-[11px]">
+            <div class="grid grid-cols-6 gap-1 p-1 bg-input rounded-2xl border border-sub font-mono text-[10.5px]">
         <button type="button" onclick="appActions.setAnalyticsTab('lifts')" class="py-1.5 rounded-xl font-bold transition ${activeTab === 'lifts' ? 'bg-accent text-black shadow' : 'text-slate-400 hover:text-slate-200'}">Lifts</button>
         <button type="button" onclick="appActions.setAnalyticsTab('bodyweight')" class="py-1.5 rounded-xl font-bold transition ${activeTab === 'bodyweight' ? 'bg-accent text-black shadow' : 'text-slate-400 hover:text-slate-200'}">BW</button>
+        <button type="button" onclick="appActions.setAnalyticsTab('vitals')" class="py-1.5 rounded-xl font-bold transition ${activeTab === 'vitals' ? 'bg-accent text-black shadow' : 'text-slate-400 hover:text-slate-200'}">Vitals</button>
         <button type="button" onclick="appActions.setAnalyticsTab('fatigue')" class="py-1.5 rounded-xl font-bold transition ${activeTab === 'fatigue' ? 'bg-accent text-black shadow' : 'text-slate-400 hover:text-slate-200'}">Fatigue</button>
         <button type="button" onclick="appActions.setAnalyticsTab('volume')" class="py-1.5 rounded-xl font-bold transition ${activeTab === 'volume' ? 'bg-accent text-black shadow' : 'text-slate-400 hover:text-slate-200'}">Volume</button>
         <button type="button" onclick="appActions.setAnalyticsTab('tools')" class="py-1.5 rounded-xl font-bold transition ${activeTab === 'tools' ? 'bg-accent text-black shadow' : 'text-slate-400 hover:text-slate-200'}">Tools</button>
       </div>
+            ${activeTab === 'vitals' ? (typeof window.renderVitalsTab === 'function' ? window.renderVitalsTab(activeTf, cutoffEpoch) : '') : ''}
             ${activeTab === 'lifts' ? `
               <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl">
                 <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">

@@ -359,6 +359,7 @@
       e1rms: getSafeInitialE1rms(),
       anchorE1rms: getSafeInitialE1rms(),
       prLedger: [],
+      bpLogs: [],
       dayLogs: getSafeInitialDayLogs(),
       formMetrics: { weight: 196.2, sleep: 3, pushSoreness: 4, pullSoreness: 4, legSoreness: 4, energy: 4, stress: 4, motivation: 4 },
       stagedSlots: [],
@@ -433,6 +434,7 @@
           if (Array.isArray(p.blockHistory)) state.blockHistory = p.blockHistory;
           if (p.savedSplitSchedules && typeof p.savedSplitSchedules === 'object') state.savedSplitSchedules = p.savedSplitSchedules;
           if (p.blockVolumeAdjustments && typeof p.blockVolumeAdjustments === 'object') state.blockVolumeAdjustments = p.blockVolumeAdjustments;
+          if (Array.isArray(p.bpLogs)) state.bpLogs = p.bpLogs;
         }
       }
       const savedProf = localStorage.getItem('apex_profile');
@@ -447,6 +449,8 @@
       if (savedScheds) { const p = JSON.parse(savedScheds); if (p && typeof p === 'object') state.savedSplitSchedules = p; }
       const savedVolAdj = localStorage.getItem('apex_blockVolumeAdjustments');
       if (savedVolAdj) { const p = JSON.parse(savedVolAdj); if (p && typeof p === 'object') state.blockVolumeAdjustments = p; }
+      const savedBp = localStorage.getItem('apex_bpLogs');
+      if (savedBp) { const p = JSON.parse(savedBp); if (Array.isArray(p)) state.bpLogs = p; }
       const savedBlockIdx = localStorage.getItem('apex_activeBlockIdx');
       if (savedBlockIdx !== null && savedBlockIdx !== undefined && !isNaN(Number(savedBlockIdx))) {
         state.activeBlockIdx = Math.max(0, Number(savedBlockIdx));
@@ -624,11 +628,13 @@ function persist() {
     state.settings.blockHistory = state.blockHistory || [];
     state.settings.savedSplitSchedules = state.savedSplitSchedules || {};
     state.settings.blockVolumeAdjustments = state.blockVolumeAdjustments || {};
+    state.settings.bpLogs = Array.isArray(state.bpLogs) ? state.bpLogs : [];
     localStorage.setItem('apex_activeBlockIdx', String(state.activeBlockIdx || 0));
     localStorage.setItem('apex_activeWeek', String(state.activeWeek || 1));
     localStorage.setItem('apex_blockHistory', JSON.stringify(state.blockHistory || []));
     localStorage.setItem('apex_savedSplitSchedules', JSON.stringify(state.savedSplitSchedules || {}));
     localStorage.setItem('apex_blockVolumeAdjustments', JSON.stringify(state.blockVolumeAdjustments || {}));
+    localStorage.setItem('apex_bpLogs', JSON.stringify(state.settings.bpLogs));
     state.settings.rpeProfiles = state.rpeProfiles;
     state.settings.activeRpeProfileId = state.activeRpeProfileId;
     state.settings.equipment = state.equipment;

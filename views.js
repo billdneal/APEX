@@ -944,6 +944,8 @@
               })()}
             </div>
 
+            ${typeof window.renderCheckinBpCard === 'function' ? window.renderCheckinBpCard() : ''}
+
             <button type="button" onclick="appActions.saveCheckin()" class="w-full py-3 bg-blue-600 hover:bg-blue-500 font-bold rounded-2xl text-xs text-white transition tactile shadow-lg font-mono">
               Save Readiness & Return &rarr;
             </button>
