@@ -364,13 +364,15 @@
       }
     }
 
-    // Dynamic Microcycle Periodization: Linear decay from matrix ceiling to floor
+    // Dynamic Microcycle Periodization:
+    // - 'load' mode (Accumulation, Hypertrophy, Resensitization): anchor to minRep so loads match prefilled reps & allow upward progression
+    // - 'intensity' mode (wave): linear decay from matrix ceiling (maxRep) to floor (minRep) across block weeks
     const totalBlockWeeks = Number(curBlock?.weeks) || 3;
-const blockProgMode = curBlock?.progressionMode || (['Accumulation', 'Hypertrophy', 'Deload', 'Resensitization'].includes(phase) ? 'load' : 'intensity');
-let periodizedRep = maxRep;
+    const blockProgMode = curBlock?.progressionMode || (['Accumulation', 'Hypertrophy', 'Deload', 'Resensitization'].includes(phase) ? 'load' : 'intensity');
+    let periodizedRep = (blockProgMode === 'load') ? minRep : maxRep;
 
-// Only decay reps if the block is set to 'intensity' (wave) mode
-if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 && maxRep > minRep && tier !== 'Assistance' && phase !== 'Deload') {
+    // Only decay reps if the block is set to 'intensity' (wave) mode
+    if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 && maxRep > minRep && tier !== 'Assistance' && phase !== 'Deload') {
       const progressFraction = Math.min(1, Math.max(0, (w - 1) / (totalBlockWeeks - 1)));
       periodizedRep = Math.round(maxRep - (progressFraction * (maxRep - minRep)));
     } else if (phase === 'Deload') {
@@ -1025,7 +1027,8 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
         const stepDelta = (recipe.rpeStepDelta !== undefined && Number(recipe.rpeStepDelta) >= 0) ? Number(recipe.rpeStepDelta) : 1.0;
         const rampStepPct = Number(recipe.rampStepPct !== undefined ? recipe.rampStepPct : (recipe.loadRampPct !== undefined ? recipe.loadRampPct : 6));
         const totalSets = skipBackoffs ? 1 : Math.max(2, baseWorkingSets);
-        const topLoad = calcLoad(adj, getPct(baseReps, topRpe));
+        const ladderReps = baseReps;
+        const topLoad = calcLoad(adj, getPct(ladderReps, topRpe));
 
         const ladderSets = [];
         for (let i = 0; i < totalSets; i++) {
@@ -1036,7 +1039,7 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
             ? topLoad
             : (rampStepPct > 0
                 ? roundLoad(topLoad * Math.max(0.25, 1 - ((stepsFromTop * rampStepPct) / 100)))
-                : calcLoad(adj, getPct(baseReps, setRpe)));
+                : calcLoad(adj, getPct(ladderReps, setRpe)));
           if (!isTop && rampStepPct > 0 && setLoad >= topLoad) {
             setLoad = Math.max(0, topLoad - (roundingStep * stepsFromTop));
           }
@@ -1044,14 +1047,14 @@ if (blockProgMode === 'intensity' && !hasRecipeRepLock && totalBlockWeeks > 1 &&
 
           ladderSets.push({
             label: (isTop && isGrounding)
-              ? `🔥 Grounding Ladder (${rangeStr}r @9.0)`
-              : (isTop ? `Top Set (${rangeStr}r @${rpeLbl})` : `Ramp ${i + 1} (-${Math.round(stepsFromTop * rampStepPct)}% • @${rpeLbl})`),
+              ? `🔥 Grounding Ladder (${ladderReps}r @9.0)`
+              : (isTop ? `Top Set (${ladderReps}r @${rpeLbl})` : `Ramp ${i + 1} (-${Math.round(stepsFromTop * rampStepPct)}% • @${rpeLbl})`),
             targetLoad: meta.w ? setLoad : 0,
-            targetReps: rangeStr,
+            targetReps: ladderReps,
             targetTime: 0,
             targetRpe: setRpe,
             actualWeight: meta.w ? setLoad : 0,
-            actualReps: minRep,
+            actualReps: ladderReps,
             actualTime: 0,
             actualRpe: setRpe,
             done: false,
