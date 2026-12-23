@@ -260,6 +260,17 @@
       ...resolvedBp
     };
 
+    const resolveDropPct = (fallbackPct = 10) => {
+      if (resolvedBp.fatigueDropPct !== undefined && Number(resolvedBp.fatigueDropPct) > 0) {
+        const v = Number(resolvedBp.fatigueDropPct);
+        return v <= 1 ? Math.round(v * 1000) / 10 : v;
+      }
+      if (recipe.backoffDropPct !== undefined && Number(recipe.backoffDropPct) > 0) return Number(recipe.backoffDropPct);
+      if (recipe.drop1Pct !== undefined && Number(recipe.drop1Pct) > 0) return Number(recipe.drop1Pct);
+      if (recipe.dropPct !== undefined && Number(recipe.dropPct) > 0) return Number(recipe.dropPct);
+      return fallbackPct;
+    };
+
     // Microcycle RPE Progression Toggle: strict 0.5 RPE increments
     const enableRpeProgression = recipe.enableRpeProgression !== undefined ? Boolean(recipe.enableRpeProgression) : true;
     const weekRpeBump = (enableRpeProgression && curBlock?.progressionMode !== 'load') ? Math.max(0, (w - 1) * 0.5) : 0; // Exactly 0.0, 0.5, 1.0...
@@ -947,25 +958,26 @@
       // ----------------------------------------------------------------------
       if (cleanScheme === 'Drop Set') {
         const topReps = baseReps;
-        const workRpe = isGrounding ? 9.0 : roundRpe(Math.min((Number(recipe.workRpe) || 8.0) + weekRpeBump, rpeCap));
+        const baseWorkRpe = Number(resolvedBp.targetRpe || recipe.workRpe || recipe.targetRpe) || 8.0;
+        const workRpe = isGrounding ? 9.0 : roundRpe(Math.min(baseWorkRpe + weekRpeBump, rpeCap));
         const topLoad = calcLoad(adj, getPct(topReps, workRpe));
 
-        const drop1Pct = Number(recipe.drop1Pct) || 20;
-        const drop2Pct = Number(recipe.drop2Pct) || 40;
+        const drop1Pct = resolveDropPct(20);
+        const drop2Pct = Number(resolvedBp.drop2Pct || recipe.drop2Pct) || 40;
         const drop1Load = roundLoad(topLoad * (1 - (drop1Pct / 100)));
         const drop2Load = roundLoad(topLoad * (1 - (drop2Pct / 100)));
 
         if (skipBackoffs) {
           return [
-            { label: isGrounding ? '🔥 Grounding Lead (@9.0)' : 'Work Set', targetLoad: meta.w ? topLoad : 0, targetReps: rangeStr, targetTime: 0, targetRpe: workRpe, actualWeight: meta.w ? topLoad : 0, actualReps: minRep, actualTime: 0, actualRpe: workRpe, done: false, lapRunning: false }
+            { label: isGrounding ? '🔥 Grounding Lead (@9.0)' : 'Work Set', targetLoad: meta.w ? topLoad : 0, targetReps: rangeStr, targetTime: 0, targetRpe: workRpe, actualWeight: meta.w ? topLoad : 0, actualReps: topReps, actualTime: 0, actualRpe: workRpe, done: false, lapRunning: false }
           ];
         }
 
         return [
-          { label: isGrounding ? '🔥 Grounding Lead (@9.0)' : 'Work Set', targetLoad: meta.w ? topLoad : 0, targetReps: rangeStr, targetTime: 0, targetRpe: workRpe, actualWeight: meta.w ? topLoad : 0, actualReps: minRep, actualTime: 0, actualRpe: workRpe, done: false, lapRunning: false },
-          { label: 'Drop Lead', targetLoad: meta.w ? topLoad : 0, targetReps: rangeStr, targetTime: 0, targetRpe: roundRpe(Math.min(9.5, rpeCap)), actualWeight: meta.w ? topLoad : 0, actualReps: minRep, actualTime: 0, actualRpe: roundRpe(Math.min(9.5, rpeCap)), done: false, lapRunning: false },
-          { label: `Strip 1 (-${drop1Pct}%)`, targetLoad: meta.w ? drop1Load : 0, targetReps: baseReps, targetTime: 0, targetRpe: 10.0, actualWeight: meta.w ? drop1Load : 0, actualReps: baseReps, actualTime: 0, actualRpe: 10.0, done: false, lapRunning: false },
-          { label: `Strip 2 (-${drop2Pct}%)`, targetLoad: meta.w ? drop2Load : 0, targetReps: baseReps, targetTime: 0, targetRpe: 10.0, actualWeight: meta.w ? drop2Load : 0, actualReps: baseReps, actualTime: 0, actualRpe: 10.0, done: false, lapRunning: false }
+          { label: isGrounding ? '🔥 Grounding Lead (@9.0)' : 'Work Set', targetLoad: meta.w ? topLoad : 0, targetReps: rangeStr, targetTime: 0, targetRpe: workRpe, actualWeight: meta.w ? topLoad : 0, actualReps: topReps, actualTime: 0, actualRpe: workRpe, done: false, lapRunning: false },
+          { label: 'Drop Lead', targetLoad: meta.w ? topLoad : 0, targetReps: rangeStr, targetTime: 0, targetRpe: roundRpe(Math.min(9.5, rpeCap)), actualWeight: meta.w ? topLoad : 0, actualReps: topReps, actualTime: 0, actualRpe: roundRpe(Math.min(9.5, rpeCap)), done: false, lapRunning: false },
+          { label: `Strip 1 (-${drop1Pct}%)`, targetLoad: meta.w ? drop1Load : 0, targetReps: topReps, targetTime: 0, targetRpe: 10.0, actualWeight: meta.w ? drop1Load : 0, actualReps: topReps, actualTime: 0, actualRpe: 10.0, done: false, lapRunning: false },
+          { label: `Strip 2 (-${drop2Pct}%)`, targetLoad: meta.w ? drop2Load : 0, targetReps: topReps, targetTime: 0, targetRpe: 10.0, actualWeight: meta.w ? drop2Load : 0, actualReps: topReps, actualTime: 0, actualRpe: 10.0, done: false, lapRunning: false }
         ];
       }
 
@@ -1068,32 +1080,35 @@
       // 17. TOP SET + BACK-OFF
       // ----------------------------------------------------------------------
       if (cleanScheme === 'Top Set + Back-off') {
-        const topReps = minRep;
-        const backReps = isFixedRep ? minRep : maxRep;
-        const baseRecipeRpe = roundRpe(Number(recipe.topRpe) || 8.5);
+        const topReps = baseReps;
+        const backReps = baseReps;
+        const baseRecipeRpe = roundRpe(Number(resolvedBp.targetRpe || recipe.topRpe || recipe.targetRpe) || 8.5);
         const topRpe = isGrounding ? 9.0 : roundRpe(Math.min(baseRecipeRpe + weekRpeBump, rpeCap));
-        const backRpe = roundRpe(Math.min((Number(recipe.backoffRpe) || 8.0) + weekRpeBump, rpeCap));
+        const backRpe = roundRpe(Math.min((Number(recipe.backoffRpe) || Math.max(6.5, topRpe - 0.5)) + (recipe.backoffRpe ? weekRpeBump : 0), rpeCap));
         
         const top = calcLoad(adj, getPct(topReps, topRpe));
-        const dropPct = Number(recipe.backoffDropPct) || 10;
+        const dropPct = resolveDropPct(10);
         const back = roundLoad(top * (1 - (dropPct / 100)));
+        const topCount = Math.max(1, Math.min(4, Number(resolvedBp.topSetCount || recipe.topSetCount) || 1));
 
-        setArray.push({ 
-          label: isGrounding ? '🔥 Grounding Top Set (@9.0)' : 'Top Set', 
-          targetLoad: meta.w ? top : 0, 
-          targetReps: topReps, 
-          targetTime: 0, 
-          targetRpe: topRpe, 
-          actualWeight: meta.w ? top : 0, 
-          actualReps: topReps, 
-          actualTime: 0, 
-          actualRpe: topRpe, 
-          done: false, 
-          lapRunning: false 
-        });
+        for (let t = 1; t <= topCount; t++) {
+          setArray.push({ 
+            label: (t === 1 && isGrounding) ? '🔥 Grounding Top Set (@9.0)' : (topCount > 1 ? `Top Set ${t}` : 'Top Set'), 
+            targetLoad: meta.w ? top : 0, 
+            targetReps: topReps, 
+            targetTime: 0, 
+            targetRpe: topRpe, 
+            actualWeight: meta.w ? top : 0, 
+            actualReps: topReps, 
+            actualTime: 0, 
+            actualRpe: topRpe, 
+            done: false, 
+            lapRunning: false 
+          });
+        }
 
         if (!skipBackoffs) {
-          const numBack = Number(recipe.backoffSets) || baseWorkingSets;
+          const numBack = Number(recipe.backoffSets) || Math.max(1, baseWorkingSets - topCount + 1);
           for (let i = 1; i <= numBack; i++) {
             setArray.push({ 
               label: `Backoff ${i} (-${dropPct}%)`, 
@@ -1117,10 +1132,10 @@
       // 18. PRIMER SINGLE + % BACK-OFFS (1@8.0 + % Sets Across)
       // ----------------------------------------------------------------------
       if (cleanScheme === 'Primer Single + % Back-offs') {
-        const singleRpe = isGrounding ? 9.0 : roundRpe(Number(recipe.singleRpe) || 8.0);
-        const singlePct = Number(recipe.singlePct) || 92;
+        const singleRpe = isGrounding ? 9.0 : roundRpe(Number(resolvedBp.targetRpe || recipe.singleRpe || recipe.targetRpe) || 8.0);
+        const singlePct = Number(recipe.singlePct) || getPct(1, singleRpe) || 92;
         const singleLoad = calcLoad(adj, isGrounding ? 95 : singlePct);
-        const dropPct = Number(recipe.backoffDropPct) || 12;
+        const dropPct = resolveDropPct(12);
         const backoffLoad = roundLoad(singleLoad * (1 - (dropPct / 100)));
 
         const bbmSingleSets = [
@@ -1486,21 +1501,23 @@
       // 29. STRENGTH CLUSTER
       // ----------------------------------------------------------------------
       if (cleanScheme === 'Strength Cluster') {
-        const cLoad = calcLoad(adj, Number(recipe.loadPct) || 88);
-        const restSec = Number(recipe.intraRestSec) || 30;
+        const cPct = Number(resolvedBp.targetLoadPct || recipe.targetLoadPct || recipe.loadPct) || 88;
+        const cLoad = calcLoad(adj, cPct);
+        const restSec = Number(resolvedBp.intraSetRest !== undefined ? resolvedBp.intraSetRest : (recipe.intraSetRest !== undefined ? recipe.intraSetRest : recipe.intraRestSec)) || 30;
         const reps = isFixedRep ? minRep : (Number(recipe.reps) || 2);
-        const count = skipBackoffs ? 1 : (Number(recipe.setsCount) || 4);
+        const count = skipBackoffs ? 1 : (Number(resolvedBp.baseSets || recipe.setsCount) || baseWorkingSets || 4);
+        const clusterRpe = roundRpe(Math.min((Number(resolvedBp.targetRpe || recipe.targetRpe) || 8.5) + weekRpeBump, rpeCap));
 
         return Array.from({ length: count }, (_, idx) => ({
           label: (idx === 0 && isGrounding) ? `🔥 Grounding Heavy Cluster (${reps}r @9.0)` : `Heavy Cluster ${idx + 1}`,
           targetLoad: meta.w ? cLoad : 0,
           targetReps: reps,
           targetTime: restSec,
-          targetRpe: isGrounding && idx === 0 ? 9.0 : 8.5,
+          targetRpe: isGrounding && idx === 0 ? 9.0 : clusterRpe,
           actualWeight: meta.w ? cLoad : 0,
           actualReps: reps,
           actualTime: 0,
-          actualRpe: isGrounding && idx === 0 ? 9.0 : 8.5,
+          actualRpe: isGrounding && idx === 0 ? 9.0 : clusterRpe,
           done: false,
           lapRunning: false
         }));
@@ -1607,8 +1624,8 @@
       // ----------------------------------------------------------------------
       // 31. INTENSITY MATCHED (Default / Custom Split Fallback)
       // ----------------------------------------------------------------------
-      const baseRecipeRpe = roundRpe(Number(recipe.targetRpe) || 8.0);
-      const topRpe = isGrounding ? 9.0 : baseRecipeRpe;
+      const baseRecipeRpe = roundRpe(Number(resolvedBp.targetRpe || recipe.targetRpe) || 8.0);
+      const topRpe = isGrounding ? 9.0 : roundRpe(Math.min(baseRecipeRpe + weekRpeBump, rpeCap));
       const imLoad = calcLoad(adj, getPct(baseReps, topRpe));
       const backoffLoad = roundLoad(imLoad * 0.90);
       const count = skipBackoffs ? 1 : baseWorkingSets;
@@ -1624,7 +1641,7 @@
           targetTime: 0,
           targetRpe: rpe,
           actualWeight: meta.w ? load : 0,
-          actualReps: minRep,
+          actualReps: baseReps,
           actualTime: 0,
           actualRpe: rpe,
           done: false,
