@@ -49,11 +49,14 @@
     sys: '',
     dia: '',
     hr: '',
+    date: '',
+    time: '',
     position: POSITIONS.includes(savedPrefs.position) ? savedPrefs.position : 'Seated',
     side: SIDES.includes(savedPrefs.side) ? savedPrefs.side : 'Left',
     location: LOCATIONS.includes(savedPrefs.location) ? savedPrefs.location : 'Upper Arm',
     context: CONTEXTS.includes(savedPrefs.context) ? savedPrefs.context : 'Morning',
-    note: ''
+    note: '',
+    editingId: null
   };
 
   function savePrefs() {
@@ -80,6 +83,36 @@
 
   function pad2(n) {
     return String(n).padStart(2, '0');
+  }
+
+  function getTodayIso() {
+    const now = new Date();
+    return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  }
+
+  function getDefaultBpDate(prefix = 'bp') {
+    if (prefix === 'checkin-bp') {
+      const st = window.state || {};
+      const y = Number(st.year);
+      const m = Number(st.month);
+      const d = Number(st.selectedDay);
+      if (Number.isFinite(y) && y > 2000 && Number.isFinite(m) && m >= 0 && m <= 11 && Number.isFinite(d) && d >= 1 && d <= 31) {
+        return `${y}-${pad2(m + 1)}-${pad2(d)}`;
+      }
+    }
+    return getTodayIso();
+  }
+
+  function getDefaultBpTime() {
+    const now = new Date();
+    return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  }
+
+  function dateAndTimeToTs(dateStr, timeStr) {
+    const d = String(dateStr || '').trim() || getTodayIso();
+    const t = String(timeStr || '').trim() || '12:00';
+    const dt = new Date(`${d}T${t}:00`);
+    return Number.isNaN(dt.getTime()) ? Date.now() : dt.getTime();
   }
 
   function getLogs() {
@@ -268,8 +301,25 @@
   }
 
   function renderBpFormHtml(prefix = 'bp') {
+    const dateVal = uiState.date || getDefaultBpDate(prefix);
+    const timeVal = uiState.time || getDefaultBpTime();
     return `
       <div class="space-y-2.5 font-mono text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[9.5px] text-slate-400 uppercase font-bold block mb-0.5">Date</label>
+            <input type="date" id="${prefix}-date" value="${escHtml(dateVal)}"
+              onchange="appActions.setBpField('date', this.value)"
+              class="w-full bg-card-sub border border-sub rounded-xl px-2 py-1.5 text-slate-200 font-bold text-[11px] focus:outline-none">
+          </div>
+          <div>
+            <label class="text-[9.5px] text-slate-400 uppercase font-bold block mb-0.5">Time</label>
+            <input type="time" id="${prefix}-time" value="${escHtml(timeVal)}"
+              onchange="appActions.setBpField('time', this.value)"
+              class="w-full bg-card-sub border border-sub rounded-xl px-2 py-1.5 text-slate-200 font-bold text-[11px] focus:outline-none">
+          </div>
+        </div>
+
         <div class="grid grid-cols-3 gap-2">
           <div>
             <label class="text-[9.5px] text-slate-400 uppercase font-bold block mb-0.5">Systolic</label>
@@ -534,11 +584,22 @@
                           ${entry.hr ? `<span class="text-[10.5px] text-slate-300 font-bold">${entry.hr} bpm</span>` : ''}
                           <span class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${aha.cls}">${aha.label}</span>
                         </div>
-                        <div class="flex items-center gap-2 shrink-0">
+                        <div class="flex items-center gap-1.5 shrink-0">
                           <span class="text-[10px] text-slate-400">${entry.date}${entry.time ? ` ${entry.time}` : ''}</span>
+                          <button type="button" onclick="appActions.editBpReadingDate('${entry.id}')" title="Edit date/time" class="text-slate-400 hover:text-accent p-0.5 tactile">${ic('edit', 'w-3 h-3')}</button>
                           <button type="button" onclick="appActions.deleteBpReading('${entry.id}')" title="Delete reading" class="text-slate-500 hover:text-rose-400 text-xs px-1 tactile">✕</button>
                         </div>
                       </div>
+                      ${uiState.editingId === entry.id ? `
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1.5 mt-1 border-t border-sub/60">
+                          <input type="date" id="bp-edit-date-${entry.id}" value="${escHtml(entry.date || getTodayIso())}"
+                            class="flex-1 min-w-[115px] bg-card-sub border border-sub rounded-lg px-2 py-1 text-[10.5px] text-white font-bold focus:outline-none">
+                          <input type="time" id="bp-edit-time-${entry.id}" value="${escHtml(entry.time || '12:00')}"
+                            class="w-24 bg-card-sub border border-sub rounded-lg px-2 py-1 text-[10.5px] text-white font-bold focus:outline-none">
+                          <button type="button" onclick="appActions.saveBpReadingDate('${entry.id}')" class="px-2.5 py-1 rounded-lg bg-accent text-black font-bold text-[10px] tactile">Save</button>
+                          <button type="button" onclick="appActions.cancelBpEditDate()" class="px-2 py-1 rounded-lg bg-card-sub border border-sub text-slate-300 font-bold text-[10px] tactile">Cancel</button>
+                        </div>
+                      ` : ''}
                       <div class="flex flex-wrap items-center gap-1 text-[9.5px] text-slate-300">
                         <span class="px-1.5 py-0.5 rounded bg-card-sub border border-sub">${escHtml(entry.position || 'Seated')}</span>
                         <span class="px-1.5 py-0.5 rounded bg-card-sub border border-sub">${escHtml(entry.side || 'Left')} ${escHtml(entry.location || 'Upper Arm')}</span>
@@ -601,12 +662,16 @@
         const diaEl = document.getElementById(`${prefix}-dia`);
         const hrEl = document.getElementById(`${prefix}-hr`);
         const noteEl = document.getElementById(`${prefix}-note`);
+        const dateEl = document.getElementById(`${prefix}-date`);
+        const timeEl = document.getElementById(`${prefix}-time`);
 
         const sys = Math.round(Number(sysEl ? sysEl.value : uiState.sys));
         const dia = Math.round(Number(diaEl ? diaEl.value : uiState.dia));
         const hrRaw = hrEl ? hrEl.value : uiState.hr;
         const hr = hrRaw !== '' && Number(hrRaw) > 0 ? Math.round(Number(hrRaw)) : null;
         const note = String(noteEl ? noteEl.value : uiState.note || '').trim();
+        const dateStr = String(dateEl ? dateEl.value : (uiState.date || getDefaultBpDate(prefix))).trim() || getDefaultBpDate(prefix);
+        const timeStr = String(timeEl ? timeEl.value : (uiState.time || getDefaultBpTime())).trim() || getDefaultBpTime();
 
         if (!Number.isFinite(sys) || sys < 60 || sys > 260 || !Number.isFinite(dia) || dia < 30 || dia > 160) {
           showToast('Enter valid Systolic (60–260) and Diastolic (30–160)');
@@ -617,12 +682,10 @@
           return;
         }
 
-        const now = new Date();
-        const dateStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-        const timeStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+        const ts = dateAndTimeToTs(dateStr, timeStr);
         const entry = {
-          id: `bp_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
-          ts: now.getTime(),
+          id: `bp_${ts}_${Math.random().toString(36).slice(2, 6)}`,
+          ts,
           date: dateStr,
           time: timeStr,
           sys,
@@ -637,20 +700,61 @@
 
         const logs = getLogs();
         logs.unshift(entry);
+        logs.sort((a, b) => (b.ts || 0) - (a.ts || 0));
         uiState.sys = '';
         uiState.dia = '';
         uiState.hr = '';
+        uiState.date = '';
+        uiState.time = '';
         uiState.note = '';
         uiState.analyticsFormOpen = false;
         savePrefs();
         persist();
         triggerSync();
         const aha = classifyAha(sys, dia);
-        showToast(`Logged BP ${sys}/${dia}${hr ? ` (${hr} bpm)` : ''} — ${aha.label}`);
+        showToast(`Logged BP ${sys}/${dia} (${dateStr}) — ${aha.label}`);
         if (typeof window.render === 'function') window.render();
       } catch (err) {
         console.error('saveBpReading error:', err);
         showToast('Could not save BP reading');
+      }
+    },
+
+    editBpReadingDate(id) {
+      uiState.editingId = (uiState.editingId === id) ? null : id;
+      if (typeof window.render === 'function') window.render();
+    },
+
+    cancelBpEditDate() {
+      uiState.editingId = null;
+      if (typeof window.render === 'function') window.render();
+    },
+
+    saveBpReadingDate(id) {
+      try {
+        const logs = getLogs();
+        const entry = logs.find(e => e && e.id === id);
+        if (!entry) return;
+        const dEl = document.getElementById(`bp-edit-date-${id}`);
+        const tEl = document.getElementById(`bp-edit-time-${id}`);
+        const newDate = String(dEl ? dEl.value : entry.date || '').trim();
+        const newTime = String(tEl ? tEl.value : entry.time || '12:00').trim() || '12:00';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
+          showToast('Select a valid date');
+          return;
+        }
+        entry.date = newDate;
+        entry.time = newTime;
+        entry.ts = dateAndTimeToTs(newDate, newTime);
+        logs.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+        uiState.editingId = null;
+        persist();
+        triggerSync();
+        showToast(`Updated reading date to ${newDate} ${newTime}`);
+        if (typeof window.render === 'function') window.render();
+      } catch (err) {
+        console.error('saveBpReadingDate error:', err);
+        showToast('Could not update reading date');
       }
     },
 
