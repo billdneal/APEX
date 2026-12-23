@@ -575,7 +575,7 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                       ${supersetBadge ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-accent/20 text-accent border border-accent/60 font-black">${supersetBadge}</span>` : ''}
                       <span class="text-[9px] font-mono uppercase text-slate-400 truncate">${ex.tier} • <b class="text-accent">${ex.scheme}</b></span>
                       ${prEvent ? `<span class="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/60 px-1 py-0.5 rounded font-bold animate-pulse">${ic('flame', 'w-3 h-3')} PR +${prEvent.diff} lbs</span>` : ''}
-                      ${rmPrEvent ? `<span class="text-[10px] font-mono bg-blue-500/20 text-accent border border-accent/60 px-1 py-0.5 rounded font-bold animate-pulse">${ic('trophy', 'w-3 h-3')} New ${rmPrEvent.reps}RM (${rmPrEvent.weight} lbs)</span>` : ''}
+                      ${rmPrEvent ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-mono bg-blue-500/20 text-accent border border-accent/60 px-1.5 py-0.5 rounded font-bold animate-pulse">${ic('trophy', 'w-3 h-3')} ${rmPrEvent.zoneLabel ? `New ${rmPrEvent.zoneLabel} PR (${rmPrEvent.weight}×${rmPrEvent.reps})` : `New ${rmPrEvent.reps}RM (${rmPrEvent.weight} lbs)`}</span>` : ''}
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                       <h3 class="text-xs md:text-sm font-bold text-white">${ex.exercise}</h3>

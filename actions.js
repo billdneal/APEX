@@ -722,8 +722,8 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
           if (!wSet || !wSet.done || !wSet.actualReps || !wSet.actualRpe) return;
           const rVal = Number(wSet.actualReps) || 0;
           const rpeVal = roundRpe(wSet.actualRpe);
-          // Reliability guardrail: exclude >10-rep high-fatigue sets and <7.0 RPE warmups from stamping e1RM PRs
-          if (rVal < 1 || rVal > 10 || rpeVal < minDiagRpe) return;
+          // Reliability guardrail: exclude >12-rep high-fatigue sets and <7.0 RPE warmups from stamping e1RM PRs
+          if (rVal < 1 || rVal > 12 || rpeVal < minDiagRpe) return;
           const wMods = sanitizeModifiers(wEx.modifiers || []);
           const effW = getExerciseLoad(wEx.exercise, wSet.actualWeight, sessionDate, wMods);
           if (effW <= 0) return;
@@ -836,30 +836,50 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       }
     }
 
-    // 6. Actual Rep-Max PR Detection (1RM / 3RM / 5RM / 8RM / 10RM / 12RM)
-    if (meta.w && meta.r && typeof core.computeRepMaxMatrix === 'function') {
+    // 6. Rep-Zone Bucket PR Detection (1-2r, 3-5r, 6-8r, 9-12r, 13+r)
+    const curSchemeClean = normalizeSchemeName(ex.scheme || 'Straight Sets');
+    const skipZonePr = isNonDiagSession || Boolean(nonDiagSchemes[curSchemeClean] && curSchemeClean !== 'Inverted Juggernaut');
+    if (meta.w && meta.r && !skipZonePr && typeof core.computeRepZoneMatrix === 'function' && typeof core.getRepZoneForReps === 'function') {
       if (!state.sessionRepMaxPRs) state.sessionRepMaxPRs = {};
-      const rmBrackets = [1, 3, 5, 8, 10, 12];
-      const histMatrix = core.computeRepMaxMatrix(ex.exercise, cleanMods, sessionDate);
+      const zoneMatrix = core.computeRepZoneMatrix(ex.exercise, cleanMods, sessionDate);
       let bestNewRm = null;
       (ex.sets || []).forEach(wSet => {
         if (!wSet || !wSet.done) return;
         const w = Number(wSet.actualWeight) || 0;
         const r = Number(wSet.actualReps) || 0;
-        if (w <= 0 || !rmBrackets.includes(r)) return;
-        const prev = histMatrix[r];
-        if (prev && w > prev.weight) {
-          if (!bestNewRm || r < bestNewRm.reps || (r === bestNewRm.reps && w > bestNewRm.weight)) {
-            bestNewRm = { reps: r, weight: w, prevWeight: prev.weight, diff: w - prev.weight };
+        if (w <= 0 || r < 1) return;
+        const zone = core.getRepZoneForReps(r);
+        if (!zone) return;
+        const prev = zoneMatrix[zone.id];
+        const score = w * (1 + (r / 30));
+        const beatsPrev = prev && (
+          score > (prev.score + 0.25) ||
+          (w > prev.weight && r >= prev.reps) ||
+          (w >= prev.weight && r > prev.reps)
+        );
+        if (beatsPrev) {
+          if (!bestNewRm || score > bestNewRm.score) {
+            bestNewRm = {
+              zoneId: zone.id,
+              zoneLabel: zone.label,
+              reps: r,
+              weight: w,
+              prevWeight: prev.weight,
+              prevReps: prev.reps,
+              diff: Math.round((w - prev.weight) * 10) / 10,
+              score
+            };
           }
         }
       });
       if (bestNewRm) {
         const prevBadge = state.sessionRepMaxPRs[variantKey];
-        const isFresh = !prevBadge || bestNewRm.weight > prevBadge.weight || bestNewRm.reps !== prevBadge.reps;
+        const isFresh = !prevBadge || bestNewRm.score > (prevBadge.score || 0) || bestNewRm.zoneId !== prevBadge.zoneId;
         state.sessionRepMaxPRs[variantKey] = bestNewRm;
         if (playAlerts && isFresh) {
-          showToast(`🏆 New ${bestNewRm.reps}RM PR: ${bestNewRm.weight} lbs (+${bestNewRm.diff} lbs)!`);
+          triggerHaptic([50, 30, 80]);
+          playAudioBeep(1046, 0.22);
+          showToast(`New ${bestNewRm.zoneLabel} PR: ${bestNewRm.weight}×${bestNewRm.reps} (prev ${bestNewRm.prevWeight}×${bestNewRm.prevReps})!`);
         }
       } else {
         delete state.sessionRepMaxPRs[variantKey];

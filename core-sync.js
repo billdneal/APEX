@@ -1643,6 +1643,52 @@
   }
 
 
+  const REP_ZONES = [
+    { id: '1-2',  label: '1-2r',  min: 1,  max: 2 },
+    { id: '3-5',  label: '3-5r',  min: 3,  max: 5 },
+    { id: '6-8',  label: '6-8r',  min: 6,  max: 8 },
+    { id: '9-12', label: '9-12r', min: 9,  max: 12 },
+    { id: '13+',  label: '13+r',  min: 13, max: 999 }
+  ];
+
+  function getRepZoneForReps(reps) {
+    const r = Number(reps) || 0;
+    if (r < 1) return null;
+    return REP_ZONES.find(z => r >= z.min && r <= z.max) || REP_ZONES[REP_ZONES.length - 1];
+  }
+
+  function computeRepZoneMatrix(exName, mods = [], excludeDateKey = null) {
+    const matrix = {};
+    REP_ZONES.forEach(z => { matrix[z.id] = null; });
+    if (!exName) return matrix;
+
+    const normExcl = excludeDateKey ? normalizeDateKey(excludeDateKey) : null;
+    const cleanMods = sanitizeModifiers(mods || []);
+    const hist = getLiftHistory(exName, true, cleanMods, false);
+
+    hist.forEach(h => {
+      if (!h || !h.date) return;
+      if (normExcl && normalizeDateKey(h.date) === normExcl) return;
+      (h.sets || []).forEach(s => {
+        if (!s || !s.done) return;
+        const w = Number(s.actualWeight) || 0;
+        const r = Number(s.actualReps) || 0;
+        const rpe = s.actualRpe ? roundRpe(s.actualRpe) : 0;
+        if (w <= 0 || r < 1) return;
+        const zone = getRepZoneForReps(r);
+        if (!zone) return;
+        const score = w * (1 + (r / 30));
+        const prev = matrix[zone.id];
+        if (!prev || score > prev.score || (Math.abs(score - prev.score) < 0.01 && (w > prev.weight || (w === prev.weight && h.date > prev.date)))) {
+          matrix[zone.id] = { zoneId: zone.id, zoneLabel: zone.label, reps: r, weight: w, rpe, score, date: h.date };
+        }
+      });
+    });
+
+    return matrix;
+  }
+
+
     Object.assign(window.apexCore, {
       analyzeBlockTransition,
       queueCloudSync,
@@ -1658,7 +1704,9 @@
       initPwaUpdateWatcher,
       getApre6Adjustment,
       buildPhase4SchemeSets,
-      computeRepMaxMatrix
+      computeRepMaxMatrix,
+      getRepZoneForReps,
+      computeRepZoneMatrix
     });
   } catch (err) {
     console.error("APEX Core Sync initialization error:", err);
