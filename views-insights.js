@@ -1149,8 +1149,8 @@ function renderApexCoachSettingsCard() {
           <span class="text-[10px] text-accent font-bold uppercase">APEX AI Coach Engine</span>
           <div class="text-[9px] text-slate-400">Bring-your-own-key telemetry analysis & autoregulated block orchestration</div>
         </div>
-        <button type="button" onclick="appActions.refreshCoachModels()" class="px-2.5 py-1 bg-input border border-sub rounded-xl text-[10px] text-slate-200 hover:border-accent tactile">
-          ${ic('refresh', 'w-3 h-3')} Sync Models
+        <button type="button" onclick="appActions.refreshCoachModels()" class="inline-flex items-center gap-1 px-2.5 py-1 bg-input border border-sub rounded-xl text-[10px] text-slate-200 hover:border-accent tactile">
+          ${typeof window.apexIcon === 'function' ? window.apexIcon('refresh', 'w-3 h-3') : '↻'} Sync Models
         </button>
       </div>
 
