@@ -45,11 +45,18 @@
     bell:      '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     undo:      '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
     link:      '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
-    trophy:    '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>'
+    trophy:    '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+    user:      '<circle cx="12" cy="8" r="4.5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+    heartPulse:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+    shieldAlert:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    sparkles:  '<path d="M12 3l1.9 5.7L20 10.6l-6.1 1.9L12 18.2l-1.9-5.7L4 10.6l6.1-1.9L12 3z"/><path d="M5 3v3"/><path d="M19 17v3"/>',
+    calendar:  '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    utensils:  '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+    compass:   '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>'
   };
   function ic(name, cls = 'w-3.5 h-3.5') {
     const inner = APEX_SVGS[name] || '';
-    return `<svg class="${cls} inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+    return `<svg class="${cls} inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
   }
   window.apexIcon = ic;
   const alphaSort = (arr) => [...(arr || [])].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' }));
@@ -1207,10 +1214,83 @@ function renderRpeMatrixComponent(config) {
     </div>
   `;
 }
+function renderPlanHubBar(activeScreen) {
+  const tabs = [
+    { id: 'blocks', label: 'Blocks' },
+    { id: 'splits', label: 'Splits' },
+    { id: 'programming_builder', label: 'Protocols' },
+    { id: 'library', label: 'Library' }
+  ];
+  const curTab = tabs.find(t => t.id === activeScreen) || tabs[0];
+  return `
+    <div class="bg-card-sub/90 border border-sub rounded-2xl p-2 space-y-2 font-mono shadow-sm">
+      <div class="flex items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
+          ${ic('compass', 'w-3.5 h-3.5 text-accent')}
+          <span class="uppercase tracking-wider font-bold text-slate-300">Plan</span>
+          <span class="text-slate-600">›</span>
+          <span class="text-accent font-bold">${curTab.label}</span>
+        </div>
+        <button type="button" onclick="appActions.openPlanArchitect('workout')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-accent/15 border border-accent/40 text-accent hover:bg-accent/25 text-[9.5px] font-bold tactile">
+          ${ic('sparkles', 'w-3 h-3')} Architect
+        </button>
+      </div>
+      <div class="grid grid-cols-4 gap-1 p-0.5 bg-input rounded-xl border border-sub/70">
+        ${tabs.map(t => `
+          <button type="button" onclick="appActions.navigate('${t.id}', event)" class="py-1.5 rounded-lg text-[10px] font-bold transition tactile ${activeScreen === t.id ? 'bg-accent text-black shadow-sm' : 'text-slate-400 hover:text-white'}">
+            ${t.label}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderProfileHubBar(activeScreen) {
+  const tabs = [
+    { id: 'profile', label: 'Profile' },
+    { id: 'resources', label: 'Gym' },
+    { id: 'settings', label: 'Settings' },
+    { id: 'guide', label: 'Guide' }
+  ];
+  const normScreen = activeScreen === 'about' ? 'guide' : activeScreen;
+  const curLabel = normScreen === 'prs' ? 'PR Ledger' : (tabs.find(t => t.id === normScreen)?.label || 'Profile');
+  return `
+    <div class="bg-card-sub/90 border border-sub rounded-2xl p-2 space-y-2 font-mono shadow-sm">
+      <div class="flex items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
+          ${ic('user', 'w-3.5 h-3.5 text-accent')}
+          <span class="uppercase tracking-wider font-bold text-slate-300">Profile</span>
+          <span class="text-slate-600">›</span>
+          <span class="text-accent font-bold">${curLabel}</span>
+        </div>
+        <button type="button" onclick="appActions.navigate('${normScreen === 'prs' ? 'profile' : 'prs'}', event)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9.5px] font-bold tactile ${normScreen === 'prs' ? 'bg-accent/20 border-accent/50 text-accent' : 'bg-input border-sub text-slate-300 hover:text-white'}">
+          ${ic('trophy', 'w-3 h-3')} ${normScreen === 'prs' ? '← Profile' : 'PR Ledger'}
+        </button>
+      </div>
+      <div class="grid grid-cols-4 gap-1 p-0.5 bg-input rounded-xl border border-sub/70">
+        ${tabs.map(t => {
+          const isAct = normScreen === t.id || (normScreen === 'prs' && t.id === 'profile');
+          return `
+            <button type="button" onclick="appActions.navigate('${t.id}', event)" class="py-1.5 rounded-lg text-[10px] font-bold transition tactile ${isAct ? 'bg-accent text-black shadow-sm' : 'text-slate-400 hover:text-white'}">
+              ${t.label}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+window.renderPlanHubBar = renderPlanHubBar;
+window.renderProfileHubBar = renderProfileHubBar;
+
 function renderBottomNav() {
   const cur = state.screen;
   const isWkActive = state.activeWorkout && state.activeWorkout.length > 0;
   const targetWorkoutScreen = isWkActive ? 'logger' : 'staging';
+  const planScreens = ['blocks', 'splits', 'programming_builder', 'library'];
+  const planTarget = state._lastPlanScreen && planScreens.includes(state._lastPlanScreen) ? state._lastPlanScreen : 'blocks';
 
   const navItems = [
     {
@@ -1218,7 +1298,7 @@ function renderBottomNav() {
       label: 'Home',
       action: "appActions.navigate('calendar', event)",
       active: cur === 'calendar',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`
+      iconName: 'calendar'
     },
     {
       id: 'workout',
@@ -1226,48 +1306,40 @@ function renderBottomNav() {
       action: `appActions.navigate('${targetWorkoutScreen}', event)`,
       active: cur === 'logger' || cur === 'staging',
       badge: isWkActive,
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h20"/><path d="M5 8v8"/><path d="M7 6v12"/><path d="M9 5v14"/><path d="M15 5v14"/><path d="M17 6v12"/><path d="M19 8v8"/></svg>`
+      iconName: 'dumbbell'
     },
     {
-      id: 'builder',
-      label: 'Protocols',
-      action: "appActions.navigate('programming_builder', event)",
-      active: cur === 'programming_builder',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`
+      id: 'plan',
+      label: 'Plan',
+      action: `appActions.navigate('${planTarget}', event)`,
+      active: planScreens.includes(cur),
+      iconName: 'compass'
     },
     {
       id: 'analytics',
       label: 'Analytics',
       action: "appActions.navigate('analytics', event)",
       active: cur === 'analytics',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="16"></line><line x1="12" y1="20" x2="12" y2="10"></line><line x1="18" y1="20" x2="18" y2="4"></line></svg>`
+      iconName: 'chart'
     },
     {
-        id: 'nutrition',
-        label: 'Nutrition',
-        action: "appActions.navigate('nutrition', event)",
-        active: cur === 'nutrition',
-        icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`
-      },
-      {
-        id: 'coach',
-        label: 'Coach',
-        action: "appActions.toggleCoachDrawer(event)",
-        active: !!state.coachDrawerOpen,
-        badge: !!(typeof window.getApexCoachConfig === 'function' && window.getApexCoachConfig().apiKey),
-        icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>`
-      }
-    ];
+      id: 'nutrition',
+      label: 'Nutrition',
+      action: "appActions.navigate('nutrition', event)",
+      active: cur === 'nutrition',
+      iconName: 'utensils'
+    }
+  ];
 
   return `
-    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-sub px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-around items-center max-w-lg mx-auto shadow-2xl md:hidden">
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-sub px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-around items-center max-w-lg mx-auto shadow-2xl md:hidden">
       ${navItems.map(item => `
         <button type="button" onclick="${item.action}" class="flex-1 flex flex-col items-center justify-center space-y-1 relative tactile transition ${item.active ? 'text-accent font-bold' : 'text-slate-400 hover:text-slate-200'}">
           <div class="relative">
-            ${item.icon}
+            ${ic(item.iconName, 'w-5 h-5' + (item.active ? ' apex-ic-active' : ''))}
             ${item.badge ? `<span class="absolute -top-1 -right-1.5 w-2 h-2 bg-emerald-400 rounded-full animate-ping"></span><span class="absolute -top-1 -right-1.5 w-2 h-2 bg-emerald-500 rounded-full"></span>` : ''}
           </div>
-          <span class="text-[9px] font-mono tracking-tight">${item.label}</span>
+          <span class="text-[9.5px] font-mono tracking-tight">${item.label}</span>
           ${item.active ? `<span class="w-5 h-0.5 bg-accent-gradient rounded-full"></span>` : '<span class="w-5 h-0.5 bg-transparent"></span>'}
         </button>
       `).join('')}
@@ -1459,6 +1531,8 @@ function renderBottomNav() {
     renderRichChartSvg,
     generateRpeMatrix,
     renderRpeMatrixComponent,
+    renderPlanHubBar,
+    renderProfileHubBar,
     renderBottomNav,
     renderMuscleBodyMapSvg,
     renderSystemicFatigueBanner,

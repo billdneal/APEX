@@ -124,11 +124,11 @@
   function classifyAha(sys, dia) {
     const s = Number(sys) || 0;
     const d = Number(dia) || 0;
-    if (s >= 180 || d >= 120) return { label: 'Crisis', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/60' };
-    if (s >= 140 || d >= 90) return { label: 'Stage 2', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/50' };
-    if ((s >= 130 && s <= 139) || (d >= 80 && d <= 89)) return { label: 'Stage 1', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/50' };
-    if (s >= 120 && s <= 129 && d < 80) return { label: 'Elevated', cls: 'bg-amber-500/15 text-amber-200 border-amber-500/40' };
-    return { label: 'Normal', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' };
+    if (s >= 180 || d >= 120) return { label: 'Crisis', cls: 'sem-danger' };
+    if (s >= 140 || d >= 90) return { label: 'Stage 2', cls: 'sem-danger' };
+    if ((s >= 130 && s <= 139) || (d >= 80 && d <= 89)) return { label: 'Stage 1', cls: 'sem-warn' };
+    if (s >= 120 && s <= 129 && d < 80) return { label: 'Elevated', cls: 'sem-warn' };
+    return { label: 'Normal', cls: 'sem-ok' };
   }
 
   function isStandardized(entry) {
@@ -406,7 +406,7 @@
         <div class="bg-card-sub p-3.5 rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-lg">
           <div class="flex items-center justify-between gap-2">
             <button type="button" onclick="appActions.toggleBpCheckinCard()" class="flex items-center gap-2 text-left flex-1 min-w-0 tactile">
-              ${ic('activity', 'w-4 h-4 text-accent')}
+              ${ic('heartPulse', 'w-4 h-4 text-accent')}
               <div class="min-w-0">
                 <div class="text-[11px] font-bold text-white uppercase">Blood Pressure &amp; Pulse</div>
                 <div class="text-[9.5px] text-slate-400 truncate">
@@ -475,7 +475,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sub pb-2">
               <div>
                 <div class="flex items-center gap-1.5 text-[11px] text-accent font-bold uppercase">
-                  ${ic('activity', 'w-3.5 h-3.5')} Appointment Vitals Summary
+                  ${ic('heartPulse', 'w-3.5 h-3.5')} Appointment Vitals Summary
                 </div>
                 <div class="text-[9.5px] text-slate-400">Blood pressure averages paired with bodyweight trend</div>
               </div>

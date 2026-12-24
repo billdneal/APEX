@@ -272,9 +272,9 @@
             </div>
           </div>
           ${matchingAlert ? `
-            <div class="px-2.5 py-1.5 rounded-xl bg-rose-950/40 border border-rose-500/50 flex flex-wrap items-center justify-between gap-2 text-[9.5px]">
-              <span class="text-rose-200">
-                ${ic('alert', 'w-3 h-3 mr-1')}<b>Joint Radar:</b> ${escHtml(matchingAlert.pattern)} avg <b>${matchingAlert.avg}/3</b> over last ${matchingAlert.sessions} logs${matchingAlert.safest ? ` • Lowest stress: <b>${escHtml(matchingAlert.safest.label)}</b> (${matchingAlert.safest.avg}/3)` : ''}
+            <div class="px-2.5 py-1.5 rounded-xl border sem-danger flex flex-wrap items-center justify-between gap-2 text-[9.5px]">
+              <span>
+                ${ic('shieldAlert', 'w-3 h-3 mr-1')}<b>Joint Radar:</b> ${escHtml(matchingAlert.pattern)} avg <b>${matchingAlert.avg}/3</b> over last ${matchingAlert.sessions} logs${matchingAlert.safest ? ` • Lowest stress: <b>${escHtml(matchingAlert.safest.label)}</b> (${matchingAlert.safest.avg}/3)` : ''}
               </span>
               ${matchingAlert.safest ? `
                 <button type="button" onclick="appActions.applyJointSafeStagingSwap('${escHtml(matchingAlert.pattern)}')" class="px-2 py-0.5 rounded-lg bg-accent text-black font-bold text-[9.5px] tactile shrink-0">
@@ -303,10 +303,12 @@
       let riskPoints = 0;
 
       // A. Vitals (BP & Resting HR drift from bpLogs)
-      const bpLogs = Array.isArray(state.bpLogs) ? state.bpLogs : [];
+      const bpLogs = Array.isArray(state.bpLogs) ? state.bpLogs.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)) : [];
       const bp7 = bpLogs.filter(e => (e.ts || 0) >= now - 7 * 86400000);
       const bp30 = bpLogs.filter(e => (e.ts || 0) >= now - 30 * 86400000);
-      let vitalsSummary = 'No BP/HR baseline yet';
+      let vitalsSummary = bpLogs.length
+        ? `Latest: ${bpLogs[0].sys}/${bpLogs[0].dia}${bpLogs[0].hr ? ` • ${bpLogs[0].hr} bpm` : ''} (${bpLogs[0].date})`
+        : 'No BP/HR baseline yet';
       if (bp7.length >= 1 && bp30.length >= 2) {
         const avgSys7 = Math.round(bp7.reduce((s, e) => s + (Number(e.sys) || 0), 0) / bp7.length);
         const avgSys30 = Math.round(bp30.reduce((s, e) => s + (Number(e.sys) || 0), 0) / bp30.length);
@@ -358,17 +360,17 @@
       }
 
       const verdict = riskPoints >= 4
-        ? { label: 'Pivot / Deload Recommended', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/60' }
+        ? { label: 'Pivot / Deload Recommended', cls: 'sem-danger' }
         : (riskPoints >= 2
-          ? { label: 'Autoregulate / Watch', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/60' }
-          : { label: 'Green — Push Training', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/60' });
+          ? { label: 'Autoregulate / Watch', cls: 'sem-warn' }
+          : { label: 'Green — Push Training', cls: 'sem-ok' });
 
       return `
         <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sub pb-2">
             <div>
               <div class="flex items-center gap-1.5 text-[10px] text-accent font-bold uppercase">
-                ${ic('activity', 'w-3.5 h-3.5')} Whole-System Fatigue &amp; Joint Radar
+                ${ic('shieldAlert', 'w-3.5 h-3.5')} Whole-System Fatigue &amp; Joint Radar
               </div>
               <div class="text-[9px] text-slate-400">Cross-checks Vitals (BP/HR) + Energy Balance + Strain + Joint Stress</div>
             </div>
@@ -398,13 +400,13 @@
 
           ${jointAlerts.length ? `
             <div class="pt-2 border-t border-sub/60 space-y-1.5">
-              <div class="text-[9.5px] text-rose-300 font-bold uppercase">Joint &amp; Tendon Early Warning (${jointAlerts.length})</div>
+              <div class="text-[9.5px] sem-text-danger font-bold uppercase flex items-center gap-1">${ic('shieldAlert', 'w-3 h-3')} Joint &amp; Tendon Early Warning (${jointAlerts.length})</div>
               ${jointAlerts.map(a => `
-                <div class="p-2 bg-input rounded-xl border border-rose-500/40 flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                  <div>
+                <div class="p-2 bg-input rounded-xl border border-sub flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                  <div class="flex items-center flex-wrap gap-1.5">
                     <b class="text-white">${escHtml(a.pattern)}</b>
-                    <span class="text-rose-300 font-bold ml-1.5">${a.avg}/3 avg</span>
-                    <span class="text-slate-400 ml-1">(${a.sessions} recent)</span>
+                    <span class="px-1.5 py-0.5 rounded border sem-danger font-bold text-[9.5px]">${a.avg}/3 avg</span>
+                    <span class="text-slate-400">(${a.sessions} recent)</span>
                   </div>
                   <div class="text-slate-300">
                     ${a.safest ? `Lowest stress: <b class="text-accent">${escHtml(a.safest.label)}</b> (${a.safest.avg}/3)` : 'Consider 1-wk BFR or Low-Axial swap'}
@@ -649,7 +651,7 @@
               </div>
               <div class="text-[9px] text-slate-400">${escHtml(selectedVariant)} • Current 4-Wk Block vs Best Past Block (${bestPast.label})</div>
             </div>
-            <span class="px-2 py-0.5 rounded-lg border text-[10px] font-bold ${paceDiff >= 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' : 'bg-amber-500/20 text-amber-300 border-amber-500/50'}">
+            <span class="px-2 py-0.5 rounded-lg border text-[10px] font-bold ${paceDiff >= 0 ? 'sem-ok' : 'sem-warn'}">
               ${paceDiff >= 0 ? `Ahead +${paceDiff} lbs` : `Trailing ${paceDiff} lbs`} at W${curLatest.i + 1}
             </span>
           </div>

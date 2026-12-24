@@ -638,7 +638,14 @@
                         <span class="text-[10px] text-accent font-bold uppercase">Acute : Chronic Workload Ratio (AU / CU)</span>
                         <div class="text-[9px] text-slate-400">7-day Acute AU vs. 28-day rolling weekly Chronic AU (${acwr.sessions28} sessions)</div>
                       </div>
-                      <span class="px-2.5 py-1 rounded-xl border text-[10px] font-bold ${acwr.badge}">${acwr.status}</span>
+                      ${(() => {
+                        const st = String(acwr.status || '').toLowerCase();
+                        const semCls = !acwr.ready ? 'bg-input border-sub text-slate-400'
+                          : (st.includes('optimal') || st.includes('sweet')) ? 'sem-ok'
+                          : (st.includes('high') || st.includes('spike') || st.includes('danger') || st.includes('overload')) ? 'sem-danger'
+                          : 'sem-warn';
+                        return `<span class="px-2.5 py-1 rounded-xl border text-[10px] font-bold ${semCls}">${acwr.status}</span>`;
+                      })()}
                     </div>
                     <div class="grid grid-cols-3 gap-2 text-center">
                       <div class="bg-input p-2 rounded-xl border border-sub">
@@ -868,6 +875,7 @@
 
         html += `
         <main class="flex-1 min-h-0 overflow-y-auto space-y-3 w-full pr-0.5" onclick="appActions.closeCardMenu()">
+        ${typeof window.renderProfileHubBar === 'function' ? window.renderProfileHubBar('prs') : ''}
       <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono w-full">
         <span class="flex items-center gap-1.5">
           <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>

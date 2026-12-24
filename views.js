@@ -73,24 +73,35 @@
       const currentRealTimePos = getMesocyclePosition(new Date());
       const isWorkoutActive = state.activeWorkout && state.activeWorkout.length > 0;
 
+      // Remember last visited screen inside Plan & Profile hubs for 1-tap layered navigation
+      const planScreens = ['blocks', 'splits', 'programming_builder', 'library'];
+      const profileScreens = ['profile', 'resources', 'settings', 'guide', 'about', 'prs'];
+      if (planScreens.includes(state.screen)) state._lastPlanScreen = state.screen;
+      if (profileScreens.includes(state.screen) && state.screen !== 'prs') {
+        state._lastProfileScreen = state.screen === 'about' ? 'guide' : state.screen;
+      }
+      const inPlanHub = planScreens.includes(state.screen);
+      const inProfileHub = profileScreens.includes(state.screen);
+      const planTarget = state._lastPlanScreen || 'blocks';
+      const profileTarget = state._lastProfileScreen || 'profile';
+      const hasCoachKey = !!(typeof window.getApexCoachConfig === 'function' && window.getApexCoachConfig().apiKey);
+
       let syncBtnContent = state.user 
-        ? (state.syncStatus === 'synced' ? `${ic('cloud','w-3.5 h-3.5 text-emerald-400')} <span class="text-emerald-400 font-bold">Synced</span>` : (state.syncStatus === 'syncing' ? `${ic('cloud','w-3.5 h-3.5 text-accent animate-pulse')} <span class="text-accent">Syncing...</span>` : `${ic('cloud','w-3.5 h-3.5 text-red-400')} <span class="text-red-400">Sync Err</span>`))
-        : `${ic('cloud','w-3.5 h-3.5 text-slate-300')} <span class="text-slate-200 font-bold">Cloud Sync</span>`;
+        ? (state.syncStatus === 'synced' ? `${ic('cloud','w-3.5 h-3.5 sem-text-ok')} <span class="sem-text-ok font-bold hidden sm:inline">Synced</span>` : (state.syncStatus === 'syncing' ? `${ic('cloud','w-3.5 h-3.5 text-accent animate-pulse')} <span class="text-accent hidden sm:inline">Syncing...</span>` : `${ic('cloud','w-3.5 h-3.5 sem-text-danger')} <span class="sem-text-danger hidden sm:inline">Sync Err</span>`))
+        : `${ic('cloud','w-3.5 h-3.5 text-slate-300')} <span class="text-slate-200 font-bold hidden sm:inline">Cloud Sync</span>`;
 
       let html = `
         <header class="flex justify-between items-center pb-2.5 border-b border-sub relative shrink-0 gap-2">
-          <!-- Left: Logo & Mobile Hamburger -->
+          <!-- Left: Profile Hub Icon, Logo & Block Pill -->
           <div class="flex items-center space-x-2 min-w-0 flex-1 md:flex-initial">
-            <button type="button" onclick="appActions.toggleDrawer(event)" class="p-1.5 rounded-xl bg-card-sub border border-sub text-slate-300 hover:text-white flex flex-col justify-center items-center space-y-1 w-8 h-8 tactile shadow-sm shrink-0">
-              <span class="w-4 h-0.5 bg-slate-300 rounded"></span>
-              <span class="w-4 h-0.5 bg-slate-300 rounded"></span>
-              <span class="w-4 h-0.5 bg-slate-300 rounded"></span>
+            <button type="button" onclick="appActions.navigate('${profileTarget}', event)" title="Profile, Gym, Settings & Guide" aria-label="Profile & Settings" class="p-1.5 rounded-xl border flex justify-center items-center w-8 h-8 tactile shadow-sm shrink-0 transition ${inProfileHub ? 'bg-accent/15 border-accent/60 text-accent' : 'bg-card-sub border-sub text-slate-300 hover:text-white'}">
+              ${ic('user', 'w-4 h-4' + (inProfileHub ? ' apex-ic-active' : ''))}
             </button>
             <div class="flex items-center space-x-1.5 cursor-pointer shrink-0" onclick="appActions.navigate('calendar', event)">
               <span class="font-black tracking-wider text-base text-white font-mono">APEX</span>
               <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-input border border-accent-secondary text-accent-secondary font-bold">PRO</span>
             </div>
-            <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2 py-1 rounded-lg border border-sub text-slate-300 truncate min-w-0 max-w-[135px] sm:max-w-[180px] tactile">
+            <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2 py-1 rounded-lg border border-sub text-slate-300 truncate min-w-0 max-w-[120px] sm:max-w-[175px] tactile">
               ${currentRealTimePos.phase} (W${currentRealTimePos.week}${currentRealTimePos.block?.openEnded ? ' • ES' : '/' + currentRealTimePos.block.weeks})
             </button>
           </div>
@@ -98,32 +109,29 @@
           <!-- Center: Desktop Navigation Bar (Visible on Laptop >= 768px) -->
           <nav class="hidden md:flex items-center space-x-1 font-mono text-xs flex-wrap justify-center">
             ${[
-              { id: 'calendar', label: 'Home' },
-              { id: isWorkoutActive ? 'logger' : 'staging', label: isWorkoutActive ? 'Active Workout' : 'Stage' },
-              { id: 'programming_builder', label: 'Protocols' },
-              { id: 'splits', label: 'Splits' },
-              { id: 'blocks', label: 'Blocks' },
-              { id: 'nutrition', label: 'Nutrition' },
-              { id: 'analytics', label: 'Analytics' },
-              { id: 'guide', label: 'System' },
-              { id: 'settings', label: 'Settings' }
-            ].map(tab => {
-              const isActive = (tab.id === 'logger' || tab.id === 'staging') 
-                ? (state.screen === 'logger' || state.screen === 'staging') 
-                : (state.screen === tab.id);
-              return `
+              { id: 'calendar', label: 'Home', active: state.screen === 'calendar' },
+              { id: isWorkoutActive ? 'logger' : 'staging', label: isWorkoutActive ? 'Active Workout' : 'Stage', active: state.screen === 'logger' || state.screen === 'staging' },
+              { id: planTarget, label: 'Plan', active: inPlanHub },
+              { id: 'analytics', label: 'Analytics', active: state.screen === 'analytics' },
+              { id: 'nutrition', label: 'Nutrition', active: state.screen === 'nutrition' },
+              { id: profileTarget, label: 'Profile', active: inProfileHub }
+            ].map(tab => `
                 <button type="button" 
                   onclick="appActions.navigate('${tab.id}', event)" 
-                  class="px-2.5 py-1 rounded-xl font-bold transition tactile ${isActive ? 'bg-accent/20 text-accent border border-accent/40 shadow-sm' : 'text-slate-400 hover:text-white hover:bg-input border border-transparent'}">
+                  class="px-2.5 py-1 rounded-xl font-bold transition tactile ${tab.active ? 'bg-accent/20 text-accent border border-accent/40 shadow-sm' : 'text-slate-400 hover:text-white hover:bg-input border border-transparent'}">
                   ${tab.label}
                 </button>
-              `;
-            }).join('')}
+              `).join('')}
           </nav>
 
-          <!-- Right: Sync Status -->
-          <div class="flex items-center space-x-2 font-mono text-xs shrink-0">
-            <button type="button" id="cloud-sync-btn" onclick="appActions.openAuthModal()" class="px-2.5 py-1 bg-card-sub border border-sub hover:border-blue-600 rounded-xl text-[11px] font-semibold text-slate-300 flex items-center space-x-1 tactile shadow-sm">
+          <!-- Right: AI Coach & Sync Status -->
+          <div class="flex items-center space-x-1.5 font-mono text-xs shrink-0">
+            <button type="button" onclick="appActions.toggleCoachDrawer(event)" title="AI Performance Coach" aria-label="AI Coach" class="relative px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 tactile shadow-sm transition ${state.coachDrawerOpen ? 'bg-accent/20 border-accent text-accent' : 'bg-card-sub border-sub text-slate-200 hover:text-white'}">
+              ${ic('sparkles', 'w-3.5 h-3.5 text-accent' + (state.coachDrawerOpen ? ' apex-ic-active' : ''))}
+              <span>Coach</span>
+              ${hasCoachKey ? `<span class="w-1.5 h-1.5 rounded-full sem-ok border-0" style="background-color:#34d399 !important;"></span>` : ''}
+            </button>
+            <button type="button" id="cloud-sync-btn" onclick="appActions.openAuthModal()" title="Cloud Sync Status" class="px-2 py-1 bg-card-sub border border-sub hover:border-blue-600 rounded-xl text-[11px] font-semibold text-slate-300 flex items-center space-x-1 tactile shadow-sm">
               ${syncBtnContent}
             </button>
           </div>
@@ -152,13 +160,13 @@
         })() : ''}
 
         ${(state.pwaUpdateReady && !state.pwaUpdateDismissed) ? `
-          <div class="bg-emerald-950/80 border border-emerald-500/60 px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-xs font-mono shadow-lg shrink-0">
+          <div class="border sem-ok px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-xs font-mono shadow-lg shrink-0">
             <div class="flex items-center space-x-2 min-w-0">
               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
-              <span class="text-emerald-200 font-bold truncate">New APEX update ready</span>
+              <span class="font-bold truncate">New APEX update ready</span>
             </div>
             <div class="flex items-center space-x-1.5 shrink-0">
-              <button type="button" onclick="appActions.applyPwaUpdate()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-[10px] shadow tactile">
+              <button type="button" onclick="appActions.applyPwaUpdate()" class="px-2.5 py-1 bg-accent text-black rounded-xl font-bold text-[10px] shadow tactile">
                 Reload Update
               </button>
               <button type="button" onclick="appActions.dismissPwaUpdateBanner()" class="px-1.5 py-1 text-slate-400 hover:text-white text-[10px] tactile">✕</button>
@@ -182,75 +190,6 @@
               <button type="button" onclick="appActions.forceClearActiveWorkout(event)" title="Clear stuck session" class="px-2.5 py-1.5 bg-red-950/80 hover:bg-red-900 border border-red-700 text-red-300 rounded-xl font-bold text-[11px] tactile">
                 Clear ✕
               </button>
-            </div>
-          </div>
-        ` : ''}
-
-        ${state.drawerOpen ? `
-          <div class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex" onclick="appActions.toggleDrawer(event)">
-            <div class="w-64 bg-card border-r border-sub h-full p-4 flex flex-col justify-between shadow-2xl space-y-4" onclick="event.stopPropagation()">
-              <div class="space-y-4">
-                <div class="flex justify-between items-center pb-2 border-b border-sub">
-                  <span class="font-black tracking-wider text-white font-mono">APEX PRO</span>
-                  <button type="button" onclick="appActions.toggleDrawer(event)" class="text-slate-400 hover:text-white text-base">✕</button>
-                </div>
-                <nav class="space-y-1 font-mono text-xs overflow-y-auto max-h-[70vh] pr-0.5">
-                  <div class="text-[9px] text-slate-500 uppercase font-bold tracking-wider px-1 pt-1">Training</div>
-                  <button type="button" onclick="appActions.navigate('calendar', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'calendar' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg></span><span>Schedule</span>
-                  </button>
-                  <button type="button" onclick="appActions.toggleCoachDrawer(event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center gap-2.5 transition ${state.coachDrawerOpen ? 'bg-accent text-white font-bold' : 'bg-card text-slate-200 hover:bg-card-sub'}">
-                    <span class="w-4 h-4 shrink-0 inline-flex items-center justify-center ${state.coachDrawerOpen ? 'text-white' : 'text-accent'}">✦</span><span>AI Performance Coach</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('nutrition', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'nutrition' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg></span><span>Nutrition & Macros</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('analytics', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'analytics' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></svg></span><span>Performance Analytics</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('prs', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'prs' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:text-white hover:bg-slate-800 font-semibold'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></span><span>Personal Records</span>
-                  </button>
-
-                  <div class="text-[9px] text-slate-500 uppercase font-bold tracking-wider px-1 pt-2">Program Design</div>
-                  <button type="button" onclick="appActions.navigate('blocks', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'blocks' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5-10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg></span><span>Training Blocks</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('splits', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'splits' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></span><span>Weekly Splits</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('programming_builder', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'programming_builder' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:text-white hover:bg-slate-800 font-semibold'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span>Progression Protocols</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('library', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'library' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span>Program Templates</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('resources', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'resources' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 6.5 11 11"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7-7"/><path d="m14 21 7-7"/></svg></span><span>Exercise Catalog</span>
-                  </button>
-
-                  <div class="text-[9px] text-slate-500 uppercase font-bold tracking-wider px-1 pt-2">Account & Preferences</div>
-                  <button type="button" onclick="appActions.navigate('profile', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'profile' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span><span>Athlete Profile</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('settings', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${state.screen === 'settings' ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:bg-slate-800'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span>Preferences</span>
-                  </button>
-                  <button type="button" onclick="appActions.navigate('guide', event)" class="w-full text-left p-2.5 rounded-xl border border-sub flex items-center space-x-2.5 tactile ${(state.screen === 'guide' || state.screen === 'about') ? 'bg-blue-600 text-white font-bold' : 'bg-card-sub text-slate-300 hover:text-white hover:bg-slate-800 font-semibold'}">
-                    <span><svg class="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg></span><span>System &amp; Guide</span>
-                  </button>
-                </nav>
-              </div>
-
-              <div class="space-y-2 border-t border-sub pt-3 font-mono text-xs">
-                <button type="button" onclick="appActions.promptInstallApp()" class="w-full py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl text-white font-bold flex items-center justify-center space-x-2 shadow-lg tactile">
-                  ${ic('download','w-3.5 h-3.5')}<span>Install Standalone App</span>
-                </button>
-                <div class="text-[10px] text-slate-500 text-center">
-                  <div>APEX Engine ${window.apexCore?.APP_VERSION || ''}</div>
-                  <div class="text-slate-400 mt-0.5 truncate">${state.user ? 'User: ' + state.user.email : 'Offline Local Mode'}</div>
-                </div>
-              </div>
             </div>
           </div>
         ` : ''}
@@ -442,6 +381,12 @@
                   </button>
                   <button type="button" onclick="state.year=${core.TODAY_YEAR}; state.month=${core.TODAY_MONTH}; state.selectedDay=${core.TODAY_DATE}; appActions.navigate('checkin', event)" class="px-1.5 py-0.5 rounded-md border tactile ${todayReady ? 'bg-pink-950/50 border-pink-700/60 text-pink-300 font-bold' : 'bg-input border-sub text-slate-400 hover:text-white'}">
                     ${todayReady ? `Ready ${todayReady}%` : '+ Readiness'}
+                  </button>
+                  <button type="button" onclick="state.analyticsTab='vitals'; appActions.navigate('analytics', event)" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-input border border-sub text-slate-400 hover:text-white tactile" title="Blood Pressure & Vitals">
+                    ${ic('heartPulse', 'w-2.5 h-2.5 text-accent')} BP
+                  </button>
+                  <button type="button" onclick="appActions.openPlanArchitect('workout')" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-input border border-sub text-slate-400 hover:text-accent tactile" title="Workout & Plan Architect">
+                    ${ic('sparkles', 'w-2.5 h-2.5 text-accent')} Architect
                   </button>
                   <button type="button" onclick="appActions.openQuickJump()" class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-input border border-sub text-slate-400 hover:text-white text-[9px] tactile" title="Quick Jump Palette">
                     Ctrl+K

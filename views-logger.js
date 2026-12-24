@@ -574,12 +574,12 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                     <div class="flex flex-wrap items-center gap-1.5">
                       ${supersetBadge ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-accent/20 text-accent border border-accent/60 font-black">${supersetBadge}</span>` : ''}
                       <span class="text-[9px] font-mono uppercase text-slate-400 truncate">${ex.tier} • <b class="text-accent">${ex.scheme}</b></span>
-                      ${prEvent ? `<span class="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/60 px-1 py-0.5 rounded font-bold animate-pulse">${ic('flame', 'w-3 h-3')} PR +${prEvent.diff} lbs</span>` : ''}
-                      ${rmPrEvent ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-mono bg-blue-500/20 text-accent border border-accent/60 px-1.5 py-0.5 rounded font-bold animate-pulse">${ic('trophy', 'w-3 h-3')} ${rmPrEvent.zoneLabel ? `New ${rmPrEvent.zoneLabel} PR (${rmPrEvent.weight}×${rmPrEvent.reps})` : `New ${rmPrEvent.reps}RM (${rmPrEvent.weight} lbs)`}</span>` : ''}
+                      ${prEvent ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-mono border px-1.5 py-0.5 rounded font-bold sem-ok apex-pop-once">${ic('flame', 'w-3 h-3')} PR +${prEvent.diff} lbs</span>` : ''}
+                      ${rmPrEvent ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-mono border px-1.5 py-0.5 rounded font-bold sem-ok apex-pop-once">${ic('trophy', 'w-3 h-3')} ${rmPrEvent.zoneLabel ? `New ${rmPrEvent.zoneLabel} PR (${rmPrEvent.weight}×${rmPrEvent.reps})` : `New ${rmPrEvent.reps}RM (${rmPrEvent.weight} lbs)`}</span>` : ''}
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                       <h3 class="text-xs md:text-sm font-bold text-white">${ex.exercise}</h3>
-                      ${prevJointScore >= 2 ? `<span class="text-[10px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/60 px-1.5 py-0.5 rounded font-bold" title="Previous session logged joint discomfort ${prevJointScore}/3">Prev Joint: ${prevJointScore}/3</span>` : ''}
+                      ${prevJointScore >= 2 ? `<span class="text-[10px] font-mono border px-1.5 py-0.5 rounded font-bold sem-danger" title="Previous session logged joint discomfort ${prevJointScore}/3">Prev Joint: ${prevJointScore}/3</span>` : ''}
                     </div>
 
                     <div class="flex flex-wrap gap-1 mt-1 cursor-pointer" onclick="event.stopPropagation(); appActions.openConfig(${exIdx}, true)" title="Tap to adjust modifiers">
@@ -724,12 +724,12 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
               ` : ''}
 
               ${ex.fatigueWarning ? `
-                <div class="bg-amber-950/70 border border-amber-600/80 p-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                <div class="border sem-warn p-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                   <div class="flex items-center space-x-2 min-w-0">
-                    ${ic('alert','w-4 h-4 text-accent shrink-0')}
+                    ${ic('alert','w-4 h-4 sem-text-warn shrink-0')}
                     <div class="min-w-0">
-                      <div class="text-amber-200 font-bold">${ex.fatigueWarning.lowReadiness ? 'Readiness + Deviation Pullback' : 'Fatigue Overshoot Detected'}</div>
-                      <div class="text-[10px] text-amber-300/80">${ex.fatigueWarning.reason || 'RPE exceeded target by ≥1.0. Recommend -5% back-off.'}</div>
+                      <div class="sem-text-warn font-bold">${ex.fatigueWarning.lowReadiness ? 'Readiness + Deviation Pullback' : 'Fatigue Overshoot Detected'}</div>
+                      <div class="text-[10px] text-slate-300">${ex.fatigueWarning.reason || 'RPE exceeded target by ≥1.0. Recommend -5% back-off.'}</div>
                     </div>
                   </div>
                   <div class="flex items-center space-x-1 shrink-0">

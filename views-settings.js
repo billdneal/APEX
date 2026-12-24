@@ -186,6 +186,7 @@
 
     html += `
      <main class="flex-1 min-h-0 overflow-y-auto space-y-3 w-full pr-0.5" onclick="appActions.closeCardMenu()">
+      ${typeof window.renderProfileHubBar === 'function' ? window.renderProfileHubBar('profile') : ''}
       <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono w-full">
        <span class="flex items-center gap-1.5">
         <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
@@ -353,6 +354,23 @@
          class="w-full bg-input border border-sub rounded-xl px-2.5 py-1.5 text-[10.5px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-accent">${String(state.profile?.constraintsNote || '').replace(/</g, '&lt;')}</textarea>
        </div>
       </div>
+
+      <!-- PR Ledger & App Quick Access (Retained from Drawer) -->
+      <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 font-mono text-xs shadow-sm">
+       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button type="button" onclick="appActions.navigate('prs', event)" class="w-full py-2.5 px-3 bg-input hover:bg-slate-800 border border-sub rounded-xl text-slate-200 font-bold flex items-center justify-between tactile">
+         <span class="flex items-center gap-2">${ic('trophy','w-4 h-4 text-accent')} <span>Personal Records Ledger</span></span>
+         <span class="text-[10px] text-slate-400">${(state.prLedger || []).length} PRs &rarr;</span>
+        </button>
+        <button type="button" onclick="appActions.promptInstallApp()" class="w-full py-2.5 px-3 bg-accent/15 hover:bg-accent/25 border border-accent/50 rounded-xl text-accent font-bold flex items-center justify-center gap-2 tactile">
+         ${ic('download','w-3.5 h-3.5')} <span>Install Standalone App</span>
+        </button>
+       </div>
+       <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 pt-1 border-t border-sub/60">
+        <span>APEX Engine ${window.apexCore?.APP_VERSION || ''}</span>
+        <span class="text-slate-400 truncate">${state.user ? 'Synced: ' + state.user.email : 'Offline Local Mode'}</span>
+       </div>
+      </div>
      </main>
     `;
    }
@@ -411,6 +429,7 @@
 
     html += `
      <main class="flex-1 min-h-0 overflow-y-auto space-y-3.5 w-full pr-0.5" onclick="appActions.closeCardMenu()">
+      ${typeof window.renderProfileHubBar === 'function' ? window.renderProfileHubBar('settings') : ''}
       <div class="flex justify-between items-center text-xs font-bold border-b border-sub pb-2 text-slate-200 font-mono w-full">
        <span class="flex items-center gap-1.5">
   <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -825,6 +844,7 @@
 
     html += `
      <main class="flex-1 min-h-0 overflow-y-auto space-y-3 w-full pr-0.5" onclick="appActions.closeCardMenu()">
+      ${typeof window.renderPlanHubBar === 'function' ? window.renderPlanHubBar('library') : ''}
       <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono">
        <span class="flex items-center gap-1.5">
   <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
@@ -922,6 +942,7 @@
 
     html += `
      <main class="flex-1 min-h-0 overflow-y-auto space-y-3 w-full pr-0.5" onclick="appActions.closeCardMenu()">
+      ${typeof window.renderPlanHubBar === 'function' ? window.renderPlanHubBar('splits') : ''}
       <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono">
        <span class="flex items-center gap-1.5">
   <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
@@ -1004,6 +1025,7 @@
 
     html += `
      <main class="flex-1 min-h-0 overflow-y-auto space-y-3.5 w-full pr-0.5" onclick="appActions.closeCardMenu()">
+      ${typeof window.renderProfileHubBar === 'function' ? window.renderProfileHubBar('guide') : ''}
       <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono w-full">
        <span class="flex items-center gap-1.5">
         <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>

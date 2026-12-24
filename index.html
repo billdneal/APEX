@@ -229,6 +229,39 @@
     input[type="radio"] {
       accent-color: var(--accent-primary) !important;
     }
+
+    /* 7. Opt-In Semantic Status Pills (Strictly clinical/readiness traffic-light badges) */
+    #app .sem-ok, .sem-ok {
+      background-color: rgba(16, 185, 129, 0.14) !important;
+      border-color: rgba(16, 185, 129, 0.48) !important;
+      color: #34d399 !important;
+    }
+    #app .sem-warn, .sem-warn {
+      background-color: rgba(245, 158, 11, 0.14) !important;
+      border-color: rgba(245, 158, 11, 0.50) !important;
+      color: #fbbf24 !important;
+    }
+    #app .sem-danger, .sem-danger {
+      background-color: rgba(244, 63, 94, 0.16) !important;
+      border-color: rgba(244, 63, 94, 0.55) !important;
+      color: #fb7185 !important;
+    }
+    #app .sem-text-ok, .sem-text-ok { color: #34d399 !important; }
+    #app .sem-text-warn, .sem-text-warn { color: #fbbf24 !important; }
+    #app .sem-text-danger, .sem-text-danger { color: #fb7185 !important; }
+
+    /* 8. Subtle Duotone Active Icons & Calm 1-Shot Entrance Pop */
+    svg.apex-ic-active {
+      fill: color-mix(in srgb, currentColor 18%, transparent);
+    }
+    @keyframes apexPopOnce {
+      0% { transform: scale(0.92); opacity: 0.7; }
+      65% { transform: scale(1.04); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .apex-pop-once {
+      animation: apexPopOnce 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    }
   </style>
 </head>
 <body>
