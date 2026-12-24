@@ -429,7 +429,12 @@
       'Top Set + Back-off',
       'Ascending Triplet + Load Drop',
       'Repeat to RPE Cap',
-      'Inverted Juggernaut'
+      'Inverted Juggernaut',
+      '5/3/1 + FSL (First Set Last)',
+      '5/3/1 5s PRO + SSL (Second Set Last)',
+      '5/3/1 Boring But Big (BBB)',
+      'Classic Juggernaut Wave',
+      'Meadows Ramp + Intensifier'
     ];
 
     const bpCatalog = (typeof DEFAULT_SCHEME_BLUEPRINTS !== 'undefined' ? DEFAULT_SCHEME_BLUEPRINTS : (state.schemeBlueprints || {}));
