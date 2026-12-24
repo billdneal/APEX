@@ -6,7 +6,7 @@
 (function() {
   try {
 
-    const APP_VERSION = window.APEX_VERSION || 'v5.7.1-PWA';
+    const APP_VERSION = window.APEX_VERSION || 'v5.7.2-PWA';
     const now = new Date();
     const TODAY_YEAR = now.getFullYear();
     const TODAY_MONTH = now.getMonth();
