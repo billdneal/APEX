@@ -497,6 +497,28 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start font-mono text-xs w-full">
        <div class="space-y-3">
+        <!-- 1-Tap Full Vibe Presets -->
+        <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
+         <div class="flex items-center justify-between">
+          <span class="text-[10px] text-accent font-bold uppercase">1-Tap Full Vibe Presets</span>
+          <span class="text-[8.5px] text-slate-400">Theme • Style • Font • Accent</span>
+         </div>
+         <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          ${[
+           { k: 'stealth', name: 'Stealth OLED', p: '#e2e8f0', s: '#64748b' },
+           { k: 'iron', name: 'Tactical Iron', p: '#ef4444', s: '#f97316' },
+           { k: 'neon', name: 'Neon HUD', p: '#00f0ff', s: '#f43f5e' },
+           { k: 'nordic', name: 'Nordic Clean', p: '#7dd3fc', s: '#cbd5e1' },
+           { k: 'champagne', name: 'Champagne', p: '#d6b25e', s: '#a8a29e' }
+          ].map(v => `
+           <button type="button" onclick="appActions.applyVibePreset('${v.k}')" class="px-2 py-1.5 rounded-xl border border-sub bg-input/80 hover:border-accent/60 text-[9.5px] font-bold text-slate-200 flex items-center gap-1.5 transition tactile">
+            <span class="w-3.5 h-3.5 rounded-full shrink-0 border border-white/20" style="background: linear-gradient(135deg, ${v.p} 50%, ${v.s} 50%);"></span>
+            <span class="truncate">${v.name}</span>
+           </button>
+          `).join('')}
+         </div>
+        </div>
+
         <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 shadow-md">
          <div class="text-[10px] text-accent font-bold uppercase">Base Surface Canvas Theme</div>
          <div class="grid grid-cols-4 gap-1.5">
@@ -514,7 +536,7 @@
           <div class="space-y-1">
            <label class="text-[8.5px] text-slate-400 uppercase font-bold">UI &amp; Headings Font</label>
            <select onchange="appActions.setFontFamily(this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-xs text-white font-bold focus:outline-none">
-            ${alphaSort(['Inter', 'Space Grotesk', 'Chakra Petch', 'Rajdhani', 'Geist', 'Roboto', 'Cinzel', 'JetBrains Mono']).map(fn => `
+            ${alphaSort(['Inter', 'Plus Jakarta Sans', 'Outfit', 'Sora', 'Space Grotesk', 'Barlow Condensed', 'Chakra Petch', 'Oxanium', 'Rajdhani', 'Geist', 'Roboto', 'Cinzel', 'JetBrains Mono']).map(fn => `
              <option value="${fn}" ${curFont === fn ? 'selected' : ''}>${fn}</option>
             `).join('')}
            </select>
@@ -525,7 +547,7 @@
             const curMono = state.settings?.monoFontFamily || (state.settings?.splitTypography ? 'JetBrains Mono' : 'Match UI');
             return `
              <select onchange="appActions.setMonoFontFamily(this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-xs text-accent font-bold focus:outline-none">
-              ${['Match UI', ...alphaSort(['JetBrains Mono', 'Fira Code', 'Space Mono', 'IBM Plex Mono', 'Share Tech Mono'])].map(mf => `
+              ${['Match UI', ...alphaSort(['JetBrains Mono', 'Geist Mono', 'Fira Code', 'Azeret Mono', 'Space Mono', 'IBM Plex Mono', 'Roboto Mono', 'Share Tech Mono'])].map(mf => `
                <option value="${mf}" ${curMono === mf ? 'selected' : ''}>${mf}</option>
               `).join('')}
              </select>
@@ -553,16 +575,21 @@
         <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 shadow-md">
          <div class="text-[10px] text-accent font-bold uppercase">Visual Style &amp; Background</div>
          <select onchange="appActions.setUiStyle(this.value)" class="w-full bg-input border border-sub rounded-xl p-2 text-xs font-mono text-white focus:outline-none">
-          <option value="glass" ${state.settings?.uiStyle === 'glass' ? 'selected' : ''}>Acrylic Glass (Depth & Blur)</option>
+          <option value="glass" ${state.settings?.uiStyle === 'glass' ? 'selected' : ''}>Acrylic Glass (Depth &amp; Blur)</option>
           <option value="tactical" ${state.settings?.uiStyle === 'tactical' ? 'selected' : ''}>Tactical Matte (Crisp / Contrast)</option>
           <option value="minimal" ${state.settings?.uiStyle === 'minimal' ? 'selected' : ''}>Neo-Onyx (Flush / Minimal)</option>
           <option value="neon" ${state.settings?.uiStyle === 'neon' ? 'selected' : ''}>Neon HUD (Accent Edge Glow)</option>
+          <option value="brutalist" ${state.settings?.uiStyle === 'brutalist' ? 'selected' : ''}>Brutalist Iron (Sharp / Industrial)</option>
+          <option value="elevated" ${state.settings?.uiStyle === 'elevated' ? 'selected' : ''}>Soft Elevated (Layered Depth)</option>
          </select>
          <div class="grid grid-cols-3 gap-1.5 pt-0.5">
           ${[
            { k: 'solid', lbl: 'Solid' },
            { k: 'radial', lbl: 'Ambient Glow' },
-           { k: 'dots', lbl: 'Dot Grid' }
+           { k: 'horizon', lbl: 'Horizon Glow' },
+           { k: 'dots', lbl: 'Dot Grid' },
+           { k: 'grid', lbl: 'Blueprint Grid' },
+           { k: 'weave', lbl: 'Carbon Weave' }
           ].map(bg => {
            const active = (state.settings?.bgStyle || 'solid') === bg.k;
            return `<button type="button" onclick="appActions.setBgStyle('${bg.k}')" class="py-1.5 rounded-xl font-bold text-[10px] transition tactile ${active ? 'bg-blue-600 text-white shadow' : 'bg-input text-slate-400 border border-sub hover:text-white'}">${bg.lbl}</button>`;
@@ -576,7 +603,7 @@
           <button type="button" onclick="appActions.swapAccentColors()" class="px-2 py-0.5 bg-input hover:bg-slate-800 border border-sub rounded-lg text-[9.5px] text-slate-300 hover:text-white font-bold tactile" title="Swap Primary & Secondary">⇄ Swap</button>
          </div>
 
-         <!-- Curated Neon Duo Presets -->
+         <!-- Curated Neon & Athletic Duo Presets -->
          <div class="grid grid-cols-3 gap-1.5">
           ${[
            { name: 'Cyberpunk', p: '#00f0ff', s: '#f43f5e' },
@@ -584,7 +611,13 @@
            { name: 'Biohazard', p: '#a3e635', s: '#00f0ff' },
            { name: 'Solar Flare', p: '#ff5e00', s: '#f43f5e' },
            { name: 'Apex Ice', p: '#38bdf8', s: '#818cf8' },
-           { name: 'Plasma Gold', p: '#facc15', s: '#ff5e00' }
+           { name: 'Plasma Gold', p: '#facc15', s: '#ff5e00' },
+           { name: 'Titanium', p: '#e2e8f0', s: '#64748b' },
+           { name: 'Emerald Forge', p: '#10b981', s: '#06b6d4' },
+           { name: 'Crimson Steel', p: '#ef4444', s: '#f97316' },
+           { name: 'Nordic Frost', p: '#7dd3fc', s: '#cbd5e1' },
+           { name: 'Champagne', p: '#d6b25e', s: '#a8a29e' },
+           { name: 'Ultraviolet', p: '#8b5cf6', s: '#ec4899' }
           ].map(duo => {
            const curP = (state.settings?.customAccent || '#38bdf8').toLowerCase();
            const curS = (state.settings?.secondaryAccent || '#a855f7').toLowerCase();

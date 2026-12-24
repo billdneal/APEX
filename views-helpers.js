@@ -295,10 +295,14 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     
     const themeColors = {
       onyx: { bg: '#000000', card: '#0f0f10', input: '#19191b', border: '#2b2b2f' },
+      carbon: { bg: '#050506', card: '#101013', input: '#18181d', border: '#272730' },
       graphite: { bg: '#0d0e11', card: '#16181d', input: '#22252c', border: '#31353f' },
       midnight: { bg: '#070b12', card: '#0e1524', input: '#162238', border: '#263756' },
       abyss: { bg: '#04090e', card: '#0b141e', input: '#132130', border: '#1f354c' },
       slate: { bg: '#0f172a', card: '#1e293b', input: '#334155', border: '#475569' },
+      nordic: { bg: '#0a1017', card: '#121b26', input: '#1a2636', border: '#2b3d54' },
+      pine: { bg: '#060c09', card: '#0d1712', input: '#13221b', border: '#22382d' },
+      oxblood: { bg: '#0d0607', card: '#170d0f', input: '#221417', border: '#3a2227' },
       vapor: { bg: '#0a0a0c', card: '#141418', input: '#1d1d24', border: '#2e2e38' },
       espresso: { bg: '#0d0a09', card: '#191412', input: '#271f1d', border: '#3d322f' }
     };
@@ -317,17 +321,42 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     const rawMonoFont = state.settings?.monoFontFamily || (state.settings?.splitTypography ? 'JetBrains Mono' : 'Match UI');
     const useSplitFonts = rawMonoFont && rawMonoFont !== 'Match UI';
     const dataFont = useSplitFonts ? rawMonoFont : font;
-    
+
+    const fontSpecs = {
+      'Inter': 'Inter:wght@400;500;600;700;800',
+      'Plus Jakarta Sans': 'Plus+Jakarta+Sans:wght@400;500;600;700;800',
+      'Outfit': 'Outfit:wght@400;500;600;700;800',
+      'Sora': 'Sora:wght@400;500;600;700;800',
+      'Space Grotesk': 'Space+Grotesk:wght@400;500;600;700',
+      'Barlow Condensed': 'Barlow+Condensed:wght@500;600;700;800',
+      'Chakra Petch': 'Chakra+Petch:wght@500;600;700',
+      'Oxanium': 'Oxanium:wght@500;600;700;800',
+      'Rajdhani': 'Rajdhani:wght@500;600;700',
+      'Geist': 'Geist:wght@400;500;600;700',
+      'Roboto': 'Roboto:wght@400;500;700',
+      'Cinzel': 'Cinzel:wght@400;600;700;900',
+      'JetBrains Mono': 'JetBrains+Mono:wght@400;500;600;700;800',
+      'Geist Mono': 'Geist+Mono:wght@400;500;600;700',
+      'Fira Code': 'Fira+Code:wght@400;500;600;700',
+      'Azeret Mono': 'Azeret+Mono:wght@400;500;600;700',
+      'Space Mono': 'Space+Mono:wght@400;700',
+      'IBM Plex Mono': 'IBM+Plex+Mono:wght@400;500;600;700',
+      'Roboto Mono': 'Roboto+Mono:wght@400;500;600;700',
+      'Share Tech Mono': 'Share+Tech+Mono'
+    };
+    const neededFamilies = [...new Set([font, dataFont].map(f => fontSpecs[f]).filter(Boolean))];
+    const desiredHref = `https://fonts.googleapis.com/css2?${neededFamilies.map(fam => 'family=' + fam).join('&')}&display=swap`;
     let fontLink = document.getElementById('apex-webfonts-link');
-    const desiredHref = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@400;600;700;900&family=Fira+Code:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&family=Rajdhani:wght@500;600;700&family=Roboto:wght@400;500;700&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap';
-    if (!fontLink) {
-      fontLink = document.createElement('link');
-      fontLink.id = 'apex-webfonts-link';
-      fontLink.rel = 'stylesheet';
-      fontLink.href = desiredHref;
-      document.head.appendChild(fontLink);
-    } else if (fontLink.href !== desiredHref) {
-      fontLink.href = desiredHref;
+    if (neededFamilies.length) {
+      if (!fontLink) {
+        fontLink = document.createElement('link');
+        fontLink.id = 'apex-webfonts-link';
+        fontLink.rel = 'stylesheet';
+        fontLink.href = desiredHref;
+        document.head.appendChild(fontLink);
+      } else if (fontLink.href !== desiredHref) {
+        fontLink.href = desiredHref;
+      }
     }
 
     let fontStyle = document.getElementById('apex-font-override');
@@ -526,6 +555,34 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         text-shadow: 0 0 10px color-mix(in srgb, var(--accent-secondary, #a855f7) 55%, transparent);
       }
 
+      /* 5. Brutalist Iron: Sharp industrial corners, crisp borders, zero blur */
+      body.style-brutalist .bg-card,
+      body.style-brutalist .bg-card-sub {
+        background-color: var(--card-bg) !important;
+        border: 1.5px solid rgba(255, 255, 255, 0.20) !important;
+        border-radius: 6px !important;
+        box-shadow: 0 3px 0 rgba(0, 0, 0, 0.75) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      body.style-brutalist .bg-input,
+      body.style-brutalist input[type="number"],
+      body.style-brutalist input[type="text"],
+      body.style-brutalist select {
+        border-radius: 4px !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+      }
+
+      /* 6. Soft Elevated: Deep layered shadows & subtle top rim highlight */
+      body.style-elevated .bg-card,
+      body.style-elevated .bg-card-sub {
+        background-color: var(--card-bg) !important;
+        border: 1px solid rgba(255, 255, 255, 0.06) !important;
+        box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.72), 0 3px 10px -2px rgba(0, 0, 0, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.10) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+
       /* Background Surface Textures */
       body.bg-radial {
         background-color: var(--bg-main) !important;
@@ -534,10 +591,28 @@ window.appActions.removeRpeMatrixSet = function(idx) {
           radial-gradient(circle at 88% 108%, color-mix(in srgb, var(--accent-secondary, #a855f7) 14%, transparent) 0%, transparent 50%) !important;
         background-attachment: fixed !important;
       }
+      body.bg-horizon {
+        background-color: var(--bg-main) !important;
+        background-image:
+          radial-gradient(ellipse 85% 42% at 50% -8%, color-mix(in srgb, var(--accent-primary, #38bdf8) 22%, transparent) 0%, transparent 70%) !important;
+        background-attachment: fixed !important;
+      }
       body.bg-dots {
         background-color: var(--bg-main) !important;
         background-image: radial-gradient(color-mix(in srgb, var(--accent-primary, #38bdf8) 18%, rgba(255, 255, 255, 0.09)) 1px, transparent 1px) !important;
         background-size: 20px 20px !important;
+      }
+      body.bg-grid {
+        background-color: var(--bg-main) !important;
+        background-image:
+          linear-gradient(to right, color-mix(in srgb, var(--accent-primary, #38bdf8) 9%, rgba(255, 255, 255, 0.04)) 1px, transparent 1px),
+          linear-gradient(to bottom, color-mix(in srgb, var(--accent-primary, #38bdf8) 9%, rgba(255, 255, 255, 0.04)) 1px, transparent 1px) !important;
+        background-size: 24px 24px !important;
+      }
+      body.bg-weave {
+        background-color: var(--bg-main) !important;
+        background-image:
+          repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 7px) !important;
       }
 
       /* Global Amber Neutralization: Converts amber highlights to clean slate & chosen accent */

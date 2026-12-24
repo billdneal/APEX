@@ -675,6 +675,29 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
       safeRender();
     },
     setBgStyle(bgKey) { state.settings.bgStyle = bgKey; persist(); window.pushToCloud(false); safeRender(); },
+    applyVibePreset(presetKey) {
+      const vibes = {
+        stealth: { label: 'Stealth OLED', theme: 'Carbon', uiStyle: 'minimal', bgStyle: 'solid', fontFamily: 'Plus Jakarta Sans', monoFontFamily: 'Geist Mono', customAccent: '#e2e8f0', secondaryAccent: '#64748b' },
+        iron: { label: 'Tactical Iron', theme: 'Oxblood', uiStyle: 'brutalist', bgStyle: 'weave', fontFamily: 'Barlow Condensed', monoFontFamily: 'Azeret Mono', customAccent: '#ef4444', secondaryAccent: '#f97316' },
+        neon: { label: 'Neon HUD', theme: 'Abyss', uiStyle: 'neon', bgStyle: 'grid', fontFamily: 'Oxanium', monoFontFamily: 'Share Tech Mono', customAccent: '#00f0ff', secondaryAccent: '#f43f5e' },
+        nordic: { label: 'Nordic Clean', theme: 'Nordic', uiStyle: 'elevated', bgStyle: 'horizon', fontFamily: 'Outfit', monoFontFamily: 'JetBrains Mono', customAccent: '#7dd3fc', secondaryAccent: '#cbd5e1' },
+        champagne: { label: 'Champagne Dark', theme: 'Espresso', uiStyle: 'glass', bgStyle: 'radial', fontFamily: 'Sora', monoFontFamily: 'IBM Plex Mono', customAccent: '#d6b25e', secondaryAccent: '#a8a29e' }
+      };
+      const v = vibes[presetKey];
+      if (!v) return;
+      state.settings.theme = v.theme;
+      state.settings.uiStyle = v.uiStyle;
+      state.settings.bgStyle = v.bgStyle;
+      state.settings.fontFamily = v.fontFamily;
+      state.settings.monoFontFamily = v.monoFontFamily;
+      state.settings.splitTypography = true;
+      state.settings.customAccent = v.customAccent;
+      state.settings.secondaryAccent = v.secondaryAccent;
+      persist();
+      window.pushToCloud(false);
+      if (typeof showToast === 'function') showToast(`Applied ${v.label} vibe`);
+      safeRender();
+    },
     toggleSplitTypography() {
       state.settings.splitTypography = !state.settings.splitTypography;
       state.settings.monoFontFamily = state.settings.splitTypography ? (state.settings.monoFontFamily && state.settings.monoFontFamily !== 'Match UI' ? state.settings.monoFontFamily : 'JetBrains Mono') : 'Match UI';

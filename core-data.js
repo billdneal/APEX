@@ -23,8 +23,8 @@
       'DUP','Pivot / Washout','Maintenance','Deload','GPP'
     ];
     
-    const availableThemes = ['Onyx', 'Graphite', 'Midnight', 'Abyss', 'Slate', 'Vapor', 'Espresso'];
-    const availableFonts = ['JetBrains Mono', 'Inter', 'Roboto', 'Geist', 'Cinzel'];
+    const availableThemes = ['Onyx', 'Carbon', 'Graphite', 'Midnight', 'Abyss', 'Slate', 'Nordic', 'Pine', 'Oxblood', 'Vapor', 'Espresso'];
+    const availableFonts = ['JetBrains Mono', 'Inter', 'Plus Jakarta Sans', 'Outfit', 'Sora', 'Barlow Condensed', 'Oxanium', 'Roboto', 'Geist', 'Cinzel'];
 
    // Neutralized Scheme Definitions
     const hypertrophySchemes = [
