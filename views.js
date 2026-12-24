@@ -835,10 +835,10 @@
                             overrideKeys: pinKeys
                           })}
                           <div class="flex flex-wrap justify-center gap-2 text-[8.5px] text-slate-400">
-                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>1 Severe</span>
-                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>2 Heavy</span>
-                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span>3 Mod</span>
-                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>4-5 Fresh</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:#f43f5e"></span>1 Severe</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:#f59e0b"></span>2 Heavy</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:#38bdf8"></span>3 Mod</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:#10b981"></span>4-5 Fresh</span>
                           </div>
                           ${selM ? `
                             <div class="bg-card-sub p-2.5 rounded-xl border border-accent/60 space-y-1.5">
