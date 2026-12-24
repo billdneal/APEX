@@ -97,9 +97,10 @@
             <button type="button" onclick="appActions.navigate('${profileTarget}', event)" title="Profile, Gym, Settings & Guide" aria-label="Profile & Settings" class="p-1.5 rounded-xl border flex justify-center items-center w-8 h-8 tactile shadow-sm shrink-0 transition ${inProfileHub ? 'bg-accent/15 border-accent/60 text-accent' : 'bg-card-sub border-sub text-slate-300 hover:text-white'}">
               ${ic('user', 'w-4 h-4' + (inProfileHub ? ' apex-ic-active' : ''))}
             </button>
-            <div class="flex items-center space-x-1.5 cursor-pointer shrink-0" onclick="appActions.navigate('calendar', event)">
+            <div class="flex items-center space-x-1.5 cursor-pointer shrink-0" onclick="appActions.navigate('calendar', event)" title="APEX PRO ${window.apexCore?.APP_VERSION || ''}">
               <span class="font-black tracking-wider text-base text-white font-mono">APEX</span>
               <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-input border border-accent-secondary text-accent-secondary font-bold">PRO</span>
+              ${window.apexCore?.APP_VERSION ? `<span class="hidden sm:inline text-[9px] font-mono text-slate-500">${window.apexCore.APP_VERSION}</span>` : ''}
             </div>
             <button type="button" onclick="appActions.navigate('blocks', event)" class="text-[10px] font-mono bg-card-sub px-2 py-1 rounded-lg border border-sub text-slate-300 truncate min-w-0 max-w-[120px] sm:max-w-[175px] tactile">
               ${currentRealTimePos.phase} (W${currentRealTimePos.week}${currentRealTimePos.block?.openEnded ? ' • ES' : '/' + currentRealTimePos.block.weeks})
