@@ -288,6 +288,7 @@
     core.programPresets.push({
       id: 'montana_hps',
       name: 'Montana Method (H/P/S)',
+      author: 'John Hanley',
       tagline: 'Hanley 2-Week Hypertrophy / Power / Strength Rotation + 7-Min Density',
       desc: 'Alternates low-fatigue Hypertrophy clusters (70–75%), crisp Power singles/doubles (80–85%), and Strength work (80–82.5%) paired with 7-minute density accessories.',
       macro: [
