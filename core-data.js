@@ -92,7 +92,8 @@
       'BBM Ascending Ladder': 'Ascending RPE Ladder',
       'RTS Ascending Triplet + Load Drop': 'Ascending Triplet + Load Drop',
       'RTS Benchmark + Density Back-Off': 'Benchmark + Density Back-Off',
-      'RTS AMRAP Calibration': 'Submaximal AMRAP Calibration'
+      'RTS AMRAP Calibration': 'Submaximal AMRAP Calibration',
+      'Montana 7-Min Density': 'Density Block'
     };
 
     function normalizeSchemeName(rawName) {
@@ -121,7 +122,7 @@
       'Straight Sets': 'Phase-calibrated sets with consistent baseline volume and autoregulated load.',
       'Double Progression': 'Add reps within the phase rep range at a fixed load until the ceiling is cleared, then increase weight by your step (lbs) and reset reps.',      'Myo-reps': '1 activation set (12-15r @ RPE 9.0) followed by short mini-sets (3-5r) on strict 15-20s rest intervals.',
       'Rest-Pause (Dogcrapp)': '1 all-out activation set followed by two 15-second rest-pause failure clusters.',
-      'Density Block': 'Target countdown block (7-10 min). Complete as many high-quality sets as possible within the timer.',
+      'Density Block': 'Timed countdown block (7-10 min @ ~65% e1RM). Log mini-clusters with 1-tap buttons to beat your previous session total (+1 rep auto-progression).',
       'Rep Goal System (Metabolic 50)': 'Target 50 total accumulated reps across as few sets as possible (1-2 RIR). Optimal for core, calves, and isolation.',
       'Reverse Pyramid': 'Heaviest set first (RPE 8.5-9.0), systematically tapering load (-10% to -15%) as rep targets expand.',
       'Tapered': 'High-intensity opener followed by higher-volume back-off capacity sets (-15% load).',

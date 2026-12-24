@@ -178,7 +178,7 @@
       eq: ['Dumbbells'],
       biases: ['Hypertrophy', 'GPP / Conditioning', 'Joint-Friendly / Low Axial'],
       format: '7-Min Timed Density (+1 Rep)',
-      scheme: 'Montana 7-Min Density',
+      scheme: 'Density Block',
       minutes: 7,
       emomChime: false,
       bottleneckEx: 'Row',
@@ -435,7 +435,7 @@
 
   function resolveSchemeFor(tier, methodology, bias, slotIdx = 0) {
     if (bias === 'GPP / Conditioning') {
-      return tier === 'Main' ? 'Density Block' : 'Montana 7-Min Density';
+      return 'Density Block';
     }
     if (bias === 'Joint-Friendly / Low Axial') {
       return tier === 'Main' ? 'Repeat to RPE Cap' : (slotIdx % 2 === 0 ? 'Double Progression' : 'Density Block');
@@ -443,7 +443,7 @@
     if (methodology === 'Montana / Hanley (H/P/S)') {
       if (tier === 'Main') return 'Montana Method (H/P/S)';
       if (tier === 'Secondary') return 'Straight Sets';
-      return 'Montana 7-Min Density';
+      return 'Density Block';
     }
     if (methodology === 'RTS Autoregulated') {
       if (tier === 'Main') return 'RTS Fatigue Percents';

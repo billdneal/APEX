@@ -774,15 +774,33 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                       ${(() => {
                         const prevTotal = Number(ex.densityPrevReps || ex.sets?.[0]?.densityPrevReps) || 0;
                         const goalTotal = Number(ex.densityGoalReps || ex.sets?.[0]?.densityGoalReps) || 35;
-                        const targetTotal = prevTotal > 0 ? prevTotal : goalTotal;
+                        const targetTotal = prevTotal > 0 ? Math.max(goalTotal, prevTotal + 1) : goalTotal;
+                        const pct = targetTotal > 0 ? Math.min(100, Math.round((liveReps / targetTotal) * 100)) : 0;
                         const beatPrev = prevTotal > 0 && liveReps > prevTotal;
                         const hitGoal = liveReps >= goalTotal;
+                        const hasDone = (ex.sets || []).some(s => s && s.done);
                         return `
-                          <div class="flex items-center justify-between pt-1.5 border-t border-blue-900/50 text-[9.5px]">
-                            <span class="text-slate-400">Block Volume: <b class="${(beatPrev || hitGoal) ? 'text-emerald-400' : 'text-white'}">${liveReps}r</b></span>
-                            <span class="${(beatPrev || hitGoal) ? 'text-emerald-400 font-bold' : 'text-accent font-semibold'}">
-                              ${beatPrev ? `✓ Beat Last (${prevTotal}r)` : (prevTotal > 0 ? `Beat Last: ${prevTotal}r • Goal: ${goalTotal}r` : `Target Goal: ${goalTotal}r`)}
-                            </span>
+                          <div class="space-y-1.5 pt-1.5 border-t border-blue-900/50">
+                            <div class="flex items-center justify-between text-[9.5px]">
+                              <span class="text-slate-400">Block Volume: <b class="${(beatPrev || hitGoal) ? 'text-emerald-400' : 'text-white'}">${liveReps}r</b> <span class="text-slate-500">/ ${targetTotal}r</span></span>
+                              <span class="${(beatPrev || hitGoal) ? 'text-emerald-400 font-bold' : 'text-accent font-semibold'}">
+                                ${beatPrev ? `✓ Beat Last (${prevTotal}r)` : (prevTotal > 0 ? `Beat Last: ${prevTotal}r • Goal: ${targetTotal}r` : `Target Goal: ${goalTotal}r`)}
+                              </span>
+                            </div>
+                            <div class="w-full h-1.5 bg-card-sub rounded-full overflow-hidden border border-sub/60">
+                              <div class="h-full bg-accent rounded-full transition-all duration-200" style="width:${pct}%"></div>
+                            </div>
+                            <div class="flex items-center gap-1 pt-0.5 flex-wrap">
+                              <span class="text-[9px] text-slate-400 uppercase font-bold mr-0.5">Quick Log:</span>
+                              ${[1, 2, 3, 4, 5, 6, 8, 10].map(r => `
+                                <button type="button" onclick="appActions.quickLogDensityCluster(${exIdx}, ${r})"
+                                  class="px-2 py-1 rounded-lg bg-card-sub hover:bg-blue-600/30 border border-sub text-[10px] font-black text-white tactile">+${r}</button>
+                              `).join('')}
+                              ${hasDone ? `
+                                <button type="button" onclick="appActions.undoDensityCluster(${exIdx})" title="Undo last cluster"
+                                  class="ml-auto px-2 py-1 rounded-lg bg-card-sub border border-sub text-[9.5px] font-bold text-slate-400 hover:text-rose-400 tactile">Undo</button>
+                              ` : ''}
+                            </div>
                           </div>
                         `;
                       })()}

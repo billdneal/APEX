@@ -721,6 +721,73 @@
       safeRender();
     },
 
+    quickLogDensityCluster(exIdx, reps) {
+      const ex = state.activeWorkout?.[exIdx];
+      const r = Math.max(1, Math.round(Number(reps) || 0));
+      if (!ex || r <= 0) return;
+      if (!Array.isArray(ex.sets)) ex.sets = [];
+      const refLoad = Number(ex.sets[0]?.actualWeight || ex.sets[0]?.targetLoad) || 0;
+      const prevRepsTotal = ex.sets.reduce((sum, s) => sum + (s && s.done ? (Number(s.actualReps) || 0) : 0), 0);
+      const openIdx = ex.sets.findIndex(s => s && !s.done);
+      if (openIdx >= 0) {
+        const s = ex.sets[openIdx];
+        s.actualWeight = Number(s.actualWeight || s.targetLoad || refLoad) || 0;
+        s.actualReps = r;
+        s.actualRpe = Number(s.actualRpe || s.targetRpe) || 8.0;
+        s.done = true;
+        s._quickCluster = true;
+      } else {
+        const setNum = ex.sets.length + 1;
+        ex.sets.push({
+          label: `Cluster ${setNum}`,
+          targetLoad: refLoad,
+          targetReps: r,
+          targetTime: 0,
+          targetRpe: 8.0,
+          actualWeight: refLoad,
+          actualReps: r,
+          actualTime: 0,
+          actualRpe: 8.0,
+          done: true,
+          lapRunning: false,
+          _quickCluster: true
+        });
+      }
+      const newRepsTotal = prevRepsTotal + r;
+      const prevBest = Number(ex.densityPrevReps || ex.sets?.[0]?.densityPrevReps) || 0;
+      const goalTotal = Number(ex.densityGoalReps || ex.sets?.[0]?.densityGoalReps) || 35;
+      triggerHaptic(25);
+      if (prevBest > 0 && prevRepsTotal <= prevBest && newRepsTotal > prevBest) {
+        playAudioBeep(1046, 0.2);
+        showToast(`Beat last Density Block (${newRepsTotal}r > ${prevBest}r)!`);
+      } else if (prevBest === 0 && prevRepsTotal < goalTotal && newRepsTotal >= goalTotal) {
+        playAudioBeep(1046, 0.2);
+        showToast(`Density Goal reached (${newRepsTotal}/${goalTotal}r)!`);
+      }
+      persist();
+      triggerCloudSync(2000);
+      safeRender();
+    },
+
+    undoDensityCluster(exIdx) {
+      const ex = state.activeWorkout?.[exIdx];
+      if (!ex || !Array.isArray(ex.sets)) return;
+      for (let i = ex.sets.length - 1; i >= 0; i--) {
+        if (ex.sets[i] && ex.sets[i].done) {
+          if (ex.sets[i]._quickCluster && ex.sets.length > 1) {
+            ex.sets.splice(i, 1);
+          } else {
+            ex.sets[i].done = false;
+          }
+          triggerHaptic(15);
+          persist();
+          triggerCloudSync(2000);
+          safeRender();
+          return;
+        }
+      }
+    },
+
     setEmomInterval(exIdx, intervalSec) {
       const ex = state.activeWorkout?.[exIdx];
       if (!ex) return;

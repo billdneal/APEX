@@ -210,12 +210,10 @@
   }
   ensureSchemeRegistered(core.strengthSchemes, 'RTS Fatigue Percents');
   ensureSchemeRegistered(core.strengthSchemes, 'Montana Method (H/P/S)');
-  ensureSchemeRegistered(core.hypertrophySchemes, 'Montana 7-Min Density');
 
   if (core.schemeDescriptions) {
     core.schemeDescriptions['RTS Fatigue Percents'] = 'Work up to a Top Set (e.g. @8.0–8.5), then drop load by your Fatigue % budget (4–9%) and repeat sets until RPE climbs back to the Top Set RPE.';
     core.schemeDescriptions['Montana Method (H/P/S)'] = 'Hanley 2-week rotation: Hypertrophy (7×5 @70% / 6×4 @75%), Power (crisp singles/doubles @80–85%), and Strength (5×3 @80% / 6×2 @82.5%) targeting optimal HNFM zones.';
-    core.schemeDescriptions['Montana 7-Min Density'] = 'Hanley 7-minute timed density block at 65% e1RM with automatic +1 total rep progression from your last logged session.';
   }
 
   const newBlueprints = {
