@@ -355,21 +355,27 @@
        </div>
       </div>
 
-      <!-- PR Ledger & App Quick Access (Retained from Drawer) -->
-      <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2.5 font-mono text-xs shadow-sm">
-       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <button type="button" onclick="appActions.navigate('prs', event)" class="w-full py-2.5 px-3 bg-input hover:bg-slate-800 border border-sub rounded-xl text-slate-200 font-bold flex items-center justify-between tactile">
-         <span class="flex items-center gap-2">${ic('trophy','w-4 h-4 text-accent')} <span>Personal Records Ledger</span></span>
-         <span class="text-[10px] text-slate-400">${(state.prLedger || []).length} PRs &rarr;</span>
-        </button>
-        <button type="button" onclick="appActions.promptInstallApp()" class="w-full py-2.5 px-3 bg-accent/15 hover:bg-accent/25 border border-accent/50 rounded-xl text-accent font-bold flex items-center justify-center gap-2 tactile">
-         ${ic('download','w-3.5 h-3.5')} <span>Install Standalone App</span>
-        </button>
-       </div>
-       <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 pt-1 border-t border-sub/60">
-        <span>APEX Engine ${window.apexCore?.APP_VERSION || ''}</span>
-        <span class="text-slate-400 truncate">${state.user ? 'Synced: ' + state.user.email : 'Offline Local Mode'}</span>
-       </div>
+      <!-- Personal Records Card -->
+      <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 font-mono text-xs shadow-sm">
+       <div class="text-[10px] text-accent font-bold uppercase tracking-wider">Personal Records</div>
+       <button type="button" onclick="appActions.navigate('prs', event)" class="w-full py-2.5 px-3 bg-input hover:bg-slate-800 border border-sub rounded-xl text-slate-200 font-bold flex items-center justify-between tactile">
+        <span class="flex items-center gap-2">${ic('trophy','w-4 h-4 text-accent')} <span>Personal Records Ledger</span></span>
+        <span class="text-[10px] text-slate-400">${(state.prLedger || []).length} PRs &rarr;</span>
+       </button>
+      </div>
+
+      <!-- Standalone App Installation Card -->
+      <div class="p-3.5 bg-card-sub rounded-2xl border border-sub space-y-2 font-mono text-xs shadow-sm">
+       <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Standalone App</div>
+       <button type="button" onclick="appActions.promptInstallApp()" class="w-full py-2.5 px-3 bg-accent/15 hover:bg-accent/25 border border-accent/50 rounded-xl text-accent font-bold flex items-center justify-center gap-2 tactile">
+        ${ic('download','w-3.5 h-3.5')} <span>Install Standalone App</span>
+       </button>
+      </div>
+
+      <!-- Unboxed System & Account Footer -->
+      <div class="px-2 pt-2 pb-1 flex flex-col items-center gap-0.5 text-[10px] font-mono text-slate-500 text-center">
+       <div>APEX Engine ${window.apexCore?.APP_VERSION || ''}</div>
+       <div class="text-slate-400 truncate max-w-full">${state.user ? 'Synced: ' + state.user.email : 'Offline Local Mode'}</div>
       </div>
      </main>
     `;
