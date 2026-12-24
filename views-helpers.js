@@ -1347,15 +1347,15 @@ function renderProfileHubBar(activeScreen) {
   const curLabel = normScreen === 'prs' ? 'PR Ledger' : (tabs.find(t => t.id === normScreen)?.label || 'Profile');
   return `
     <div class="bg-card-sub/90 border border-sub rounded-2xl p-2 space-y-2 font-mono shadow-sm">
-      <div class="flex items-center justify-between gap-2 px-1">
+      <div class="flex items-center justify-between gap-3 px-1">
         <div class="flex items-center gap-1.5 text-[10px] text-slate-400 min-w-0">
           ${ic('user', 'w-3.5 h-3.5 text-accent shrink-0')}
           <span class="uppercase tracking-wider font-bold text-slate-300">Profile</span>
           <span class="text-slate-600">›</span>
           <span class="text-accent font-bold truncate">${curLabel}</span>
-          ${window.apexCore?.APP_VERSION ? `<span class="text-[9px] text-slate-500 bg-input border border-sub/70 px-1.5 py-0.5 rounded-md shrink-0">${window.apexCore.APP_VERSION}</span>` : ''}
+          ${window.apexCore?.APP_VERSION ? `<span class="text-[9px] text-slate-500 font-normal shrink-0 ml-0.5">(${window.apexCore.APP_VERSION})</span>` : ''}
         </div>
-        <button type="button" onclick="appActions.navigate('${normScreen === 'prs' ? 'profile' : 'prs'}', event)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9.5px] font-bold tactile ${normScreen === 'prs' ? 'bg-accent/20 border-accent/50 text-accent' : 'bg-input border-sub text-slate-300 hover:text-white'}">
+        <button type="button" onclick="appActions.navigate('${normScreen === 'prs' ? 'profile' : 'prs'}', event)" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border text-[9.5px] font-bold tactile ${normScreen === 'prs' ? 'bg-accent/20 border-accent/50 text-accent' : 'bg-input border-sub text-slate-300 hover:text-white'}">
           ${ic('trophy', 'w-3 h-3')} ${normScreen === 'prs' ? '← Profile' : 'PR Ledger'}
         </button>
       </div>
