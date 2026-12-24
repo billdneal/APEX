@@ -154,22 +154,22 @@
           const mrv = Math.max(mav + 2, Math.round(baseT.mrv * calMod.factor));
           
           let statusBadge = '';
-          let barColor = 'bg-blue-500';
+          let barHex = '#475569';
           if (sets < mv) {
-            statusBadge = `<span class="text-slate-400">Below MV (${mv})</span>`;
-            barColor = 'bg-slate-600';
+            statusBadge = `<span style="color:#94a3b8">Below MV (${mv})</span>`;
+            barHex = '#475569';
           } else if (sets < mev) {
-            statusBadge = `<span class="text-amber-400 font-bold">MV &rarr; MEV</span>`;
-            barColor = 'bg-amber-500';
+            statusBadge = `<span class="font-bold" style="color:#fbbf24">MV &rarr; MEV</span>`;
+            barHex = '#d97706';
           } else if (sets <= mav) {
-            statusBadge = `<span class="text-emerald-400 font-bold">Optimal MAV</span>`;
-            barColor = 'bg-emerald-500';
+            statusBadge = `<span class="font-bold" style="color:#34d399">Optimal MAV</span>`;
+            barHex = '#10b981';
           } else if (sets <= mrv) {
-            statusBadge = `<span class="text-indigo-400 font-bold">MAV &rarr; MRV</span>`;
-            barColor = 'bg-indigo-500';
+            statusBadge = `<span class="font-bold" style="color:#818cf8">MAV &rarr; MRV</span>`;
+            barHex = '#6366f1';
           } else {
-            statusBadge = `<span class="text-red-400 font-bold animate-pulse">Over MRV (${mrv})</span>`;
-            barColor = 'bg-red-500';
+            statusBadge = `<span class="font-bold" style="color:#fb7185">Over MRV (${mrv})</span>`;
+            barHex = '#f43f5e';
           }
 
           const barMax = Math.max((mrv || 25) * 1.12, sets, 1);
@@ -181,6 +181,8 @@
           const barDomId = 'vol-bar-' + String(m).replace(/[^a-z0-9]/gi, '_').toLowerCase();
           const isFocused = state.analyticsFocusedMuscle === m;
           const sore7d = core.getRollingMuscleSoreness ? core.getRollingMuscleSoreness(7)[m] : null;
+          const soreCls = sore7d === null ? ''
+            : (sore7d <= 1.8 ? 'sem-text-danger font-bold' : (sore7d <= 2.6 ? 'sem-text-warn font-bold' : 'text-slate-400'));
           return `
             <div id="${barDomId}" class="bg-input p-2.5 rounded-2xl border ${isFocused ? 'border-accent ring-1 ring-accent shadow-md' : 'border-sub'} space-y-1.5 font-mono text-xs transition">
               <div class="flex justify-between items-center">
@@ -191,17 +193,17 @@
                 </div>
               </div>
               <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden flex border border-sub/60 relative">
-                <div class="h-full ${barColor} rounded-full transition-all duration-500" style="width: ${pctOfMrv}%"></div>
-                ${mev > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] bg-amber-300/80 pointer-events-none" style="left: ${mevTickPct}%" title="MEV: ${mev} sets"></span>` : ''}
-                ${mav > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] bg-emerald-300/85 pointer-events-none" style="left: ${mavTickPct}%" title="MAV: ${mav} sets"></span>` : ''}
-                ${mrv > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] bg-rose-400/90 pointer-events-none" style="left: ${mrvTickPct}%" title="MRV: ${mrv} sets"></span>` : ''}
+                <div class="h-full rounded-full transition-all duration-500" style="width: ${pctOfMrv}%; background-color: ${barHex};"></div>
+                ${mev > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mevTickPct}%; background-color: rgba(255,255,255,0.25);" title="MEV: ${mev} sets"></span>` : ''}
+                ${mav > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mavTickPct}%; background-color: rgba(255,255,255,0.38);" title="MAV: ${mav} sets"></span>` : ''}
+                ${mrv > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mrvTickPct}%; background-color: rgba(255,255,255,0.52);" title="MRV: ${mrv} sets"></span>` : ''}
               </div>
               <div class="flex justify-between text-[8px] text-slate-500 pt-0.5">
                 <span>MV: ${mv}</span>
                 <span>MEV: ${mev}</span>
                 <span>MAV: ${mav}</span>
                 <span>MRV: ${mrv}</span>
-                ${sore7d !== null ? `<span class="${sore7d <= 2.6 ? 'text-amber-300 font-bold' : 'text-emerald-400'}">7D Sore: ${sore7d}/5</span>` : ''}
+                ${sore7d !== null ? `<span class="${soreCls}">7D Sore: ${sore7d}/5</span>` : ''}
               </div>
             </div>
           `;
