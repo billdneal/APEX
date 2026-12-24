@@ -203,7 +203,7 @@
         return { min: Math.min(min, max), max: Math.max(min, max) };
       }
       if (typeof val === 'string') {
-        const parts = val.split(/[-тАУтАФ]/).map(s => Number(s.trim())).filter(n => !isNaN(n) && n > 0);
+        const parts = val.split(/[-–—]/).map(s => Number(s.trim())).filter(n => !isNaN(n) && n > 0);
         if (parts.length === 1) return { min: parts[0], max: parts[0] };
         if (parts.length >= 2) return { min: Math.min(parts[0], parts[1]), max: Math.max(parts[0], parts[1]) };
       }
@@ -1362,10 +1362,10 @@ function generateSetsFromBlueprint(paramsOrName, metaArg, e1rmArg, baseWorkingSe
       const rawDrop = bp.loadDropPct !== undefined ? bp.loadDropPct : ((Number(bp.fatiguedDropPct) || 0.05) * 100);
       const dropStep = rawDrop > 1 ? rawDrop : rawDrop * 100;
       const totalDropPct = Math.round(dropStep * (idx - topCount + 1));
-      label = idx < topCount ? (isGrounding ? 'ЁЯФе Grounding Top Set (@9.0)' : (topCount === 1 ? 'Top Set' : `Top Set ${idx + 1}`)) : `Back-off ${idx - topCount + 1} (-${totalDropPct}%)`;
+      label = idx < topCount ? (isGrounding ? 'Grounding Top Set (@9.0)' : (topCount === 1 ? 'Top Set' : `Top Set ${idx + 1}`)) : `Back-off ${idx - topCount + 1} (-${totalDropPct}%)`;
     } else if (bp.pattern === 'ramp') {
       const stepsFromTop = totalSets - 1 - idx;
-      label = stepsFromTop === 0 ? (isGrounding ? 'ЁЯФе Grounding Top Set' : 'Top Set (Peak)') : `Ramp Set ${idx + 1}`;
+      label = stepsFromTop === 0 ? (isGrounding ? 'Grounding Top Set' : 'Top Set (Peak)') : `Ramp Set ${idx + 1}`;
     }
     // 5. APEX Set Contract
     sets.push({
@@ -1500,7 +1500,7 @@ window.appActions.toggleSchemeRepLock = function(schemeName) {
   const nextMode = isCurrentlyLocked ? 'phase' : 'locked';
   window.appActions.updateSchemeBlueprint(schemeName, 'repLockMode', nextMode);
   if (typeof showToast === 'function') {
-    showToast(nextMode === 'locked' ? `ЁЯФТ Locked ${schemeName} reps to Blueprint` : `ЁЯФД ${schemeName} now inherits Phase Matrix reps`);
+    showToast(nextMode === 'locked' ? `Locked ${schemeName} reps to Blueprint` : `${schemeName} now inherits Phase Matrix reps`);
   }
 };
 
@@ -1706,7 +1706,7 @@ function renderCustomRpeTool() {
       <div class="flex items-center justify-between pt-1">
         <span class="text-[10px] font-mono text-slate-400">Interactive Matrix (1-50 Reps)</span>
         <button type="button" onclick="appActions.autoExtendActiveChart()" class="text-[9.5px] font-mono text-accent hover:underline">
-          тЪб Re-extrapolate to 50
+          ↻ Re-extrapolate to 50
         </button>
       </div>
 
@@ -1762,9 +1762,9 @@ function renderRpeSvgCurve(matrix) {
         ${lines}
       </svg>
       <div class="flex justify-center gap-4 text-[10px] font-mono text-slate-400 mt-1">
-        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-purple-500"></span> @10</span>
-        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-500"></span> @8</span>
-        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-teal-500"></span> @6</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:#a855f7"></span> @10</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:#3b82f6"></span> @8</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:#14b8a6"></span> @6</span>
       </div>
     </div>
   `;
