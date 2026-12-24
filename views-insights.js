@@ -45,176 +45,201 @@
         const activeTab = state.analyticsTab || 'lifts';
         const cutoffEpoch = getTimeframeCutoff(activeTf);
 
-        const everUsedVariants = getEverUsedLiftVariants();
-        if (!everUsedVariants.includes(state.analyticsSelectedLift)) {
-          state.analyticsSelectedLift = everUsedVariants[0];
+        let everUsedVariants = [];
+        let selectedVariant = state.analyticsSelectedLift || '';
+        let baseName = '';
+        let mods = [];
+        let rawLiftHistory = [];
+        let includeNonDiag = Boolean(state.analyticsIncludeNonDiag);
+        let filteredLiftHistory = [];
+        let chartLiftHistory = [];
+        let nonDiagFilteredCount = 0;
+        let liftPoints = [];
+
+        if (activeTab === 'lifts') {
+          everUsedVariants = getEverUsedLiftVariants();
+          if (!everUsedVariants.includes(state.analyticsSelectedLift)) {
+            state.analyticsSelectedLift = everUsedVariants[0];
+          }
+          selectedVariant = state.analyticsSelectedLift;
+          const parsedVar = parseVariantKey(selectedVariant);
+          baseName = parsedVar.baseName;
+          mods = parsedVar.mods;
+
+          rawLiftHistory = getLiftHistory(baseName, true, mods);
+          filteredLiftHistory = rawLiftHistory
+            .filter(h => dateKeyToEpoch(h.date) >= cutoffEpoch && ((h.rawTopE1 || h.topE1 || 0) > 0 || (h.sets || []).some(s => s && s.done)))
+            .reverse();
+
+          chartLiftHistory = filteredLiftHistory.filter(h => {
+            if (includeNonDiag) return (h.rawTopE1 || h.topE1 || 0) > 0;
+            const isDiag = (h.isDiagnosticE1 !== undefined) ? h.isDiagnosticE1 : (h.topE1 > 0);
+            const val = (h.diagnosticE1 !== undefined) ? h.diagnosticE1 : h.topE1;
+            return isDiag && val > 0;
+          });
+
+          nonDiagFilteredCount = filteredLiftHistory.filter(h => h.isDiagnosticE1 === false && (h.rawTopE1 || h.topE1 || 0) > 0).length;
+
+          liftPoints = chartLiftHistory.map(h => {
+            const parts = (h.date || '').split('-');
+            const label = parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : h.date;
+            const val = includeNonDiag ? (h.rawTopE1 || h.topE1) : ((h.diagnosticE1 !== undefined) ? h.diagnosticE1 : h.topE1);
+            return { date: h.date, label, val };
+          });
         }
-        const selectedVariant = state.analyticsSelectedLift;
-        const { baseName, mods } = parseVariantKey(selectedVariant);
-
-        const rawLiftHistory = getLiftHistory(baseName, true, mods);
-        const includeNonDiag = Boolean(state.analyticsIncludeNonDiag);
-        const filteredLiftHistory = rawLiftHistory
-          .filter(h => dateKeyToEpoch(h.date) >= cutoffEpoch && ((h.rawTopE1 || h.topE1 || 0) > 0 || (h.sets || []).some(s => s && s.done)))
-          .reverse();
-
-        const chartLiftHistory = filteredLiftHistory.filter(h => {
-          if (includeNonDiag) return (h.rawTopE1 || h.topE1 || 0) > 0;
-          const isDiag = (h.isDiagnosticE1 !== undefined) ? h.isDiagnosticE1 : (h.topE1 > 0);
-          const val = (h.diagnosticE1 !== undefined) ? h.diagnosticE1 : h.topE1;
-          return isDiag && val > 0;
-        });
-
-        const nonDiagFilteredCount = filteredLiftHistory.filter(h => h.isDiagnosticE1 === false && (h.rawTopE1 || h.topE1 || 0) > 0).length;
-
-        const liftPoints = chartLiftHistory.map(h => {
-          const parts = (h.date || '').split('-');
-          const label = parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : h.date;
-          const val = includeNonDiag ? (h.rawTopE1 || h.topE1) : ((h.diagnosticE1 !== undefined) ? h.diagnosticE1 : h.topE1);
-          return { date: h.date, label, val };
-        });
-
-        const allBwDates = Object.keys(state.dayLogs || {})
-          .filter(k => state.dayLogs[k]?.weight && dateKeyToEpoch(k) >= cutoffEpoch)
-          .sort();
 
         const bwRecords = [];
-        let prevWeight = null;
-        allBwDates.forEach((dKey) => {
-          const w = Number(state.dayLogs[dKey].weight);
-          if (isNaN(w) || w <= 0) return;
-          const parts = dKey.split('-');
-          const epoch = dateKeyToEpoch(dKey);
-          
-          const windowWeights = allBwDates
-            .filter(k => {
-              const e = dateKeyToEpoch(k);
-              return e <= epoch && e >= (epoch - (6 * 86400000));
-            })
-            .map(k => Number(state.dayLogs[k].weight))
-            .filter(v => !isNaN(v) && v > 0);
-          
-          const rollingAvg = windowWeights.length 
-            ? Math.round((windowWeights.reduce((a, b) => a + b, 0) / windowWeights.length) * 10) / 10 
-            : w;
+        if (activeTab === 'bodyweight') {
+          const allBwDates = Object.keys(state.dayLogs || {})
+            .filter(k => state.dayLogs[k]?.weight && dateKeyToEpoch(k) >= cutoffEpoch)
+            .sort();
 
-          const delta = prevWeight !== null ? Math.round((w - prevWeight) * 10) / 10 : 0.0;
-          prevWeight = w;
+          let prevWeight = null;
+          allBwDates.forEach((dKey) => {
+            const w = Number(state.dayLogs[dKey].weight);
+            if (isNaN(w) || w <= 0) return;
+            const parts = dKey.split('-');
+            const epoch = dateKeyToEpoch(dKey);
+            
+            const windowWeights = allBwDates
+              .filter(k => {
+                const e = dateKeyToEpoch(k);
+                return e <= epoch && e >= (epoch - (6 * 86400000));
+              })
+              .map(k => Number(state.dayLogs[k].weight))
+              .filter(v => !isNaN(v) && v > 0);
+            
+            const rollingAvg = windowWeights.length 
+              ? Math.round((windowWeights.reduce((a, b) => a + b, 0) / windowWeights.length) * 10) / 10 
+              : w;
 
-          bwRecords.push({
-            date: dKey,
-            label: parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dKey,
-            val: w,
-            delta: delta,
-            rollingAvg: rollingAvg
+            const delta = prevWeight !== null ? Math.round((w - prevWeight) * 10) / 10 : 0.0;
+            prevWeight = w;
+
+            bwRecords.push({
+              date: dKey,
+              label: parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dKey,
+              val: w,
+              delta: delta,
+              rollingAvg: rollingAvg
+            });
           });
-        });
+        }
 
-        const allWorkoutDates = Object.keys(state.dayLogs || {})
-          .filter(k => state.dayLogs[k]?.workout?.done && dateKeyToEpoch(k) >= cutoffEpoch)
-          .sort();
+        let fatigueRecords = [];
+        if (activeTab === 'fatigue') {
+          const allWorkoutDates = Object.keys(state.dayLogs || {})
+            .filter(k => state.dayLogs[k]?.workout?.done && dateKeyToEpoch(k) >= cutoffEpoch)
+            .sort();
 
-        const fatigueRecords = allWorkoutDates.map(dKey => {
-          const w = state.dayLogs[dKey].workout;
-          const dur = Number(w.dur) || 45;
-          const srpeNum = roundRpe(w.srpe || 7.5);
-          const au = Math.round(dur * srpeNum);
-          const ready = state.dayLogs[dKey]?.recovery?.score || 75;
-          const parts = dKey.split('-');
-          return {
-            date: dKey,
-            label: parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dKey,
-            val: au,
-            dur: dur,
-            srpe: srpeNum,
-            ready: ready
-          };
-        });
+          fatigueRecords = allWorkoutDates.map(dKey => {
+            const w = state.dayLogs[dKey].workout;
+            const dur = Number(w.dur) || 45;
+            const srpeNum = roundRpe(w.srpe || 7.5);
+            const au = Math.round(dur * srpeNum);
+            const ready = state.dayLogs[dKey]?.recovery?.score || 75;
+            const parts = dKey.split('-');
+            return {
+              date: dKey,
+              label: parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dKey,
+              val: au,
+              dur: dur,
+              srpe: srpeNum,
+              ready: ready
+            };
+          });
+        }
 
-        const curCalBounds = getCalendarWeekBounds(0);
-        const prevCalBounds = getCalendarWeekBounds(-1);
-        const twoWksBounds = getCalendarWeekBounds(-2);
+        let curCalBounds = null, prevCalBounds = null, twoWksBounds = null;
+        let activeVolumeMode = state.analyticsVolumeMicrocycle || 'cur_cal_week';
+        let activeVolumeWeighting = state.analyticsVolumeWeighting || 'raw';
+        let volScores = {};
+        let lifterType = state.profile?.lifterType || 'Natural';
+        let thresholds = landmarkThresholds[lifterType] || landmarkThresholds.Natural || {};
+        let calMod = { factor: 1.0, state: 'Maintenance', label: 'Maintenance Baseline', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/50', bwVelocity: 0 };
+        let volumeBarsHtml = '';
 
-        const activeVolumeMode = state.analyticsVolumeMicrocycle || 'cur_cal_week';
-        const activeVolumeWeighting = state.analyticsVolumeWeighting || 'raw';
-        const volScores = getCalendarMicrocycleVolume(activeVolumeMode, activeVolumeWeighting);
-
-        const lifterType = state.profile?.lifterType || 'Natural';
-        const thresholds = landmarkThresholds[lifterType] || landmarkThresholds.Natural || {};
-        const calMod = core.getCalorieAwareVolumeMultiplier
-          ? core.getCalorieAwareVolumeMultiplier()
-          : { factor: 1.0, state: 'Maintenance', label: 'Maintenance Baseline', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/50', bwVelocity: 0 };
-
-        const volumeBarsHtml = [...(muscleGroupTaxonomy || [])].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })).map(m => {
-          const sets = Math.round((volScores[m] || 0) * 10) / 10;
-          const baseT = thresholds[m] || { mv: 4, mev: 8, mav: 16, mrv: 22 };
-          const mv = baseT.mv;
-          const mev = baseT.mev;
-          const mav = Math.max(mev + 2, Math.round(baseT.mav * calMod.factor));
-          const mrv = Math.max(mav + 2, Math.round(baseT.mrv * calMod.factor));
-          
-          let statusBadge = '';
-          let barHex = '#475569';
-          if (sets < mv) {
-            statusBadge = `<span style="color:#94a3b8">Below MV (${mv})</span>`;
-            barHex = '#475569';
-          } else if (sets < mev) {
-            statusBadge = `<span class="font-bold" style="color:#fbbf24">MV &rarr; MEV</span>`;
-            barHex = '#d97706';
-          } else if (sets <= mav) {
-            statusBadge = `<span class="font-bold" style="color:#34d399">Optimal MAV</span>`;
-            barHex = '#10b981';
-          } else if (sets <= mrv) {
-            statusBadge = `<span class="font-bold" style="color:#818cf8">MAV &rarr; MRV</span>`;
-            barHex = '#6366f1';
-          } else {
-            statusBadge = `<span class="font-bold" style="color:#fb7185">Over MRV (${mrv})</span>`;
-            barHex = '#f43f5e';
+        if (activeTab === 'volume') {
+          curCalBounds = getCalendarWeekBounds(0);
+          prevCalBounds = getCalendarWeekBounds(-1);
+          twoWksBounds = getCalendarWeekBounds(-2);
+          volScores = getCalendarMicrocycleVolume(activeVolumeMode, activeVolumeWeighting);
+          if (core.getCalorieAwareVolumeMultiplier) {
+            calMod = core.getCalorieAwareVolumeMultiplier();
           }
+          const rollingSoreness7d = core.getRollingMuscleSoreness ? core.getRollingMuscleSoreness(7) : {};
 
-          const barMax = Math.max((mrv || 25) * 1.12, sets, 1);
-          const pctOfMrv = Math.min(100, Math.round((sets / barMax) * 100));
-          const mevTickPct = Math.min(98, Math.round((mev / barMax) * 100));
-          const mavTickPct = Math.min(98, Math.round((mav / barMax) * 100));
-          const mrvTickPct = Math.min(98, Math.round((mrv / barMax) * 100));
+          volumeBarsHtml = [...(muscleGroupTaxonomy || [])].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })).map(m => {
+            const sets = Math.round((volScores[m] || 0) * 10) / 10;
+            const baseT = thresholds[m] || { mv: 4, mev: 8, mav: 16, mrv: 22 };
+            const mv = baseT.mv;
+            const mev = baseT.mev;
+            const mav = Math.max(mev + 2, Math.round(baseT.mav * calMod.factor));
+            const mrv = Math.max(mav + 2, Math.round(baseT.mrv * calMod.factor));
+            
+            let statusBadge = '';
+            let barHex = '#475569';
+            if (sets < mv) {
+              statusBadge = `<span style="color:#94a3b8">Below MV (${mv})</span>`;
+              barHex = '#475569';
+            } else if (sets < mev) {
+              statusBadge = `<span class="font-bold" style="color:#fbbf24">MV &rarr; MEV</span>`;
+              barHex = '#d97706';
+            } else if (sets <= mav) {
+              statusBadge = `<span class="font-bold" style="color:#34d399">Optimal MAV</span>`;
+              barHex = '#10b981';
+            } else if (sets <= mrv) {
+              statusBadge = `<span class="font-bold" style="color:#818cf8">MAV &rarr; MRV</span>`;
+              barHex = '#6366f1';
+            } else {
+              statusBadge = `<span class="font-bold" style="color:#fb7185">Over MRV (${mrv})</span>`;
+              barHex = '#f43f5e';
+            }
 
-          const barDomId = 'vol-bar-' + String(m).replace(/[^a-z0-9]/gi, '_').toLowerCase();
-          const isFocused = state.analyticsFocusedMuscle === m;
-          const sore7d = core.getRollingMuscleSoreness ? core.getRollingMuscleSoreness(7)[m] : null;
-          const soreCls = sore7d === null ? ''
-            : (sore7d <= 1.8 ? 'sem-text-danger font-bold' : (sore7d <= 2.6 ? 'sem-text-warn font-bold' : 'text-slate-400'));
-          return `
-            <div id="${barDomId}" class="bg-input p-2.5 rounded-2xl border ${isFocused ? 'border-accent ring-1 ring-accent shadow-md' : 'border-sub'} space-y-1.5 font-mono text-xs transition">
-              <div class="flex justify-between items-center">
-                <span class="font-bold text-white">${m}</span>
-                <div class="text-[10px] space-x-2">
-                  <span class="text-slate-300 font-bold text-xs">${sets} <span class="text-[9px] text-slate-500 font-normal">sets</span></span>
-                  ${statusBadge}
+            const barMax = Math.max((mrv || 25) * 1.12, sets, 1);
+            const pctOfMrv = Math.min(100, Math.round((sets / barMax) * 100));
+            const mevTickPct = Math.min(98, Math.round((mev / barMax) * 100));
+            const mavTickPct = Math.min(98, Math.round((mav / barMax) * 100));
+            const mrvTickPct = Math.min(98, Math.round((mrv / barMax) * 100));
+
+            const barDomId = 'vol-bar-' + String(m).replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            const isFocused = state.analyticsFocusedMuscle === m;
+            const sore7d = rollingSoreness7d[m] !== undefined ? rollingSoreness7d[m] : null;
+            const soreCls = sore7d === null ? ''
+              : (sore7d <= 1.8 ? 'sem-text-danger font-bold' : (sore7d <= 2.6 ? 'sem-text-warn font-bold' : 'text-slate-400'));
+            return `
+              <div id="${barDomId}" class="bg-input p-2.5 rounded-2xl border ${isFocused ? 'border-accent ring-1 ring-accent shadow-md' : 'border-sub'} space-y-1.5 font-mono text-xs transition">
+                <div class="flex justify-between items-center">
+                  <span class="font-bold text-white">${m}</span>
+                  <div class="text-[10px] space-x-2">
+                    <span class="text-slate-300 font-bold text-xs">${sets} <span class="text-[9px] text-slate-500 font-normal">sets</span></span>
+                    ${statusBadge}
+                  </div>
+                </div>
+                <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden flex border border-sub/60 relative">
+                  <div class="h-full rounded-full transition-all duration-500" style="width: ${pctOfMrv}%; background-color: ${barHex};"></div>
+                  ${mev > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mevTickPct}%; background-color: rgba(255,255,255,0.25);" title="MEV: ${mev} sets"></span>` : ''}
+                  ${mav > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mavTickPct}%; background-color: rgba(255,255,255,0.38);" title="MAV: ${mav} sets"></span>` : ''}
+                  ${mrv > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mrvTickPct}%; background-color: rgba(255,255,255,0.52);" title="MRV: ${mrv} sets"></span>` : ''}
+                </div>
+                <div class="flex justify-between text-[8px] text-slate-500 pt-0.5">
+                  <span>MV: ${mv}</span>
+                  <span>MEV: ${mev}</span>
+                  <span>MAV: ${mav}</span>
+                  <span>MRV: ${mrv}</span>
+                  ${sore7d !== null ? `<span class="${soreCls}">7D Sore: ${sore7d}/5</span>` : ''}
                 </div>
               </div>
-              <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden flex border border-sub/60 relative">
-                <div class="h-full rounded-full transition-all duration-500" style="width: ${pctOfMrv}%; background-color: ${barHex};"></div>
-                ${mev > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mevTickPct}%; background-color: rgba(255,255,255,0.25);" title="MEV: ${mev} sets"></span>` : ''}
-                ${mav > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mavTickPct}%; background-color: rgba(255,255,255,0.38);" title="MAV: ${mav} sets"></span>` : ''}
-                ${mrv > 0 ? `<span class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none" style="left: ${mrvTickPct}%; background-color: rgba(255,255,255,0.52);" title="MRV: ${mrv} sets"></span>` : ''}
-              </div>
-              <div class="flex justify-between text-[8px] text-slate-500 pt-0.5">
-                <span>MV: ${mv}</span>
-                <span>MEV: ${mev}</span>
-                <span>MAV: ${mav}</span>
-                <span>MRV: ${mrv}</span>
-                ${sore7d !== null ? `<span class="${soreCls}">7D Sore: ${sore7d}/5</span>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
+            `;
+          }).join('');
+        }
 
         const cWeight = state.analyticsCalcWeight || 315;
         const cReps = state.analyticsCalcReps || 5;
-        const brzycki = calculate1RmEquivalent(cWeight, cReps, 'brzycki');
-        const epley = calculate1RmEquivalent(cWeight, cReps, 'epley');
-        const wathan = calculate1RmEquivalent(cWeight, cReps, 'wathan');
-        const lombardi = calculate1RmEquivalent(cWeight, cReps, 'lombardi');
+        const brzycki = activeTab === 'lifts' ? calculate1RmEquivalent(cWeight, cReps, 'brzycki') : 0;
+        const epley = activeTab === 'lifts' ? calculate1RmEquivalent(cWeight, cReps, 'epley') : 0;
+        const wathan = activeTab === 'lifts' ? calculate1RmEquivalent(cWeight, cReps, 'wathan') : 0;
+        const lombardi = activeTab === 'lifts' ? calculate1RmEquivalent(cWeight, cReps, 'lombardi') : 0;
         const apexCalc = calculate1RmEquivalent(cWeight, cReps, 'apex');
         const activeFormula = state.settings?.oneRmFormula || 'apex';
 

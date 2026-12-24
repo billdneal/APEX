@@ -432,6 +432,19 @@
       const core = window.apexCore || {};
       const dayLogs = state.dayLogs || {};
       const dates = Object.keys(dayLogs).sort();
+      let doneCount = 0;
+      let lastDoneKey = '';
+      for (let i = 0; i < dates.length; i++) {
+        const k = dates[i];
+        if (dayLogs[k]?.workout?.done) {
+          doneCount++;
+          lastDoneKey = k;
+        }
+      }
+      const cacheKey = `${dates.length}|${doneCount}|${lastDoneKey}|${Object.keys(state.e1rms || {}).length}`;
+      if (renderWhatWorksFingerprint._cacheKey === cacheKey && typeof renderWhatWorksFingerprint._cacheHtml === 'string') {
+        return renderWhatWorksFingerprint._cacheHtml;
+      }
 
       const lastE1ByVariant = {};
       const schemeStats = {};
@@ -520,7 +533,7 @@
         .filter(x => x.n >= 2)
         .sort((a, b) => b.avgPct - a.avgPct);
 
-      return `
+      const outHtml = `
         <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 text-xs font-mono shadow-xl">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sub pb-2">
             <div>
@@ -566,6 +579,9 @@
           ` : ''}
         </div>
       `;
+      renderWhatWorksFingerprint._cacheKey = cacheKey;
+      renderWhatWorksFingerprint._cacheHtml = outHtml;
+      return outHtml;
     } catch (err) {
       console.error('renderWhatWorksFingerprint error:', err);
       return '';

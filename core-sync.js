@@ -765,11 +765,26 @@
   }
 
   function analyzePersonalRpeCalibration() {
+    const dlKeys = Object.keys(state.dayLogs || {});
+    let doneCount = 0;
+    let lastDoneKey = '';
+    for (let i = 0; i < dlKeys.length; i++) {
+      const k = dlKeys[i];
+      if (state.dayLogs[k]?.workout?.done) {
+        doneCount++;
+        if (k > lastDoneKey) lastDoneKey = k;
+      }
+    }
+    const cacheKey = `${dlKeys.length}|${doneCount}|${lastDoneKey}|${state.activeRpeProfileId || 'default'}|${Object.keys(state.e1rms || {}).length}`;
+    if (analyzePersonalRpeCalibration._cacheKey === cacheKey && analyzePersonalRpeCalibration._cacheVal) {
+      return analyzePersonalRpeCalibration._cacheVal;
+    }
+
     const liftSamples = {};
     let totalSamples = 0;
     let weightedDeltaSum = 0;
 
-    Object.keys(state.dayLogs || {}).forEach(dKey => {
+    dlKeys.forEach(dKey => {
       const exs = state.dayLogs[dKey]?.workout?.exercises;
       if (!Array.isArray(exs)) return;
       exs.forEach(exObj => {
@@ -838,7 +853,7 @@
       .sort((a, b) => b.count - a.count)
       .slice(0, 6);
 
-    return {
+    const result = {
       ready: totalSamples >= 5,
       totalSamples,
       meanDelta,
@@ -848,6 +863,9 @@
       slopeFactor,
       perLift
     };
+    analyzePersonalRpeCalibration._cacheKey = cacheKey;
+    analyzePersonalRpeCalibration._cacheVal = result;
+    return result;
   }
 
   function getReferencedVariantSigSet() {

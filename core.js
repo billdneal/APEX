@@ -1770,40 +1770,65 @@ function renderRpeSvgCurve(matrix) {
   `;
 }
 
+if (window.appActions) {
+  window.appActions.setRpeMatrixRange = function(range) {
+    state.rpeMatrixRange = range;
+    if (typeof window.render === 'function') window.render();
+  };
+}
+
 function renderRpeMatrixTable(profile) {
   const matrix = profile.matrix;
-  const repsList = Object.keys(matrix).map(Number).sort((a,b) => a - b);
+  const allReps = Object.keys(matrix).map(Number).sort((a,b) => a - b);
+  const activeRange = state.rpeMatrixRange || '1-15';
+  const ranges = [
+    { id: '1-15', label: '1–15', min: 1, max: 15 },
+    { id: '16-30', label: '16–30', min: 16, max: 30 },
+    { id: '31-50', label: '31–50', min: 31, max: 50 },
+    { id: 'all', label: 'All (50)', min: 1, max: 999 }
+  ];
+  const selRange = ranges.find(r => r.id === activeRange) || ranges[0];
+  const repsList = allReps.filter(r => r >= selRange.min && r <= selRange.max);
 
   return `
-    <div class="overflow-x-auto border border-sub/70 rounded-xl bg-card-sub/40 shadow-inner max-h-[380px] scrollbar-thin">
-      <table class="w-full border-collapse font-mono text-[11px] text-center whitespace-nowrap">
-        <thead class="sticky top-0 bg-[#121820] z-10 border-b border-sub/80 text-slate-400">
-          <tr>
-            <th class="p-2 sticky left-0 bg-[#121820] border-r border-sub/60 text-slate-300 font-bold z-20">Reps</th>
-            ${RPE_COLS.map(rpe => `<th class="p-2 px-3 font-semibold">${rpe}</th>`).join('')}
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-sub/40 text-slate-200">
-          ${repsList.map(rep => `
-            <tr class="hover:bg-card/40">
-              <td class="p-1.5 font-bold sticky left-0 bg-[#151c24] border-r border-sub/60 text-slate-400 z-10">${rep}</td>${RPE_COLS.map(rpe => {
-                const val = matrix[rep]?.[rpe] !== undefined ? matrix[rep][rpe].toFixed(1) : '';
-                return `
-                  <td class="p-1">
-                    <input 
-                      type="number" 
-                      step="0.1" 
-                      value="${val}" 
-                      onchange="appActions.updateRpeCell(${rep}, ${rpe}, this.value)"
-                      class="w-14 bg-input/70 border border-sub/40 rounded px-1 py-0.5 text-center text-[10.5px] font-mono focus:border-accent focus:bg-input focus:outline-none"
-                    />
-                  </td>
-                `;
-              }).join('')}
+    <div class="space-y-2">
+      <div class="grid grid-cols-4 gap-1 p-0.5 bg-input rounded-xl border border-sub/70 font-mono text-[10px]">
+        ${ranges.map(r => `
+          <button type="button" onclick="appActions.setRpeMatrixRange('${r.id}')" class="py-1 rounded-lg font-bold transition tactile ${selRange.id === r.id ? 'bg-accent text-black shadow-sm' : 'text-slate-400 hover:text-white'}">
+            ${r.label}
+          </button>
+        `).join('')}
+      </div>
+      <div class="overflow-x-auto border border-sub/70 rounded-xl bg-card-sub/40 shadow-inner max-h-[380px] scrollbar-thin">
+        <table class="w-full border-collapse font-mono text-[11px] text-center whitespace-nowrap">
+          <thead class="sticky top-0 bg-[#121820] z-10 border-b border-sub/80 text-slate-400">
+            <tr>
+              <th class="p-2 sticky left-0 bg-[#121820] border-r border-sub/60 text-slate-300 font-bold z-20">Reps</th>
+              ${RPE_COLS.map(rpe => `<th class="p-2 px-3 font-semibold">${rpe}</th>`).join('')}
             </tr>
-          `).join('')}
-        </tbody>
-      </table>
+          </thead>
+          <tbody class="divide-y divide-sub/40 text-slate-200">
+            ${repsList.map(rep => `
+              <tr class="hover:bg-card/40">
+                <td class="p-1.5 font-bold sticky left-0 bg-[#151c24] border-r border-sub/60 text-slate-400 z-10">${rep}</td>${RPE_COLS.map(rpe => {
+                  const val = matrix[rep]?.[rpe] !== undefined ? matrix[rep][rpe].toFixed(1) : '';
+                  return `
+                    <td class="p-1">
+                      <input 
+                        type="number" 
+                        step="0.1" 
+                        value="${val}" 
+                        onchange="appActions.updateRpeCell(${rep}, ${rpe}, this.value)"
+                        class="w-14 bg-input/70 border border-sub/40 rounded px-1 py-0.5 text-center text-[10.5px] font-mono focus:border-accent focus:bg-input focus:outline-none"
+                      />
+                    </td>
+                  `;
+                }).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
     </div>
   `;
 }

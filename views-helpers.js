@@ -278,6 +278,19 @@ window.appActions.removeRpeMatrixSet = function(idx) {
     const activeTheme = (state.settings?.theme || 'Midnight').toLowerCase();
     const activeStyle = state.settings?.uiStyle || 'glass';
     const activeBg = state.settings?.bgStyle || 'solid';
+    const themeSig = [
+      activeTheme, activeStyle, activeBg,
+      state.settings?.fontFamily || 'JetBrains Mono',
+      state.settings?.monoFontFamily || '',
+      state.settings?.splitTypography ? '1' : '0',
+      state.settings?.uiScale || 'm',
+      state.settings?.customAccent || '#38bdf8',
+      state.settings?.secondaryAccent || '#a855f7'
+    ].join('|');
+    if (applyGlobalThemeAndFont._lastSig === themeSig && document.getElementById('apex-font-override') && document.getElementById('apex-style-override')) {
+      return;
+    }
+    applyGlobalThemeAndFont._lastSig = themeSig;
     document.body.className = `theme-${activeTheme} style-${activeStyle} bg-${activeBg}`;
     
     const themeColors = {
@@ -363,7 +376,8 @@ window.appActions.removeRpeMatrixSet = function(idx) {
       styleOverride.id = 'apex-style-override';
       document.head.appendChild(styleOverride);
     }
-    styleOverride.textContent = `
+    if (!styleOverride.textContent) {
+      styleOverride.textContent = `
       /* Spring micro-physics & Native-Feel Motion */
       .tactile {
         transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.12s ease !important;
@@ -539,6 +553,7 @@ window.appActions.removeRpeMatrixSet = function(idx) {
         border-color: rgba(255, 255, 255, 0.08) !important;
       }
     `;
+    }
 
     const scaleMap = { xs: '13px', s: '14.5px', m: '16px', l: '18px' };
     const activeScale = scaleMap[state.settings?.uiScale] || '16px';
