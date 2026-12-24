@@ -490,6 +490,8 @@
                 `;
               })()}
 
+              ${typeof window.renderBlockGhostOverlay === 'function' ? window.renderBlockGhostOverlay(selectedVariant, rawLiftHistory) : ''}
+
               <!-- Interactive 1RM Prediction Engine Section -->
               <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl w-full">
                 <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
@@ -625,6 +627,7 @@
             ` : ''}
 
             ${activeTab === 'fatigue' ? `
+              ${typeof window.renderWholeSystemFatigueRadar === 'function' ? window.renderWholeSystemFatigueRadar() : ''}
               ${(() => {
                 const acwr = core.computeAcwrMetrics ? core.computeAcwrMetrics() : null;
                 if (!acwr) return '';
@@ -814,6 +817,7 @@
             ` : ''}
           ${activeTab === 'tools' ? `
             <div class="space-y-4 font-mono">
+              ${typeof window.renderWhatWorksFingerprint === 'function' ? window.renderWhatWorksFingerprint() : ''}
               ${(() => {
                 const cal = core.analyzePersonalRpeCalibration ? core.analyzePersonalRpeCalibration() : null;
                 if (!cal) return '';

@@ -899,6 +899,7 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                   </button>
                 </div>
               ` : ''}
+              ${typeof window.renderCascadeBanner === 'function' ? window.renderCascadeBanner(exIdx) : ''}
                     <div class="space-y-1">
                   ${setRows}
                 </div>

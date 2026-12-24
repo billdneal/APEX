@@ -753,6 +753,8 @@
                 </button>
               </div>
 
+              ${typeof window.renderSessionRescueBar === 'function' ? window.renderSessionRescueBar() : ''}
+
               <div class="space-y-2.5">
                 ${(state.stagedSlots && state.stagedSlots.length > 0) ? slotsHtml : `
                   <div class="p-6 bg-card-sub/70 rounded-2xl border border-dashed border-sub text-center space-y-2.5 font-mono">

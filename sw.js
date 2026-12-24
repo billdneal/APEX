@@ -25,7 +25,8 @@ const APP_SHELL = [
   './views.js',
   './rts-hanley.js',
   './plan-generator.js',
-  './bp-vitals.js'
+  './bp-vitals.js',
+  './apex-intelligence.js'
 ];
 
 const CACHEABLE_CDN_HOSTS = new Set([
