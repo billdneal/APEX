@@ -51,7 +51,10 @@
       'Repeat to RPE Cap',
       'EMOM / E2MOM Interval',
       '3DMJ Compound Wave',
-      'DDS Rep-Drop Cluster'
+      'DDS Rep-Drop Cluster',
+      '5/3/1 Boring But Big (BBB)',
+      'Classic Juggernaut Wave',
+      'Meadows Ramp + Intensifier'
     ];
 
     const strengthSchemes = [
@@ -78,7 +81,9 @@
       'Kizen Auto-AMRAP (5s)',
       'SBS Reps-to-Failure (RTF)',
       'Sheiko Technical Pyramid',
-      'Calgary Hybrid Dual-Wave'
+      'Calgary Hybrid Dual-Wave',
+      '5/3/1 + FSL (First Set Last)',
+      '5/3/1 5s PRO + SSL (Second Set Last)'
     ];
 
     // Backward-Compatibility Aliases
@@ -158,7 +163,12 @@
       'Kizen Auto-AMRAP (5s)': 'Straight sets of 5 (70% -> 80% across weeks) capped by a 5+ AMRAP set that autoregulates next week (+2.5% / Hold / -2.5%).',
       'SBS Reps-to-Failure (RTF)': '4 submaximal straight sets + 1 final AMRAP set; beating the rep-out target bumps Training Max +0.5% per extra rep.',
       'Sheiko Technical Pyramid': 'Low-RPE up-and-down technical pyramid (50% -> 80% -> 70%) prioritizing crisp bar speed and zero grinding.',
-      'Calgary Hybrid Dual-Wave': 'Pairs heavy fixed-% strength sets (3x3 @76% -> 5x2 @82%) with lighter % back-offs (2x5 @65%) in the same slot.'
+      'Calgary Hybrid Dual-Wave': 'Pairs heavy fixed-% strength sets (3x3 @76% -> 5x2 @82%) with lighter % back-offs (2x5 @65%) in the same slot.',
+      '5/3/1 + FSL (First Set Last)': 'Wendler 3-week submaximal wave off a 90% Training Max (W1: 65/75/85% x 5/5/5+, W2: 70/80/90% x 3/3/3+, W3: 75/85/95% x 5/3/1+) followed by 3–5x5 First Set Last back-offs at Set 1 weight.',
+      '5/3/1 5s PRO + SSL (Second Set Last)': 'Wendler modern Leader template: 5 crisp submaximal reps on every 5/3/1 wave set (no AMRAP grind) followed by 3–5x5 heavier back-offs at Set 2 weight (75% / 80% / 85% of 90% TM).',
+      '5/3/1 Boring But Big (BBB)': 'Classic 5/3/1 main wave (90% TM) paired with 5x10 supplemental hypertrophy sets at 50–60% TM to build high-volume muscle mass alongside steady strength.',
+      'Classic Juggernaut Wave': 'Chad Wesley Smith 3-week high-rep wave: W1 5x10 @60% -> W2 3x10 @67.5% -> W3 Ramp + 10+ AMRAP @75% (shifts to 8s/5s in heavier blocks).',
+      'Meadows Ramp + Intensifier': 'John Meadows Mountain Dog protocol: progressive ~10% feeder ramp (@6.0 -> @7.0 -> @8.0) into 1 hard top set (@9.5) followed by 1 stripped intensifier drop/stretch set (-20% @10.0).'
     };
 
     // Default Dual-Bound Rep Range Matrix (Low/High Bookends)
@@ -221,7 +231,12 @@
       'Kizen Auto-AMRAP (5s)': { targetLoadPct: 72.5, setsCount: 4, reps: 5, targetRpe: 8.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
       'SBS Reps-to-Failure (RTF)': { targetLoadPct: 75, setsCount: 5, reps: 5, targetRpe: 8.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
       'Sheiko Technical Pyramid': { targetLoadPct: 80, setsCount: 8, reps: [5, 4, 3, 3, 2, 2, 3, 3], targetRpe: 7.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
-      'Calgary Hybrid Dual-Wave': { targetLoadPct: 76, setsCount: 5, reps: [3, 3, 3, 5, 5], targetRpe: 7.5, enableRpeProgression: false, minReps: 0, maxReps: 0 }
+      'Calgary Hybrid Dual-Wave': { targetLoadPct: 76, setsCount: 5, reps: [3, 3, 3, 5, 5], targetRpe: 7.5, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      '5/3/1 + FSL (First Set Last)': { targetLoadPct: 90, backoffSets: 3, targetRpe: 8.5, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      '5/3/1 5s PRO + SSL (Second Set Last)': { targetLoadPct: 90, backoffSets: 3, targetRpe: 7.5, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      '5/3/1 Boring But Big (BBB)': { targetLoadPct: 90, backoffLoadPct: 55, backoffSets: 5, targetRpe: 8.0, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'Classic Juggernaut Wave': { basePct: 60, setsCount: 5, reps: 10, targetRpe: 7.5, enableRpeProgression: false, minReps: 0, maxReps: 0 },
+      'Meadows Ramp + Intensifier': { topRpe: 9.5, rampStepPct: 10, dropPct: 20, setsCount: 5, enableRpeProgression: false, minReps: 8, maxReps: 10 }
     };
 
     const defaultModifierCats = [
@@ -557,11 +572,28 @@
         id: '531',
         name: '5/3/1 Forever / BBB',
         author: 'Jim Wendler',
-        desc: 'Submaximal progression with 1@8.0 Primer singles and Boring But Big 5x10 supplemental volume capacity.',
+        desc: 'Submaximal 5/3/1 wave (90% TM) paired with Boring But Big 5x10 supplemental hypertrophy volume.',
         macro: [
           { id: 1, phase: 'Strength', weeks: 3 },
           { id: 2, phase: 'Accumulation', weeks: 3 },
           { id: 3, phase: 'Deload', weeks: 1 }
+        ],
+        splits: {
+          3: { 1: 'Squat & Push Focus', 2: 'Rest & Recovery', 3: 'Bench & Pull Focus', 4: 'Rest & Recovery', 5: 'Deadlift & Power Focus', 6: 'Rest & Recovery', 0: 'Rest & Recovery' },
+          4: { 1: 'Squat & Push Focus', 2: 'Bench & Pull Focus', 3: 'Rest & Recovery', 4: 'Deadlift & Power Focus', 5: 'Upper Density Focus', 6: 'Rest & Recovery', 0: 'Rest & Recovery' },
+          5: { 1: 'Squat & Push Focus', 2: 'Bench & Pull Focus', 3: 'GPP & Conditioning', 4: 'Deadlift & Power Focus', 5: 'Upper Density Focus', 6: 'Rest & Recovery', 0: 'Rest & Recovery' }
+        }
+      },
+      {
+        id: '531_fsl',
+        name: '5/3/1 + FSL (Leader / Anchor)',
+        author: 'Jim Wendler',
+        desc: 'Two 3-week submaximal 5/3/1 Leader cycles (5s PRO + SSL / FSL) followed by a 7th-week Deload and an Anchor PR-set + FSL cycle.',
+        macro: [
+          { id: 1, phase: 'Strength', weeks: 3 },
+          { id: 2, phase: 'Intensification', weeks: 3 },
+          { id: 3, phase: 'Deload', weeks: 1 },
+          { id: 4, phase: 'Powerbuilding', weeks: 3 }
         ],
         splits: {
           3: { 1: 'Squat & Push Focus', 2: 'Rest & Recovery', 3: 'Bench & Pull Focus', 4: 'Rest & Recovery', 5: 'Deadlift & Power Focus', 6: 'Rest & Recovery', 0: 'Rest & Recovery' },
@@ -1454,6 +1486,87 @@ const DEFAULT_SCHEME_BLUEPRINTS = {
     intraSetRest: 0,
     densityPenalty: 1.0,
     instructions: 'Pairs fixed-% heavy sets (W1 3x3 @76% -> W2 4x3 @78% -> W3 5x2 @82%) with lighter % volume back-offs (2x5 @65%) in the same slot.',
+    sfrRating: 'A'
+  },
+  '5/3/1 + FSL (First Set Last)': {
+    id: '531_fsl',
+    name: '5/3/1 + FSL (First Set Last)',
+    category: 'Strength',
+    pattern: 'wave',
+    baseSets: 6,
+    reps: 5,
+    targetLoadPct: 90.0,
+    targetRpe: 8.5,
+    backoffSets: 3,
+    restSeconds: 150,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'Wendler 3-week submaximal wave off a 90% TM (W1 65/75/85% 5/5/5+, W2 70/80/90% 3/3/3+, W3 75/85/95% 5/3/1+) + 3–5x5 First Set Last back-offs at Set 1 weight.',
+    sfrRating: 'A'
+  },
+  '5/3/1 5s PRO + SSL (Second Set Last)': {
+    id: '531_5s_pro_ssl',
+    name: '5/3/1 5s PRO + SSL (Second Set Last)',
+    category: 'Strength',
+    pattern: 'wave',
+    baseSets: 6,
+    reps: 5,
+    targetLoadPct: 90.0,
+    targetRpe: 7.5,
+    backoffSets: 3,
+    restSeconds: 150,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'Wendler Leader template: 5 crisp submaximal reps on every 5/3/1 wave set (no AMRAP grind) + 3–5x5 heavier back-offs at Set 2 weight (75% / 80% / 85% TM).',
+    sfrRating: 'A+'
+  },
+  '5/3/1 Boring But Big (BBB)': {
+    id: '531_bbb',
+    name: '5/3/1 Boring But Big (BBB)',
+    category: 'Hypertrophy',
+    pattern: 'load_drop',
+    baseSets: 8,
+    reps: 10,
+    targetLoadPct: 90.0,
+    backoffLoadPct: 55.0,
+    backoffSets: 5,
+    targetRpe: 8.0,
+    restSeconds: 120,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'Classic 5/3/1 main wave (90% TM) paired with 5x10 supplemental hypertrophy sets at 50–60% TM.',
+    sfrRating: 'A-'
+  },
+  'Classic Juggernaut Wave': {
+    id: 'classic_juggernaut',
+    name: 'Classic Juggernaut Wave',
+    category: 'Hypertrophy',
+    pattern: 'wave',
+    baseSets: 5,
+    reps: 10,
+    targetLoadPct: 60.0,
+    targetRpe: 7.5,
+    restSeconds: 120,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'W1: 5x10 @60% -> W2: 3x10 @67.5% -> W3: Ramp + 10+ AMRAP @75% (shifts to 8s/5s in heavier phases).',
+    sfrRating: 'A-'
+  },
+  'Meadows Ramp + Intensifier': {
+    id: 'meadows_ramp_intensifier',
+    name: 'Meadows Ramp + Intensifier',
+    category: 'Hypertrophy',
+    pattern: 'ramp',
+    baseSets: 5,
+    reps: 8,
+    targetRpe: 9.5,
+    rpeStepDelta: 1.0,
+    rampStepPct: 10,
+    fatigueDropPct: 0.20,
+    restSeconds: 120,
+    intraSetRest: 0,
+    densityPenalty: 1.0,
+    instructions: 'John Meadows Mountain Dog ramp: progressive ~10% feeder sets (@6.0 -> @7.0 -> @8.0) into 1 hard top set (@9.5) + 1 stripped intensifier drop/stretch set (-20% @10.0).',
     sfrRating: 'A'
   }
 };

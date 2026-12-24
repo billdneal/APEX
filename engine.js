@@ -1622,6 +1622,211 @@
       }
 
       // ----------------------------------------------------------------------
+      // 30B. 5/3/1 WAVE VARIATIONS (FSL, 5s PRO + SSL, BORING BUT BIG)
+      // ----------------------------------------------------------------------
+      if (cleanScheme === '5/3/1 + FSL (First Set Last)' || cleanScheme === '5/3/1 5s PRO + SSL (Second Set Last)' || cleanScheme === '5/3/1 Boring But Big (BBB)') {
+        const tmPct = Number(resolvedBp.targetLoadPct || recipe.targetLoadPct) || 90;
+        const tm = adj * (tmPct / 100);
+        const waveIdx = Math.max(0, Math.min(2, ((w - 1) % 3)));
+        const is5sPro = cleanScheme === '5/3/1 5s PRO + SSL (Second Set Last)';
+        const isBbb = cleanScheme === '5/3/1 Boring But Big (BBB)';
+
+        const weekWaves = [
+          { pcts: [65, 75, 85], reps: is5sPro ? [5, 5, 5] : [5, 5, '5+'], numReps: [5, 5, 5], rpes: [6.0, 7.0, is5sPro ? 7.5 : 8.5] },
+          { pcts: [70, 80, 90], reps: is5sPro ? [5, 5, 5] : [3, 3, '3+'], numReps: [3, 3, 3], rpes: [6.5, 7.5, is5sPro ? 8.0 : 9.0] },
+          { pcts: [75, 85, 95], reps: is5sPro ? [5, 5, 5] : [5, 3, '1+'], numReps: [5, 3, 1], rpes: [7.0, 8.0, is5sPro ? 8.5 : 9.0] }
+        ];
+        const curWave = weekWaves[waveIdx];
+        const out = [];
+
+        for (let i = 0; i < 3; i++) {
+          const pct = curWave.pcts[i];
+          const load = calcLoad(tm, pct);
+          const repLbl = curWave.reps[i];
+          const repNum = is5sPro ? 5 : curWave.numReps[i];
+          const setRpe = (i === 2 && isGrounding) ? 9.0 : roundRpe(Math.min(curWave.rpes[i], rpeCap));
+          out.push({
+            label: (i === 2 && !is5sPro) ? `5/3/1 Top AMRAP (${pct}% TM)` : `5/3/1 Set ${i + 1} (${pct}% TM)`,
+            targetLoad: meta.w ? load : 0,
+            targetReps: repLbl,
+            targetTime: 0,
+            targetRpe: setRpe,
+            actualWeight: meta.w ? load : 0,
+            actualReps: repNum,
+            actualTime: 0,
+            actualRpe: setRpe,
+            done: false,
+            lapRunning: false
+          });
+        }
+
+        if (!skipBackoffs && phase !== 'Deload') {
+          if (isBbb) {
+            const bbbPct = Number(resolvedBp.backoffLoadPct || recipe.backoffLoadPct) || 55;
+            const bbbSets = Math.max(3, Math.min(5, Number(resolvedBp.backoffSets || recipe.backoffSets) || 5));
+            const bbbLoad = calcLoad(tm, bbbPct);
+            for (let b = 1; b <= bbbSets; b++) {
+              out.push({
+                label: `BBB ${b} (${bbbPct}% TM)`,
+                targetLoad: meta.w ? bbbLoad : 0,
+                targetReps: 10,
+                targetTime: 0,
+                targetRpe: 7.5,
+                actualWeight: meta.w ? bbbLoad : 0,
+                actualReps: 10,
+                actualTime: 0,
+                actualRpe: 7.5,
+                done: false,
+                lapRunning: false
+              });
+            }
+          } else {
+            const suppPct = is5sPro ? curWave.pcts[1] : curWave.pcts[0];
+            const suppTag = is5sPro ? 'SSL' : 'FSL';
+            const suppSets = Math.max(2, Math.min(5, Number(resolvedBp.backoffSets || recipe.backoffSets) || 3));
+            const suppLoad = calcLoad(tm, suppPct);
+            const suppRpe = is5sPro ? 7.5 : 6.5;
+            for (let b = 1; b <= suppSets; b++) {
+              out.push({
+                label: `${suppTag} ${b} (${suppPct}% TM)`,
+                targetLoad: meta.w ? suppLoad : 0,
+                targetReps: 5,
+                targetTime: 0,
+                targetRpe: suppRpe,
+                actualWeight: meta.w ? suppLoad : 0,
+                actualReps: 5,
+                actualTime: 0,
+                actualRpe: suppRpe,
+                done: false,
+                lapRunning: false
+              });
+            }
+          }
+        }
+        return out;
+      }
+
+      // ----------------------------------------------------------------------
+      // 30C. CLASSIC JUGGERNAUT WAVE (5x10 -> 3x10 -> Ramp + 10+ AMRAP)
+      // ----------------------------------------------------------------------
+      if (cleanScheme === 'Classic Juggernaut Wave') {
+        const isHeavierWave = ['Intensification', 'Strength', 'Powerbuilding', 'Realization / Peaking'].includes(phase);
+        const waveReps = isHeavierWave ? 8 : 10;
+        const weekMod = ((w - 1) % 3) + 1;
+
+        if (weekMod === 3) {
+          const amapPct = isHeavierWave ? 80 : 75;
+          const p1 = calcLoad(adj, isHeavierWave ? 60 : 55);
+          const p2 = calcLoad(adj, isHeavierWave ? 70 : 65);
+          const amapLoad = calcLoad(adj, amapPct);
+          if (skipBackoffs) {
+            return [{
+              label: `🔥 Juggernaut AMRAP (${amapPct}%)`,
+              targetLoad: meta.w ? amapLoad : 0,
+              targetReps: `${waveReps}+`,
+              targetTime: 0,
+              targetRpe: 9.0,
+              actualWeight: meta.w ? amapLoad : 0,
+              actualReps: waveReps,
+              actualTime: 0,
+              actualRpe: 9.0,
+              done: false,
+              lapRunning: false
+            }];
+          }
+          return [
+            { label: `Ramp 1 (${isHeavierWave ? 60 : 55}%)`, targetLoad: meta.w ? p1 : 0, targetReps: 5, targetTime: 0, targetRpe: 6.0, actualWeight: meta.w ? p1 : 0, actualReps: 5, actualTime: 0, actualRpe: 6.0, done: false, lapRunning: false },
+            { label: `Ramp 2 (${isHeavierWave ? 70 : 65}%)`, targetLoad: meta.w ? p2 : 0, targetReps: 3, targetTime: 0, targetRpe: 7.0, actualWeight: meta.w ? p2 : 0, actualReps: 3, actualTime: 0, actualRpe: 7.0, done: false, lapRunning: false },
+            { label: `🔥 Juggernaut AMRAP (${amapPct}%)`, targetLoad: meta.w ? amapLoad : 0, targetReps: `${waveReps}+`, targetTime: 0, targetRpe: 9.0, actualWeight: meta.w ? amapLoad : 0, actualReps: waveReps, actualTime: 0, actualRpe: 9.0, done: false, lapRunning: false }
+          ];
+        }
+
+        const cjSets = weekMod === 1 ? 5 : 3;
+        const cjPct = weekMod === 1 ? (isHeavierWave ? 65 : 60) : (isHeavierWave ? 72.5 : 67.5);
+        const cjLoad = calcLoad(adj, cjPct);
+        const totalSets = skipBackoffs ? 2 : (phase === 'Deload' ? 2 : cjSets);
+        const cjRpe = weekMod === 1 ? 7.0 : 8.0;
+        return Array.from({ length: totalSets }, (_, idx) => ({
+          label: `Juggernaut W${weekMod} Set ${idx + 1} (${cjPct}%)`,
+          targetLoad: meta.w ? cjLoad : 0,
+          targetReps: waveReps,
+          targetTime: 0,
+          targetRpe: cjRpe,
+          actualWeight: meta.w ? cjLoad : 0,
+          actualReps: waveReps,
+          actualTime: 0,
+          actualRpe: cjRpe,
+          done: false,
+          lapRunning: false
+        }));
+      }
+
+      // ----------------------------------------------------------------------
+      // 30D. MEADOWS RAMP + INTENSIFIER (Mountain Dog)
+      // ----------------------------------------------------------------------
+      if (cleanScheme === 'Meadows Ramp + Intensifier') {
+        const mdReps = baseReps;
+        const baseTopRpe = Number(resolvedBp.targetRpe || recipe.topRpe || recipe.targetRpe) || 9.5;
+        const topRpe = isGrounding ? 9.5 : roundRpe(Math.min(baseTopRpe + weekRpeBump, rpeCap));
+        const rampStepPct = Number(resolvedBp.rampStepPct || recipe.rampStepPct) || 10;
+        const dropPct = resolveDropPct(20);
+        const topLoad = calcLoad(adj, getPct(mdReps, topRpe));
+        const feederCount = skipBackoffs ? 1 : Math.max(2, Math.min(4, (baseWorkingSets || 5) - 2));
+
+        const mdSets = [];
+        for (let i = 0; i < feederCount; i++) {
+          const stepsBack = feederCount - i;
+          const feederLoad = roundLoad(topLoad * Math.max(0.45, 1 - ((stepsBack * rampStepPct) / 100)));
+          const feederRpe = roundRpe(Math.max(5.5, topRpe - (stepsBack * 1.0)));
+          mdSets.push({
+            label: `Feeder ${i + 1} (-${Math.round(stepsBack * rampStepPct)}% • @${feederRpe.toFixed(1)})`,
+            targetLoad: meta.w ? feederLoad : 0,
+            targetReps: mdReps,
+            targetTime: 0,
+            targetRpe: feederRpe,
+            actualWeight: meta.w ? feederLoad : 0,
+            actualReps: mdReps,
+            actualTime: 0,
+            actualRpe: feederRpe,
+            done: false,
+            lapRunning: false
+          });
+        }
+
+        mdSets.push({
+          label: `Top Work Set (${mdReps}r @${topRpe.toFixed(1)})`,
+          targetLoad: meta.w ? topLoad : 0,
+          targetReps: mdReps,
+          targetTime: 0,
+          targetRpe: topRpe,
+          actualWeight: meta.w ? topLoad : 0,
+          actualReps: mdReps,
+          actualTime: 0,
+          actualRpe: topRpe,
+          done: false,
+          lapRunning: false
+        });
+
+        if (!skipBackoffs && phase !== 'Deload') {
+          const dropLoad = roundLoad(topLoad * (1 - (dropPct / 100)));
+          mdSets.push({
+            label: `Intensifier Drop (-${dropPct}% • Stretch/Fail)`,
+            targetLoad: meta.w ? dropLoad : 0,
+            targetReps: mdReps,
+            targetTime: 0,
+            targetRpe: 10.0,
+            actualWeight: meta.w ? dropLoad : 0,
+            actualReps: mdReps,
+            actualTime: 0,
+            actualRpe: 10.0,
+            done: false,
+            lapRunning: false
+          });
+        }
+        return mdSets;
+      }
+
+      // ----------------------------------------------------------------------
       // 31. INTENSITY MATCHED (Default / Custom Split Fallback)
       // ----------------------------------------------------------------------
       const baseRecipeRpe = roundRpe(Number(resolvedBp.targetRpe || recipe.targetRpe) || 8.0);
