@@ -472,7 +472,8 @@
       schemeRecipes: compactDiffAgainstDefaults(state.schemeRecipes, defaultSchemeRecipes),
       anchorE1rms: state.anchorE1rms,
       oneRmFormula: state.settings.oneRmFormula || 'apex',
-      rpeProfiles: compactRpeProfilesForCloud(state.rpeProfiles)
+      rpeProfiles: compactRpeProfilesForCloud(state.rpeProfiles),
+      privateProgramPresets: Array.isArray(state.privateProgramPresets) ? state.privateProgramPresets : []
     };
 
     return {
@@ -608,6 +609,11 @@
           if (Array.isArray(data.settings.blockHistory)) state.blockHistory = data.settings.blockHistory;
           if (data.settings.savedSplitSchedules && typeof data.settings.savedSplitSchedules === 'object') state.savedSplitSchedules = { ...(state.savedSplitSchedules || {}), ...data.settings.savedSplitSchedules };
           if (data.settings.blockVolumeAdjustments && typeof data.settings.blockVolumeAdjustments === 'object') state.blockVolumeAdjustments = data.settings.blockVolumeAdjustments;
+          if (Array.isArray(data.settings.privateProgramPresets)) {
+            if (!hasUnsyncedLocal || !Array.isArray(state.privateProgramPresets) || state.privateProgramPresets.length === 0) {
+              state.privateProgramPresets = data.settings.privateProgramPresets;
+            }
+          }
           if (Array.isArray(data.settings.bpLogs)) {
             const seenBp = new Set();
             state.bpLogs = [...data.settings.bpLogs, ...(Array.isArray(state.bpLogs) ? state.bpLogs : [])]

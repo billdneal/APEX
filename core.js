@@ -309,6 +309,12 @@
       newBlueprintName: '',
       selectedProgramId: 'rts_hyp',
       selectedProgramDays: 4,
+      selectedProgramVariant: 'MC',
+      selectedProgramIncludeSingles: false,
+      libraryCategory: 'All',
+      librarySearch: '',
+      libraryShowPrivate: true,
+      privateProgramPresets: [],
       analyticsSelectedLift: 'Squat',
       analyticsCalcWeight: 315,
       analyticsCalcReps: 5,
@@ -435,6 +441,7 @@
           if (p.savedSplitSchedules && typeof p.savedSplitSchedules === 'object') state.savedSplitSchedules = p.savedSplitSchedules;
           if (p.blockVolumeAdjustments && typeof p.blockVolumeAdjustments === 'object') state.blockVolumeAdjustments = p.blockVolumeAdjustments;
           if (Array.isArray(p.bpLogs)) state.bpLogs = p.bpLogs;
+          if (Array.isArray(p.privateProgramPresets)) state.privateProgramPresets = p.privateProgramPresets;
         }
       }
       const savedProf = localStorage.getItem('apex_profile');
@@ -451,6 +458,8 @@
       if (savedVolAdj) { const p = JSON.parse(savedVolAdj); if (p && typeof p === 'object') state.blockVolumeAdjustments = p; }
       const savedBp = localStorage.getItem('apex_bpLogs');
       if (savedBp) { const p = JSON.parse(savedBp); if (Array.isArray(p)) state.bpLogs = p; }
+      const savedPrivProgs = localStorage.getItem('apex_privateProgramPresets');
+      if (savedPrivProgs) { const p = JSON.parse(savedPrivProgs); if (Array.isArray(p)) state.privateProgramPresets = p; }
       const savedBlockIdx = localStorage.getItem('apex_activeBlockIdx');
       if (savedBlockIdx !== null && savedBlockIdx !== undefined && !isNaN(Number(savedBlockIdx))) {
         state.activeBlockIdx = Math.max(0, Number(savedBlockIdx));
@@ -629,12 +638,14 @@ function persist() {
     state.settings.savedSplitSchedules = state.savedSplitSchedules || {};
     state.settings.blockVolumeAdjustments = state.blockVolumeAdjustments || {};
     state.settings.bpLogs = Array.isArray(state.bpLogs) ? state.bpLogs : [];
+    state.settings.privateProgramPresets = Array.isArray(state.privateProgramPresets) ? state.privateProgramPresets : [];
     localStorage.setItem('apex_activeBlockIdx', String(state.activeBlockIdx || 0));
     localStorage.setItem('apex_activeWeek', String(state.activeWeek || 1));
     localStorage.setItem('apex_blockHistory', JSON.stringify(state.blockHistory || []));
     localStorage.setItem('apex_savedSplitSchedules', JSON.stringify(state.savedSplitSchedules || {}));
     localStorage.setItem('apex_blockVolumeAdjustments', JSON.stringify(state.blockVolumeAdjustments || {}));
     localStorage.setItem('apex_bpLogs', JSON.stringify(state.settings.bpLogs));
+    localStorage.setItem('apex_privateProgramPresets', JSON.stringify(state.settings.privateProgramPresets));
     state.settings.rpeProfiles = state.rpeProfiles;
     state.settings.activeRpeProfileId = state.activeRpeProfileId;
     state.settings.equipment = state.equipment;

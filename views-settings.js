@@ -866,76 +866,180 @@
     `;
    }
 
-   // 12. PROGRAM LIBRARY SCREEN
+   // 12. PROGRAM LIBRARY SCREEN (Public Built-In + Private Synced Pack)
    else if (state.screen === 'library') {
-    const selectedProg = programPresets.find(p => p.id === state.selectedProgramId) || programPresets[0] || { splits: { 4: {} }, macro: [] };
-    const availableDays = Object.keys(selectedProg.splits || {}).map(Number);
-    const selectedDays = availableDays.includes(state.selectedProgramDays) ? state.selectedProgramDays : (availableDays[0] || 4);
-    const assignedSplit = selectedProg.splits?.[selectedDays] || selectedProg.splits?.[availableDays[0]] || {};
+    const privateList = Array.isArray(state.privateProgramPresets) ? state.privateProgramPresets : [];
+    const showPrivate = state.libraryShowPrivate !== false;
+    const activeCat = state.libraryCategory || 'All';
+    const searchQ = String(state.librarySearch || '').trim().toLowerCase();
+
+    const inferCategory = (p) => {
+      if (p.category) return p.category;
+      const hay = `${p.name || ''} ${p.author || ''}`.toLowerCase();
+      if (hay.includes('rts') || hay.includes('tuchscherer') || hay.includes('emerging strategies')) return 'RTS';
+      if (hay.includes('bbm') || hay.includes('barbell medicine')) return 'BBM';
+      if (hay.includes('5/3/1') || hay.includes('531') || hay.includes('wendler')) return '5/3/1';
+      return 'Others';
+    };
+
+    const pool = [
+      ...programPresets.map(p => ({ ...p, isPrivate: false, _cat: inferCategory(p) })),
+      ...(showPrivate ? privateList.map(p => ({ ...p, isPrivate: true, _cat: inferCategory(p) })) : [])
+    ];
+
+    const filteredPool = pool
+      .filter(p => activeCat === 'All' || p._cat === activeCat)
+      .filter(p => !searchQ || `${p.name} ${p.author || ''} ${p.desc || ''}`.toLowerCase().includes(searchQ))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' }));
+
+    const selectedProg = filteredPool.find(p => p.id === state.selectedProgramId) || pool.find(p => p.id === state.selectedProgramId) || filteredPool[0] || pool[0] || { splits: { 4: {} }, macro: [] };
+    const variantKeys = selectedProg.variants ? Object.keys(selectedProg.variants) : [];
+    const selectedVariantKey = variantKeys.length
+      ? (variantKeys.includes(state.selectedProgramVariant) ? state.selectedProgramVariant : (variantKeys.includes('MC') ? 'MC' : variantKeys[0]))
+      : null;
+    const activeVariant = selectedVariantKey ? selectedProg.variants[selectedVariantKey] : null;
+    const activeMacro = activeVariant?.macro || selectedProg.macro || [];
+    const activeSplits = activeVariant?.splits || selectedProg.splits || {};
+    const activeBlueprints = activeVariant?.splitBlueprints || selectedProg.splitBlueprints || null;
+
+    const availableDays = Object.keys(activeSplits).map(Number).sort((a, b) => a - b);
+    const selectedDays = availableDays.includes(state.selectedProgramDays) ? state.selectedProgramDays : (availableDays.includes(4) ? 4 : (availableDays[0] || 4));
+    const assignedSplit = activeSplits[selectedDays] || activeSplits[availableDays[0]] || {};
+    const includeSingles = Boolean(state.selectedProgramIncludeSingles);
     const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-    const scheduleCards = [1, 2, 3, 4, 5, 6, 0].map(dIdx => `
-     <div class="bg-input p-2.5 rounded-xl border border-sub flex justify-between items-center text-xs font-mono">
-      <span class="font-bold text-slate-400 w-12">${dayLabels[dIdx]}</span>
-      <span class="text-slate-200 font-bold text-right truncate max-w-[200px]">${assignedSplit[dIdx] || 'Rest & Recovery'}</span>
-     </div>
-    `).join('');
+    const scheduleCards = [1, 2, 3, 4, 5, 6, 0].map(dIdx => {
+      const dayName = assignedSplit[dIdx] || 'Rest & Recovery';
+      const bpSlots = activeBlueprints && activeBlueprints[dayName] ? activeBlueprints[dayName] : null;
+      return `
+       <div class="bg-input p-2.5 rounded-xl border border-sub space-y-1 text-xs font-mono">
+        <div class="flex justify-between items-center gap-2">
+         <span class="font-bold text-slate-400 w-10 shrink-0">${dayLabels[dIdx]}</span>
+         <span class="text-slate-200 font-bold text-right truncate">${dayName}</span>
+        </div>
+        ${bpSlots && bpSlots.length ? `
+         <div class="pt-1 border-t border-sub/40 space-y-0.5 text-[9.5px] text-slate-400">
+          ${bpSlots.map(s => {
+            let sch = s.scheme || 'Straight Sets';
+            if (!includeSingles && /primer single|1@8|top single/i.test(sch)) sch = 'Top Set + Back-off';
+            return `<div class="flex justify-between gap-2"><span class="text-slate-300 truncate">${s.exercise}${s.modifiers?.length ? ' (' + s.modifiers.join(', ') + ')' : ''}</span><span class="text-accent shrink-0">${sch}</span></div>`;
+          }).join('')}
+         </div>
+        ` : ''}
+       </div>
+      `;
+    }).join('');
+
+    const catCounts = { All: pool.length, RTS: 0, BBM: 0, '5/3/1': 0, Others: 0 };
+    pool.forEach(p => { if (catCounts[p._cat] !== undefined) catCounts[p._cat]++; else catCounts.Others++; });
 
     html += `
      <main class="flex-1 min-h-0 overflow-y-auto space-y-3 w-full pr-0.5" onclick="appActions.closeCardMenu()">
       ${typeof window.renderPlanHubBar === 'function' ? window.renderPlanHubBar('library') : ''}
-      <div class="flex justify-between items-center border-b border-sub pb-2 text-xs font-bold text-white font-mono">
+      <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2 text-xs font-bold text-white font-mono">
        <span class="flex items-center gap-1.5">
-  <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-  Program Templates</span>
-       <button type="button" onclick="appActions.navigate('calendar', event)" class="text-slate-400 hover:text-white underline">Calendar</button>
+        <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        Program Templates
+       </span>
+       <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" onclick="appActions.toggleLibraryPrivate()" class="px-2 py-1 rounded-lg border text-[9.5px] font-bold tactile ${showPrivate ? 'bg-accent/15 border-accent/50 text-accent' : 'bg-input border-sub text-slate-400 hover:text-white'}" title="Show or hide your private imported templates">
+         ${showPrivate ? `Private (${privateList.length}): ON` : `Public Only`}
+        </button>
+        <label class="px-2 py-1 rounded-lg bg-input border border-sub hover:border-accent/60 text-slate-200 text-[9.5px] font-bold cursor-pointer tactile">
+         + Import Pack
+         <input type="file" accept=".json,application/json" onchange="appActions.importPrivateProgramPack(this)" class="hidden">
+        </label>
+        ${privateList.length ? `<button type="button" onclick="appActions.clearPrivateProgramPack()" class="px-2 py-1 rounded-lg bg-input border border-sub hover:text-rose-400 text-slate-400 text-[9.5px] font-bold tactile" title="Clear imported private pack">Clear</button>` : ''}
+       </div>
       </div>
 
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-1.5 font-mono text-xs">
-       ${[...programPresets].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' })).map(p => `
-        <button type="button" onclick="appActions.selectProgramPreset('${p.id}')" class="p-2 rounded-xl border transition text-left tactile ${state.selectedProgramId === p.id ? 'bg-blue-600 text-white font-bold border-blue-500 shadow-lg' : 'bg-card-sub text-slate-300 border-sub hover:bg-slate-800'}">
-         <div class="truncate text-[11px] font-bold">${p.name}</div>
-         <div class="text-[9px] text-slate-400">${p.author}</div>
-        </button>
-       `).join('')}
+      <!-- Category Filter & Search -->
+      <div class="space-y-2 font-mono">
+       <div class="grid grid-cols-5 gap-1 p-0.5 bg-input rounded-xl border border-sub/70 text-[10px]">
+        ${['All', 'RTS', 'BBM', '5/3/1', 'Others'].map(cat => `
+         <button type="button" onclick="appActions.setLibraryCategory('${cat}')" class="py-1.5 rounded-lg font-bold transition tactile ${activeCat === cat ? 'bg-accent text-black shadow-sm' : 'text-slate-400 hover:text-white'}">
+          ${cat} <span class="opacity-70 text-[8.5px]">${catCounts[cat]}</span>
+         </button>
+        `).join('')}
+       </div>
+       <input type="text" value="${String(state.librarySearch || '').replace(/"/g, '&quot;')}" oninput="appActions.setLibrarySearch(this.value)" placeholder="Search programs (e.g. Bishop, Bodybuilding, Bridge, 5/3/1)..." class="w-full bg-input border border-sub rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-accent">
       </div>
+
+      ${filteredPool.length ? `
+       <div class="grid grid-cols-2 md:grid-cols-4 gap-1.5 font-mono text-xs max-h-56 overflow-y-auto pr-0.5">
+        ${filteredPool.map(p => `
+         <button type="button" onclick="appActions.selectProgramPreset('${p.id}')" class="p-2 rounded-xl border transition text-left tactile ${selectedProg.id === p.id ? 'bg-blue-600 text-white font-bold border-blue-500 shadow-lg' : 'bg-card-sub text-slate-300 border-sub hover:bg-slate-800'}">
+          <div class="flex items-center justify-between gap-1">
+           <span class="truncate text-[11px] font-bold">${p.name}</span>
+           ${p.isPrivate ? `<span class="text-[8px] px-1 py-0.5 rounded bg-black/30 border border-white/15 shrink-0">PRIV</span>` : ''}
+          </div>
+          <div class="text-[9px] opacity-75 truncate">${p.author || p._cat}${p.variants ? ` • ${Object.keys(p.variants).join('/')}` : ''}</div>
+         </button>
+        `).join('')}
+       </div>
+      ` : `<div class="p-4 text-center text-xs font-mono text-slate-400 bg-card-sub rounded-2xl border border-sub">No matching programs found.</div>`}
 
       <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 text-xs font-mono shadow-xl w-full">
-       <div class="flex justify-between items-start border-b border-sub pb-2">
-        <div>
-         <h2 class="text-sm md:text-base font-bold text-white">${selectedProg.name}</h2>
-         <p class="text-[10px] text-slate-400">${selectedProg.author} • ${selectedProg.desc}</p>
+       <div class="flex flex-wrap justify-between items-start gap-2 border-b border-sub pb-2">
+        <div class="min-w-0 flex-1">
+         <div class="flex flex-wrap items-center gap-1.5">
+          <h2 class="text-sm md:text-base font-bold text-white">${selectedProg.name || 'Program'}</h2>
+          ${selectedProg.isPrivate ? `<span class="text-[8.5px] px-1.5 py-0.5 rounded-md bg-accent/15 border border-accent/40 text-accent font-bold">Private Pack</span>` : ''}
+         </div>
+         <p class="text-[10px] text-slate-400 mt-0.5">${selectedProg.author || ''} • ${selectedProg.desc || ''}</p>
         </div>
-        <div class="flex items-center space-x-1 bg-input p-1 rounded-xl border border-sub">
-         ${availableDays.map(d => `
-          <button type="button" onclick="appActions.setProgramPresetDays(${d})" class="px-2.5 py-1 rounded-lg text-xs font-bold transition tactile ${selectedDays === d ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">
-           ${d}D
-          </button>
-         `).join('')}
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+         ${variantKeys.length ? `
+          <div class="flex items-center space-x-0.5 bg-input p-1 rounded-xl border border-sub" title="Cycle Variant (Early / Mid / Late Cycle)">
+           ${variantKeys.map(vk => `
+            <button type="button" onclick="appActions.setProgramPresetVariant('${vk}')" class="px-2 py-1 rounded-lg text-[10px] font-bold transition tactile ${selectedVariantKey === vk ? 'bg-accent text-black shadow-sm' : 'text-slate-400 hover:text-white'}">
+             ${vk}
+            </button>
+           `).join('')}
+          </div>
+         ` : ''}
+         <div class="flex items-center space-x-0.5 bg-input p-1 rounded-xl border border-sub">
+          ${availableDays.map(d => `
+           <button type="button" onclick="appActions.setProgramPresetDays(${d})" class="px-2.5 py-1 rounded-lg text-xs font-bold transition tactile ${selectedDays === d ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">
+            ${d}D
+           </button>
+          `).join('')}
+         </div>
         </div>
+       </div>
+
+       <!-- Optional 1@8 Top Singles Toggle -->
+       <div class="flex items-center justify-between gap-2 bg-input/80 px-3 py-2 rounded-xl border border-sub/70">
+        <div class="min-w-0">
+         <div class="text-[10px] font-bold text-slate-200">Include 1@8 Top Singles</div>
+         <div class="text-[9px] text-slate-400">${includeSingles ? 'ON — Keeps 1@8 primer singles where programmed' : 'OFF — Converts 1@8 primers to clean working sets'}</div>
+        </div>
+        <button type="button" onclick="appActions.toggleProgramIncludeSingles()" class="px-2.5 py-1 rounded-lg border text-[10px] font-bold tactile shrink-0 ${includeSingles ? 'bg-accent text-black border-accent' : 'bg-card-sub text-slate-400 border-sub hover:text-white'}">
+         ${includeSingles ? 'ON' : 'OFF'}
+        </button>
        </div>
 
        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
         <div class="space-y-2">
          <div class="text-[10px] text-accent font-bold uppercase">Mesocycle Periodization Sequence</div>
          <div class="space-y-1.5">
-          ${(selectedProg.macro || []).map((m, idx) => `
+          ${activeMacro.map((m, idx) => `
            <div class="bg-input p-2 rounded-xl border border-sub flex justify-between items-center text-xs">
             <span class="text-slate-300 font-bold">${idx + 1}. ${m.phase}</span>
-            <span class="text-slate-400">${m.weeks} Weeks</span>
+            <span class="text-slate-400">${m.openEnded ? '∞ ES (Open-Ended)' : `${m.weeks} Weeks`}</span>
            </div>
           `).join('')}
          </div>
         </div>
 
         <div class="space-y-2">
-         <div class="text-[10px] text-accent font-bold uppercase">${selectedDays}-Day Weekly Split Schedule</div>
+         <div class="text-[10px] text-accent font-bold uppercase">${selectedDays}-Day Weekly Split${selectedVariantKey ? ` (${selectedVariantKey})` : ''}</div>
          <div class="space-y-1.5">${scheduleCards}</div>
         </div>
        </div>
 
        <button type="button" onclick="appActions.launchProgramPreset('${selectedProg.id}', ${selectedDays})" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 rounded-2xl text-xs font-bold text-white shadow-xl tactile">
-        ${ic('bolt','w-3.5 h-3.5 mr-1')}Apply ${selectedDays}-Day Blueprint to Calendar &rarr;
+        ${ic('bolt','w-3.5 h-3.5 mr-1')}Apply ${selectedDays}-Day${selectedVariantKey ? ' ' + selectedVariantKey : ''} Blueprint to Calendar &rarr;
        </button>
       </div>
      </main>

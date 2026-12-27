@@ -533,20 +533,121 @@ updateSplitSlotTier(splitName, slotIdx, newTier) {
       showToast(isCurrentlyAllAssistance ? `Restored standard tiers for ${splitName}` : `Set ${splitName} to GPP (All Assistance)`);
       safeRender();
     },
-    selectProgramPreset(progId) { state.selectedProgramId = progId; safeRender(); },
+    selectProgramPreset(progId) {
+      state.selectedProgramId = progId;
+      const all = [...programPresets, ...(Array.isArray(state.privateProgramPresets) ? state.privateProgramPresets : [])];
+      const prog = all.find(p => p.id === progId);
+      if (prog && prog.variants) {
+        const vKeys = Object.keys(prog.variants);
+        if (!vKeys.includes(state.selectedProgramVariant)) {
+          state.selectedProgramVariant = vKeys.includes('MC') ? 'MC' : vKeys[0];
+        }
+      }
+      safeRender();
+    },
     setProgramPresetDays(days) { state.selectedProgramDays = Number(days); safeRender(); },
+    setProgramPresetVariant(v) { state.selectedProgramVariant = v; safeRender(); },
+    toggleProgramIncludeSingles() { state.selectedProgramIncludeSingles = !state.selectedProgramIncludeSingles; safeRender(); },
+    setLibraryCategory(cat) { state.libraryCategory = cat || 'All'; safeRender(); },
+    setLibrarySearch(q) { state.librarySearch = String(q || ''); safeRender(); },
+    toggleLibraryPrivate() { state.libraryShowPrivate = !state.libraryShowPrivate; safeRender(); },
+
+    importPrivateProgramPack(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(String(e.target?.result || ''));
+          const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.programs) ? parsed.programs : null);
+          if (!list || !list.length) {
+            showToast('Invalid program pack JSON (expected array or { programs: [...] })');
+            return;
+          }
+          const valid = list.filter(p => p && p.id && p.name && (p.splits || p.variants)).map(p => ({ ...p, isPrivate: true }));
+          if (!valid.length) {
+            showToast('No valid program entries found in pack');
+            return;
+          }
+          const byId = {};
+          (Array.isArray(state.privateProgramPresets) ? state.privateProgramPresets : []).forEach(p => { if (p && p.id) byId[p.id] = p; });
+          valid.forEach(p => { byId[p.id] = p; });
+          state.privateProgramPresets = Object.values(byId);
+          state.libraryShowPrivate = true;
+          state.selectedProgramId = valid[0].id;
+          persist();
+          window.pushToCloud(false);
+          showToast(`Imported ${valid.length} private program${valid.length === 1 ? '' : 's'} (synced privately)!`);
+          safeRender();
+        } catch (err) {
+          console.error('importPrivateProgramPack error:', err);
+          showToast('Failed to parse JSON pack: ' + err.message);
+        } finally {
+          if (inputEl) inputEl.value = '';
+        }
+      };
+      reader.readAsText(file);
+    },
+
+    clearPrivateProgramPack() {
+      const count = Array.isArray(state.privateProgramPresets) ? state.privateProgramPresets.length : 0;
+      if (!count) return;
+      apexConfirm(
+        'Clear Private Library',
+        `Remove all ${count} imported private programs from this device and your private cloud sync? (Your active schedule & workouts are unaffected.)`,
+        () => {
+          state.privateProgramPresets = [];
+          if (!programPresets.some(p => p.id === state.selectedProgramId)) {
+            state.selectedProgramId = programPresets[0]?.id || 'rts_hyp';
+          }
+          persist();
+          window.pushToCloud(false);
+          showToast('Private program library cleared.');
+          safeRender();
+        },
+        { confirmLabel: 'Clear Private', tone: 'danger' }
+      );
+    },
 
     launchProgramPreset(progId, days) {
-      const prog = programPresets.find(p => p.id === progId);
+      const all = [...programPresets, ...(Array.isArray(state.privateProgramPresets) ? state.privateProgramPresets : [])];
+      const prog = all.find(p => p.id === progId);
       if (!prog) return;
-      state.mesocycle = JSON.parse(JSON.stringify(prog.macro));
+      const vKey = prog.variants ? (prog.variants[state.selectedProgramVariant] ? state.selectedProgramVariant : Object.keys(prog.variants)[0]) : null;
+      const activeVariant = vKey ? prog.variants[vKey] : null;
+      const macroSrc = activeVariant?.macro || prog.macro || [];
+      const splitsSrc = activeVariant?.splits || prog.splits || {};
+      const blueprintsSrc = activeVariant?.splitBlueprints || prog.splitBlueprints || null;
+      const includeSingles = Boolean(state.selectedProgramIncludeSingles);
+
+      if (blueprintsSrc && typeof blueprintsSrc === 'object') {
+        if (!state.customSplitBlueprints) state.customSplitBlueprints = {};
+        Object.keys(blueprintsSrc).forEach(bpName => {
+          const rawSlots = Array.isArray(blueprintsSrc[bpName]) ? blueprintsSrc[bpName] : [];
+          state.customSplitBlueprints[bpName] = rawSlots.map(slot => {
+            const copy = JSON.parse(JSON.stringify(slot));
+            if (!includeSingles) {
+              const sch = String(copy.scheme || '');
+              if (/primer single|1@8|top single/i.test(sch)) {
+                copy.scheme = 'Top Set + Back-off';
+                copy.isGrounding = false;
+              }
+            }
+            return copy;
+          });
+        });
+      }
+
+      state.mesocycle = JSON.parse(JSON.stringify(macroSrc));
       state.mesocycleStartDate = core.getTodayDateString ? core.getTodayDateString() : formatIsoDate(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
       syncMesocycleProgression();
-      const assignedSplit = prog.splits[days] || prog.splits[4];
+      const availDays = Object.keys(splitsSrc).map(Number);
+      const chosenDays = splitsSrc[days] ? days : (availDays[0] || 4);
+      const assignedSplit = splitsSrc[chosenDays] || {};
       state.weekdaySplit = { ...assignedSplit };
       persist();
       window.pushToCloud(false);
-      showToast(`Loaded ${prog.name} (${days}-Day)!`);
+      showToast(`Loaded ${prog.name}${vKey ? ' (' + vKey + ')' : ''} (${chosenDays}-Day${includeSingles ? ', w/ 1@8' : ''})!`);
       state.screen = 'calendar';
       safeRender();
     },
