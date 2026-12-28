@@ -265,6 +265,7 @@
     deleteActiveEx(exIdx) {
       const ex = state.activeWorkout[exIdx];
       if (!ex) return;
+      state.cardMenuOpen = null;
       const loggedCount = (ex.sets || []).filter(s => s && s.done).length;
       const msg = loggedCount > 0
         ? `Remove "${ex.exercise}" from this active workout? (${loggedCount} logged set${loggedCount === 1 ? '' : 's'} will be lost)`
@@ -275,6 +276,8 @@
         clearInterval(ex.emomTimerObj);
         (ex.sets || []).forEach(s => clearInterval(s.lapTimerObj));
         state.activeWorkout.splice(exIdx, 1);
+        state.cardMenuOpen = null;
+        if (state.openExerciseCalc === exIdx) state.openExerciseCalc = null;
         persist();
         triggerCloudSync(2000);
       }, { confirmLabel: 'Remove' });
@@ -1021,6 +1024,13 @@
       if (e?.stopPropagation) e.stopPropagation();
       if (!state.expandedCardJoint) state.expandedCardJoint = {};
       state.expandedCardJoint[exIdx] = !state.expandedCardJoint[exIdx];
+      safeRender();
+    },
+
+    toggleGhostPacer(exIdx, e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      if (!state.collapsedGhostPacers) state.collapsedGhostPacers = {};
+      state.collapsedGhostPacers[exIdx] = !state.collapsedGhostPacers[exIdx];
       safeRender();
     },
 

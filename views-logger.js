@@ -904,26 +904,34 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                   ${setRows}
                 </div>
                     
-                    ${ghostPacer ? `
-                      <div class="p-2 mt-1 rounded-xl bg-input/70 border border-sub/70 space-y-1.5 text-[9.5px] font-mono">
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="text-slate-400 font-bold uppercase tracking-wider shrink-0">${ic('activity','w-3 h-3 text-slate-400 mr-1')}Ghost Pacer</span>
-                          ${ghostPacer.statusLabel ? `<span class="text-[9px] truncate ${ghostPacer.statusTone}">${ghostPacer.statusLabel}</span>` : ''}
-                        </div>
-                        <div class="grid grid-cols-2 gap-1.5">
-                          <div class="bg-card-sub/80 px-2 py-1 rounded-lg border ${ghostPacer.recent.beaten ? 'border-emerald-500/60' : 'border-sub/70'} min-w-0">
-                            <div class="text-[8px] text-slate-400 uppercase font-bold truncate">${ghostPacer.recent.title}</div>
-                            <div class="text-[10.5px] font-bold truncate ${ghostPacer.recent.beaten ? 'text-emerald-400' : 'text-accent'}">${ghostPacer.recent.primary}</div>
-                            <div class="text-[8px] text-slate-500 truncate">${ghostPacer.recent.sub}</div>
+                    ${ghostPacer ? (() => {
+                      const isGhostCollapsed = Boolean(state.collapsedGhostPacers && state.collapsedGhostPacers[exIdx]);
+                      return `
+                      <div class="p-2 mt-1 rounded-xl bg-input/70 border border-sub/70 ${isGhostCollapsed ? '' : 'space-y-1.5'} text-[9.5px] font-mono">
+                        <button type="button" onclick="appActions.toggleGhostPacer(${exIdx}, event)" class="w-full flex items-center justify-between gap-2 text-left tactile">
+                          <span class="text-slate-400 font-bold uppercase tracking-wider shrink-0 inline-flex items-center">${ic('activity','w-3 h-3 text-slate-400 mr-1')}Ghost Pacer</span>
+                          <span class="flex items-center gap-1.5 min-w-0">
+                            ${ghostPacer.statusLabel ? `<span class="text-[9px] truncate ${ghostPacer.statusTone}">${ghostPacer.statusLabel}</span>` : ''}
+                            <span class="text-[9px] text-slate-400 shrink-0">${isGhostCollapsed ? '▾' : '▴'}</span>
+                          </span>
+                        </button>
+                        ${!isGhostCollapsed ? `
+                          <div class="grid grid-cols-2 gap-1.5">
+                            <div class="bg-card-sub/80 px-2 py-1 rounded-lg border ${ghostPacer.recent.beaten ? 'border-emerald-500/60' : 'border-sub/70'} min-w-0">
+                              <div class="text-[8px] text-slate-400 uppercase font-bold truncate">${ghostPacer.recent.title}</div>
+                              <div class="text-[10.5px] font-bold truncate ${ghostPacer.recent.beaten ? 'text-emerald-400' : 'text-accent'}">${ghostPacer.recent.primary}</div>
+                              <div class="text-[8px] text-slate-500 truncate">${ghostPacer.recent.sub}</div>
+                            </div>
+                            <div class="bg-card-sub/80 px-2 py-1 rounded-lg border ${ghostPacer.allTime.beaten ? 'border-emerald-500/60' : 'border-sub/70'} min-w-0">
+                              <div class="text-[8px] text-slate-400 uppercase font-bold truncate">${ghostPacer.allTime.title}</div>
+                              <div class="text-[10.5px] font-bold truncate ${ghostPacer.allTime.beaten ? 'text-emerald-400' : 'text-slate-200'}">${ghostPacer.allTime.primary}</div>
+                              <div class="text-[8px] text-slate-500 truncate">${ghostPacer.allTime.sub}</div>
+                            </div>
                           </div>
-                          <div class="bg-card-sub/80 px-2 py-1 rounded-lg border ${ghostPacer.allTime.beaten ? 'border-emerald-500/60' : 'border-sub/70'} min-w-0">
-                            <div class="text-[8px] text-slate-400 uppercase font-bold truncate">${ghostPacer.allTime.title}</div>
-                            <div class="text-[10.5px] font-bold truncate ${ghostPacer.allTime.beaten ? 'text-emerald-400' : 'text-slate-200'}">${ghostPacer.allTime.primary}</div>
-                            <div class="text-[8px] text-slate-500 truncate">${ghostPacer.allTime.sub}</div>
-                          </div>
-                        </div>
+                        ` : ''}
                       </div>
-                    ` : ''}
+                    `;
+                    })() : ''}
 
                     <div class="mt-1.5 space-y-1.5">
                       ${(() => {
