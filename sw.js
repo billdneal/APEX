@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apex-engine-cache-v5.7.9';
+const CACHE_NAME = 'apex-engine-cache-v5.8.0';
 const CDN_CACHE_NAME = 'apex-cdn-cache-v1';
 
 const APP_SHELL = [
