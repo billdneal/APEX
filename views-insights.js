@@ -343,6 +343,54 @@
                   ${renderRichChartSvg(liftPoints, 'lbs', '#38bdf8')}
                 </div>
 
+                <!-- 5% MCID Signal vs. Noise & Plateau Detector -->
+                ${(() => {
+                  const validPts = (liftPoints || []).filter(p => Number(p.val) > 0);
+                  if (validPts.length < 2) return '';
+                  const firstPt = validPts[0];
+                  const lastPt = validPts[validPts.length - 1];
+                  const spanDays = Math.max(1, Math.round((dateKeyToEpoch(lastPt.date) - dateKeyToEpoch(firstPt.date)) / 86400000));
+                  const spanWks = spanDays / 7;
+                  const usePair = validPts.length >= 4;
+                  const baseAvg = usePair ? (validPts[0].val + validPts[1].val) / 2 : firstPt.val;
+                  const recentAvg = usePair ? (validPts[validPts.length - 1].val + validPts[validPts.length - 2].val) / 2 : lastPt.val;
+                  const pctChange = baseAvg > 0 ? Math.round(((recentAvg - baseAvg) / baseAvg) * 1000) / 10 : 0;
+
+                  // Check trailing 5-week window specifically for plateau detection
+                  const lastEpoch = dateKeyToEpoch(lastPt.date);
+                  const prior5wPts = validPts.filter(p => (lastEpoch - dateKeyToEpoch(p.date)) >= 35 * 86400000);
+                  const ref5wVal = prior5wPts.length ? prior5wPts[prior5wPts.length - 1].val : baseAvg;
+                  const recent5wPct = ref5wVal > 0 ? Math.round(((recentAvg - ref5wVal) / ref5wVal) * 1000) / 10 : pctChange;
+
+                  let badgeText = 'Normal Variance (±5% Band)';
+                  let badgeCls = 'bg-input border-sub text-slate-300';
+                  let detail = `Change (${pctChange >= 0 ? '+' : ''}${pctChange}% over ${spanWks.toFixed(1)} wks) is inside the ±5% noise band. Real strength gains average ~4.3 weeks — stay the course.`;
+
+                  if (pctChange >= 5.0 || (spanDays >= 28 && recent5wPct >= 5.0)) {
+                    badgeText = '✓ Real Gain (≥5% MCID)';
+                    badgeCls = 'sem-ok';
+                    detail = `e1RM climbed ${pctChange >= 0 ? '+' : ''}${pctChange}% (${Math.round(baseAvg)} → ${Math.round(recentAvg)} lbs over ${spanWks.toFixed(1)} wks) — clears the 5% MCID threshold for true adaptation.`;
+                  } else if (pctChange <= -5.0) {
+                    badgeText = '⚠ Real Dip (≤-5% MCID)';
+                    badgeCls = 'sem-danger';
+                    detail = `e1RM dropped ${pctChange}% (${Math.round(baseAvg)} → ${Math.round(recentAvg)} lbs) — beyond normal noise. Check Fatigue tab sRPE trend, sleep, or calorie deficit.`;
+                  } else if (spanDays >= 35 && recent5wPct < 2.0) {
+                    badgeText = `⚠ True Plateau Signal (${Math.round(spanWks)}w)`;
+                    badgeCls = 'sem-warn';
+                    detail = `Trailing 5+ wk e1RM delta is ${recent5wPct >= 0 ? '+' : ''}${recent5wPct}%. Check Fatigue tab: rising sRPE = deload/recovery; flat/falling sRPE = add volume or swap variation.`;
+                  }
+
+                  return `
+                    <div class="bg-input p-2.5 rounded-2xl border border-sub space-y-1.5 text-[10px]">
+                      <div class="flex flex-wrap justify-between items-center gap-1.5">
+                        <span class="text-[9px] text-slate-400 font-bold uppercase">Signal vs. Noise (5% MCID)</span>
+                        <span class="px-2 py-0.5 rounded-lg border text-[9px] font-bold ${badgeCls}">${badgeText}</span>
+                      </div>
+                      <div class="text-[9.5px] text-slate-300 leading-relaxed">${detail}</div>
+                    </div>
+                  `;
+                })()}
+
                 <!-- Actual Rep-Max PR Matrix (1RM / 3RM / 5RM / 8RM / 10RM / 12RM) -->
                 ${(() => {
                   const rmMat = core.computeRepMaxMatrix ? core.computeRepMaxMatrix(baseName, mods) : null;
@@ -751,6 +799,84 @@
                         <div class="text-[8.5px] text-slate-400 uppercase">Chronic (Wk Avg)</div>
                         <div class="text-sm font-bold text-slate-300 mt-0.5">${acwr.chronicWeeklyAvg}</div>
                       </div>
+                    </div>
+                  </div>
+                `;
+              })()}
+              <!-- Multi-Week Internal vs. External Load Trend (sRPE vs. Weekly Sets) -->
+              ${(() => {
+                const nowMs = Date.now();
+                const buckets = [3, 2, 1, 0].map(wAgo => {
+                  const endMs = nowMs - (wAgo * 7 * 86400000);
+                  const startMs = endMs - (7 * 86400000);
+                  let sessions = 0, srpeSum = 0, setsTotal = 0;
+                  Object.keys(state.dayLogs || {}).forEach(k => {
+                    const w = state.dayLogs[k]?.workout;
+                    if (!w?.done) return;
+                    const ms = dateKeyToEpoch(k);
+                    if (ms > startMs && ms <= endMs) {
+                      sessions += 1;
+                      srpeSum += roundRpe(w.srpe || 7.5);
+                      (w.exercises || []).forEach(ex => {
+                        setsTotal += (ex.sets || []).filter(s => s && s.done).length;
+                      });
+                    }
+                  });
+                  return {
+                    label: wAgo === 0 ? 'This Wk' : `W-${wAgo}`,
+                    sessions,
+                    avgSrpe: sessions > 0 ? Math.round((srpeSum / sessions) * 10) / 10 : null,
+                    sets: setsTotal
+                  };
+                });
+                const activeWeeks = buckets.filter(b => b.sessions > 0);
+                if (activeWeeks.length < 2) return '';
+
+                const older = activeWeeks.slice(0, Math.max(1, activeWeeks.length - 1));
+                const recent = activeWeeks[activeWeeks.length - 1];
+                const baseSrpe = Math.round((older.reduce((a, b) => a + b.avgSrpe, 0) / older.length) * 10) / 10;
+                const baseSets = Math.round(older.reduce((a, b) => a + b.sets, 0) / older.length);
+                const srpeDelta = Math.round((recent.avgSrpe - baseSrpe) * 10) / 10;
+                const setsDeltaPct = baseSets > 0 ? Math.round(((recent.sets - baseSets) / baseSets) * 100) : 0;
+
+                let statusLabel = 'Balanced / Steady';
+                let statusCls = 'bg-input border-sub text-slate-300';
+                let guidance = `sRPE (${baseSrpe} → ${recent.avgSrpe}) and weekly volume (${baseSets} → ${recent.sets} sets) are tracking evenly.`;
+
+                if (srpeDelta >= 0.5 && setsDeltaPct <= 10) {
+                  statusLabel = srpeDelta >= 1.0 ? '⚠ High Recovery Drag' : '⚠ Rising Internal Cost';
+                  statusCls = srpeDelta >= 1.0 ? 'sem-danger' : 'sem-warn';
+                  guidance = `sRPE rose +${srpeDelta.toFixed(1)} (${baseSrpe} → ${recent.avgSrpe}) while weekly sets stayed flat/down (${setsDeltaPct >= 0 ? '+' : ''}${setsDeltaPct}%). Check sleep, calories, or take a low-stress week.`;
+                } else if (srpeDelta <= -0.4 && setsDeltaPct >= -10) {
+                  statusLabel = '✓ Adapting (Room to Push)';
+                  statusCls = 'sem-ok';
+                  guidance = `sRPE dropped ${srpeDelta.toFixed(1)} (${baseSrpe} → ${recent.avgSrpe}) at steady/higher volume (${setsDeltaPct >= 0 ? '+' : ''}${setsDeltaPct}% sets) — positive adaptation; safe to add load or sets.`;
+                } else if (srpeDelta >= 0.4 && setsDeltaPct > 10) {
+                  statusLabel = 'Productive Overload';
+                  statusCls = 'sem-ok';
+                  guidance = `sRPE (+${srpeDelta.toFixed(1)}) rose alongside a +${setsDeltaPct}% volume ramp (${baseSets} → ${recent.sets} sets) — expected acute overload; monitor recovery.`;
+                }
+
+                return `
+                  <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-xl">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                      <div>
+                        <span class="text-[10px] text-accent font-bold uppercase">Internal vs. External Load (4-Wk Trend)</span>
+                        <div class="text-[9px] text-slate-400">Multi-week sRPE drift vs. completed working sets</div>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-xl border text-[9.5px] font-bold ${statusCls}">${statusLabel}</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1.5 text-center">
+                      ${buckets.map(b => `
+                        <div class="bg-input p-2 rounded-xl border ${b.sessions > 0 ? 'border-sub' : 'border-sub/40 opacity-50'}">
+                          <div class="text-[8px] text-slate-400 uppercase font-bold">${b.label}</div>
+                          <div class="text-xs font-black text-white mt-0.5">${b.avgSrpe !== null ? 'sRPE ' + b.avgSrpe.toFixed(1) : '—'}</div>
+                          <div class="text-[8px] text-slate-500 mt-0.5">${b.sessions > 0 ? `${b.sets} sets` : 'Rest'}</div>
+                        </div>
+                      `).join('')}
+                    </div>
+                    <div class="text-[10px] text-slate-300 bg-input/60 px-3 py-2 rounded-xl border border-sub/60 leading-relaxed">
+                      ${guidance}
                     </div>
                   </div>
                 `;
