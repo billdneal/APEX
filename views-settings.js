@@ -249,6 +249,19 @@
          <div class="text-[8.5px] text-emerald-400 font-bold">${dotsScore > 0 ? dotsScore.toFixed(1) + ' DOTS' : '—'}</div>
         </div>
        </div>
+       ${(sqE1 > 0 && dlE1 > 0) ? (() => {
+         const sqDl = sqE1 / dlE1;
+         const dlOverPct = Math.round(((dlE1 - sqE1) / sqE1) * 100);
+         const isGap = dlOverPct >= 18;
+         return `
+           <div class="bg-input/70 px-2.5 py-1.5 rounded-xl border border-sub flex flex-wrap items-center justify-between gap-1.5 text-[9.5px]">
+             <span class="text-slate-400">SQ/DL Ratio: <b class="text-white">${sqDl.toFixed(2)}</b>${bpE1 > 0 ? ` <span class="text-slate-500">•</span> BP/SQ: <b class="text-slate-200">${(bpE1 / sqE1).toFixed(2)}</b>` : ''}</span>
+             <span class="px-2 py-0.5 rounded-lg border text-[8.5px] font-bold ${isGap ? 'sem-warn' : 'sem-ok'}">
+               ${isGap ? `DL +${dlOverPct}% &gt; SQ • Check Core/Quad Limit` : '✓ Balanced SQ/DL Ratio'}
+             </span>
+           </div>
+         `;
+       })() : ''}
       </div>
 
       <!-- 2. Core Biometrics & Primary Training Bias -->

@@ -1034,6 +1034,13 @@
       safeRender();
     },
 
+    toggleCardCueDrawer(exIdx, e) {
+      if (e?.stopPropagation) e.stopPropagation();
+      if (!state.expandedCardCues) state.expandedCardCues = {};
+      state.expandedCardCues[exIdx] = !state.expandedCardCues[exIdx];
+      safeRender();
+    },
+
     toggleLastSessionExpand(exIdx, e) {
       if (e?.stopPropagation) e.stopPropagation();
       if (!state.expandedLastRef) state.expandedLastRef = {};

@@ -1004,6 +1004,65 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   ${volumeBarsHtml}
                 </div>
+                ${(() => {
+                  // Biarticular Muscle Coverage Audit (Nuckols): checks if heavy compound work lacks pure isolation for rectus femoris, hamstrings, or triceps long head
+                  const bounds = activeVolumeMode === 'prev_cal_week' ? prevCalBounds
+                    : (activeVolumeMode === 'two_wks_ago' ? twoWksBounds : curCalBounds);
+                  const minEpoch = activeVolumeMode === 'last_30' ? (Date.now() - 30 * 86400000) : (bounds?.startEpoch || 0);
+                  const maxEpoch = activeVolumeMode === 'last_30' ? Date.now() : (bounds?.endEpoch || Date.now());
+                  let squatSets = 0, hingeSets = 0, pressSets = 0;
+                  let hasKneeExt = false, hasKneeFlex = false, hasOhTri = false;
+
+                  Object.keys(state.dayLogs || {}).forEach(k => {
+                    const w = state.dayLogs[k]?.workout;
+                    if (!w?.done) return;
+                    const ms = dateKeyToEpoch(k);
+                    if (ms < minEpoch || ms > maxEpoch) return;
+                    (w.exercises || []).forEach(ex => {
+                      const doneN = (ex.sets || []).filter(s => s && s.done).length;
+                      if (doneN <= 0) return;
+                      const nm = `${ex.exercise || ''} ${(ex.modifiers || []).join(' ')}`.toLowerCase();
+                      if (/\b(squat|leg press|hack|split squat|lunge)\b/.test(nm) && !/sissy/.test(nm)) squatSets += doneN;
+                      if (/\b(deadlift|rdl|romanian|good morning|stiff|hip thrust)\b/.test(nm)) hingeSets += doneN;
+                      if (/\b(bench|press|dip|push.?up)\b/.test(nm) && !/leg press|french press|jm press|overhead.*tricep/.test(nm)) pressSets += doneN;
+                      if (/\b(leg extension|knee extension|sissy squat)\b/.test(nm)) hasKneeExt = true;
+                      if (/\b(leg curl|hamstring curl|nordic|glute ham|ghr)\b/.test(nm)) hasKneeFlex = true;
+                      if (/\b(overhead.*tricep|tricep.*overhead|french press|skull.?crusher|katana|incline.*tricep|overhead.*extension)\b/.test(nm)) hasOhTri = true;
+                    });
+                  });
+
+                  const gaps = [];
+                  if (squatSets >= 4 && !hasKneeExt) {
+                    gaps.push({ muscle: 'Rectus Femoris (Quads)', reason: `${squatSets} squat/press sets, 0 knee-extension isolation`, fix: 'Leg Extensions or Sissy Squats' });
+                  }
+                  if ((squatSets + hingeSets) >= 6 && !hasKneeFlex) {
+                    gaps.push({ muscle: 'Hamstrings (Knee Flexion)', reason: `${squatSets + hingeSets} squat/hinge sets, 0 knee-flexion work`, fix: 'Seated/Lying Leg Curls or GHR' });
+                  }
+                  if (pressSets >= 4 && !hasOhTri) {
+                    gaps.push({ muscle: 'Triceps Long Head', reason: `${pressSets} pressing sets, 0 stretched/overhead triceps work`, fix: 'Overhead Cable/DB Extension or Skullcrushers' });
+                  }
+                  if (!gaps.length) return '';
+
+                  return `
+                    <div class="p-3 rounded-2xl bg-input/70 border border-sub space-y-2 text-[10px]">
+                      <div class="flex flex-wrap justify-between items-center gap-1.5">
+                        <span class="text-[9.5px] text-accent font-bold uppercase">Biarticular Coverage Audit</span>
+                        <span class="px-2 py-0.5 rounded-lg border sem-warn text-[8.5px] font-bold">${gaps.length} Compound Gap${gaps.length > 1 ? 's' : ''}</span>
+                      </div>
+                      <div class="space-y-1.5">
+                        ${gaps.map(g => `
+                          <div class="bg-card-sub/80 px-2.5 py-1.5 rounded-xl border border-sub/70">
+                            <div class="flex flex-wrap justify-between gap-1">
+                              <span class="font-bold text-white">${g.muscle}</span>
+                              <span class="text-[9px] text-slate-400">${g.reason}</span>
+                            </div>
+                            <div class="text-[9px] text-slate-300 mt-0.5">Add: <b class="text-accent">${g.fix}</b></div>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                })()}
               </div>
               ${(() => {
                 const inv = core.computeIntensityAndNormalizedVolume ? core.computeIntensityAndNormalizedVolume(cutoffEpoch) : null;
@@ -1041,6 +1100,178 @@
             ` : ''}
           ${activeTab === 'tools' ? `
             <div class="space-y-4 font-mono">
+              ${(() => {
+                // Big-3 Sticking-Point & Weak-Point Diagnostic Tool (Nuckols Definitive Guides)
+                if (!state.weakPointUi) state.weakPointUi = { lift: 'squat', issue: 'good_morning' };
+                const wpLift = state.weakPointUi.lift || 'squat';
+                const wpCatalog = {
+                  squat: [
+                    {
+                      id: 'good_morning',
+                      label: 'Hips Shoot Back',
+                      limiter: 'Quad Strength',
+                      badge: 'sem-warn',
+                      why: 'Your body shifts load from quads onto hip extensors out of the hole ("good-morning squat"). More back squats alone rarely fix it.',
+                      accessories: ['Front Squat', 'High-Bar Beltless Squat', 'Hack Squat / Leg Press', '3-1-0 Tempo Squat'],
+                      cue: 'Drive knees forward out of the hole and keep torso angle locked through the first half of the ascent.'
+                    },
+                    {
+                      id: 'core_ratio',
+                      label: 'Torso Collapse / DL ≫ SQ',
+                      limiter: 'Core & Bracing',
+                      badge: 'sem-warn',
+                      why: 'When Deadlift is >15–20% higher than Squat or upper back folds under load, trunk stiffness is leaking force before legs max out.',
+                      accessories: ['Front Squat / Heavy Holds', '2ct Pause Squat', 'Safety Bar (SSB) Squat', 'Ab Wheel / Weighted Planks'],
+                      cue: 'Take a 360° rib-down brace before descending; drive traps back into the bar through the sticking point.'
+                    },
+                    {
+                      id: 'hips',
+                      label: 'Stall Above Parallel',
+                      limiter: 'Hip Extensors (Normal)',
+                      badge: 'sem-ok',
+                      why: 'Stalling 1–6" above parallel (~70° knee flexion) with a solid back angle is the normal squat sticking point — no glaring weak link.',
+                      accessories: ['Comp / Low-Bar Squat Volume', '2ct Pause Squat', 'Good Mornings', 'Romanian Deadlift'],
+                      cue: 'Explode out of the hole on every rep; drive traps back and hips under the bar aggressively.'
+                    }
+                  ],
+                  bench: [
+                    {
+                      id: 'chest',
+                      label: 'Miss Off Chest',
+                      limiter: 'Pecs / Bottom Control',
+                      badge: 'sem-warn',
+                      why: 'Weakness in the first 1–3" off the chest points to pec/anterior delt strength or losing tightness/leg drive at reversal.',
+                      accessories: ['2ct Pause Bench', 'Spoto Press', 'Wide-Grip Bench', 'DB Bench / Deep Flyes'],
+                      cue: 'Control the last 2" onto your sternum, keep scapulae pinned & depressed, and drive explosively off the chest.'
+                    },
+                    {
+                      id: 'midrange',
+                      label: 'Miss Midrange',
+                      limiter: 'Normal Sticking Point',
+                      badge: 'sem-ok',
+                      why: 'Missing 3–5" off the chest is the most common, normal sticking point — it usually means you simply need more overall pressing strength.',
+                      accessories: ['Higher Bench Frequency/Volume', 'Incline Bench Press', 'Mid-Range Pin Press', 'Swiss Bar / DB Press'],
+                      cue: 'Press UP and BACK toward your shoulders (J-curve bar path) immediately off the chest.'
+                    },
+                    {
+                      id: 'lockout',
+                      label: 'Miss at Lockout',
+                      limiter: 'Triceps / Flare Timing',
+                      badge: 'sem-warn',
+                      why: 'Lockout should be the strongest zone; misses here stem from triceps strength or keeping elbows tucked too long.',
+                      accessories: ['Close-Grip Bench', 'Floor Press', '2-Board / High-Pin Press', 'Overhead Triceps Ext / JM Press'],
+                      cue: 'Flare elbows slightly as the bar clears midrange so triceps have optimal leverage to finish.'
+                    }
+                  ],
+                  deadlift: [
+                    {
+                      id: 'floor',
+                      label: 'Stuck Off Floor',
+                      limiter: 'Quads / Starting Setup',
+                      badge: 'sem-warn',
+                      why: 'Failing to break the floor (or stalling within 2") indicates quad drive off the bottom or a compromised starting wedge.',
+                      accessories: ['2" Deficit Deadlift', 'Paused Deadlift (1" off floor)', 'Front Squat', 'Leg Press'],
+                      cue: 'Pull all slack out of the bar before initiating, wedge hips in, and push the floor straight down with your quads.'
+                    },
+                    {
+                      id: 'knee',
+                      label: 'Stall Around Knee',
+                      limiter: 'Hip Extensors (Normal)',
+                      badge: 'sem-ok',
+                      why: 'Mid-shin to knee height is the normal conventional sticking point where hip-extensor torque peaks and bar velocity bottoms out.',
+                      accessories: ['Romanian Deadlift (RDL)', 'Pause at Knee Deadlift', 'Low Block Pulls', 'Good Mornings'],
+                      cue: 'Keep the bar glued to shins/thighs and weight centered over mid-foot — do not drift onto toes.'
+                    },
+                    {
+                      id: 'lockout',
+                      label: 'Miss at Lockout',
+                      limiter: 'Glutes / Upper-Back Rounding',
+                      badge: 'sem-warn',
+                      why: 'Most lockout misses start with upper-back rounding off the floor (forcing thoracic re-extension at the top) or weak hip extension.',
+                      accessories: ['Heavy Rows (Pendlay / Chest-Supp)', 'High Block Pulls', 'Hip Thrusts', 'Controlled-Eccentric Deadlifts'],
+                      cue: 'Lock lats down before breaking the floor; finish by driving hips through rather than leaning back.'
+                    }
+                  ]
+                };
+                const issues = wpCatalog[wpLift] || wpCatalog.squat;
+                const activeIssue = issues.find(i => i.id === state.weakPointUi.issue) || issues[0];
+
+                // Pull live Squat vs Deadlift e1RM ratio for automatic diagnostic context
+                const findLatestE1 = (rx) => {
+                  let best = 0;
+                  Object.keys(state.dayLogs || {}).sort().reverse().forEach(k => {
+                    if (best > 0) return;
+                    const exs = state.dayLogs[k]?.workout?.exercises || [];
+                    for (const ex of exs) {
+                      if (!rx.test(String(ex.exercise || ''))) continue;
+                      const e1 = (ex.sets || []).reduce((mx, s) => {
+                        if (!s?.done || !(Number(s.actualWeight) > 0)) return mx;
+                        const est = core.calcE1RM ? core.calcE1RM(Number(s.actualWeight), Number(s.actualReps) || 1, Number(s.actualRpe) || 8) : 0;
+                        return Math.max(mx, est);
+                      }, 0);
+                      if (e1 > 0) { best = Math.round(e1); break; }
+                    }
+                  });
+                  return best;
+                };
+                const sqE1Live = findLatestE1(/\b(back squat|squat)\b/i);
+                const dlE1Live = findLatestE1(/\b(deadlift)\b/i);
+                const dlOverSq = (sqE1Live > 0 && dlE1Live > 0) ? Math.round(((dlE1Live - sqE1Live) / sqE1Live) * 100) : null;
+
+                return `
+                  <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 text-xs shadow-xl">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                      <div>
+                        <span class="text-[10px] text-accent font-bold uppercase">Big-3 Weak-Point Diagnostic</span>
+                        <div class="text-[9px] text-slate-400">Sticking-point triage &amp; accessory targeting (Nuckols Guides)</div>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-lg border text-[9px] font-bold ${activeIssue.badge}">${activeIssue.limiter}</span>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-1.5 bg-input p-1 rounded-2xl border border-sub text-[10px]">
+                      ${[
+                        { k: 'squat', l: 'Squat', def: 'good_morning' },
+                        { k: 'bench', l: 'Bench', def: 'chest' },
+                        { k: 'deadlift', l: 'Deadlift', def: 'floor' }
+                      ].map(tab => `
+                        <button type="button" onclick="state.weakPointUi={lift:'${tab.k}',issue:'${tab.def}'}; window.render();"
+                          class="py-1.5 rounded-xl font-bold transition tactile ${wpLift === tab.k ? 'bg-accent text-black shadow' : 'text-slate-400 hover:text-white'}">
+                          ${tab.l}
+                        </button>
+                      `).join('')}
+                    </div>
+
+                    ${(wpLift === 'squat' && dlOverSq !== null) ? `
+                      <div class="px-2.5 py-1.5 rounded-xl border text-[9.5px] flex flex-wrap justify-between items-center gap-1 ${dlOverSq >= 18 ? 'sem-warn' : 'bg-input border-sub text-slate-300'}">
+                        <span>Live Telemetry: SQ <b>${sqE1Live}</b> vs DL <b>${dlE1Live}</b> lbs (${dlOverSq >= 0 ? '+' : ''}${dlOverSq}%)</span>
+                        <span class="font-bold">${dlOverSq >= 18 ? 'DL >18% higher → check Core/Quad' : 'Balanced SQ/DL'}</span>
+                      </div>
+                    ` : ''}
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                      ${issues.map(iss => `
+                        <button type="button" onclick="state.weakPointUi={lift:'${wpLift}',issue:'${iss.id}'}; window.render();"
+                          class="px-2.5 py-2 rounded-xl border text-[10px] font-bold text-left transition tactile ${activeIssue.id === iss.id ? 'bg-accent/15 border-accent text-white' : 'bg-input border-sub text-slate-400 hover:text-white'}">
+                          ${iss.label}
+                        </button>
+                      `).join('')}
+                    </div>
+
+                    <div class="bg-input p-3 rounded-2xl border border-sub space-y-2 text-[10px]">
+                      <div class="text-slate-200 leading-relaxed">${activeIssue.why}</div>
+                      <div>
+                        <div class="text-[8.5px] text-slate-400 uppercase font-bold mb-1">Targeted Variations &amp; Accessories</div>
+                        <div class="flex flex-wrap gap-1.5">
+                          ${activeIssue.accessories.map(a => `<span class="px-2 py-0.5 rounded-lg bg-card-sub border border-sub text-accent font-bold text-[9.5px]">${a}</span>`).join('')}
+                        </div>
+                      </div>
+                      <div class="pt-1.5 border-t border-sub/50 text-[9.5px] text-slate-300">
+                        <span class="text-slate-400 font-bold uppercase text-[8.5px]">Key Cue:</span> ${activeIssue.cue}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              })()}
               ${typeof window.renderWhatWorksFingerprint === 'function' ? window.renderWhatWorksFingerprint() : ''}
               ${(() => {
                 const cal = core.analyzePersonalRpeCalibration ? core.analyzePersonalRpeCalibration() : null;

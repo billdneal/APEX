@@ -939,9 +939,73 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                         const curJ = Number(ex.jointDiscomfort) || 0;
                         const noteOpen = Boolean(state.expandedCardNotes && state.expandedCardNotes[exIdx]);
                         const jointOpen = Boolean((state.expandedCardJoint && state.expandedCardJoint[exIdx]) || curJ >= 2);
+                        const cueOpen = Boolean(state.expandedCardCues && state.expandedCardCues[exIdx]);
                         const jointChipCls = curJ === 0
                           ? 'bg-input border-sub text-slate-400 hover:text-white'
                           : (curJ === 1 ? 'bg-blue-600/20 border-blue-500/60 text-blue-300 font-bold' : 'bg-rose-600/25 border-rose-500/70 text-rose-200 font-bold');
+
+                        // Variation-aware SBD Technique Cues (Nuckols Non-Negotiables vs. Preferences)
+                        const sbdCues = (() => {
+                          const rawName = String(ex.exercise || '');
+                          const modStr = Array.isArray(ex.modifiers) ? ex.modifiers.join(' ') : '';
+                          const full = `${rawName} ${modStr}`.toLowerCase();
+                          let family = null;
+                          if (/\b(squat|safety bar|ssb|zercher)\b/.test(full) && !/\b(split squat|bulgarian|sissy)\b/.test(full)) {
+                            family = 'squat';
+                          } else if (/\b(bench|spoto|floor press|board press|larsen|swiss bar|football bar|close.?grip)\b/.test(full) && !/\b(bench row|db row|bench dip|curl|pullover)\b/.test(full)) {
+                            family = 'bench';
+                          } else if (/\b(deadlift|rdl|romanian|stiff.?leg|sldl|rack pull|block pull|trap bar|hex bar|sumo pull)\b/.test(full)) {
+                            family = 'deadlift';
+                          }
+                          if (!family) return null;
+
+                          const base = {
+                            squat: {
+                              label: 'Squat Cues',
+                              nonNeg: [
+                                '360° rib-down brace; keep spine neutral (no excessive rounding).',
+                                'Keep bar balanced over mid-foot; do not let knees cave inward.',
+                                'Through sticking point: drive traps back into bar & hips under bar.'
+                              ],
+                              prefs: 'Individual: stance width, toe angle, high vs. low bar, grip width, heel elevation.'
+                            },
+                            bench: {
+                              label: 'Bench Cues',
+                              nonNeg: [
+                                'Scapulae retracted & depressed into the bench; wrists stacked over elbows.',
+                                'J-curve bar path: press UP and BACK toward shoulders off the chest.',
+                                'Maintain leg drive and glute contact through reversal.'
+                              ],
+                              prefs: 'Individual: grip width, arch height, flat vs. toes foot position, touch point.'
+                            },
+                            deadlift: {
+                              label: 'Deadlift Cues',
+                              nonNeg: [
+                                'Pull slack out of the bar & lock lats down before breaking the floor.',
+                                'Bar stays tight to shins/thighs over mid-foot; avoid drifting onto toes.',
+                                'Control the eccentric & finish with glutes/hips through (not low-back hyperextension).'
+                              ],
+                              prefs: 'Individual: conventional vs. sumo, toe angle, hip height, double-overhand/hook/straps.'
+                            }
+                          }[family];
+
+                          const varCues = [];
+                          if (/\b(pause|2ct|3ct|pin)\b/.test(full)) varCues.push('Pause/Pin: hold full tension at the stop — zero relaxation or rebound.');
+                          if (/\b(tempo|3-0-0|3-1-0|eccentric)\b/.test(full)) varCues.push('Tempo: own the lowering speed all the way down; match comp bar path.');
+                          if (/\b(close.?grip|cgbp)\b/.test(full)) varCues.push('Close-Grip: keep elbows stacked under wrists; touch slightly lower to bias triceps.');
+                          if (/\b(swiss|football|neutral grip)\b/.test(full)) varCues.push('Swiss/Neutral Bar: keep wrists stacked over forearms and drive back toward shoulders.');
+                          if (/\b(trap bar|hex bar|high handle)\b/.test(full)) varCues.push('Trap Bar: centered load biases quads — wedge hips in and push the floor straight down.');
+                          if (/\b(front squat|ssb|safety bar)\b/.test(full)) varCues.push('Front/SSB: keep upper back & elbows high; fight thoracic rounding to keep quads loaded.');
+                          if (/\b(spoto)\b/.test(full)) varCues.push('Spoto: stop 1–2" off chest under full pec/lat tension — crisp, bounce-free reversal.');
+                          if (/\b(deficit)\b/.test(full)) varCues.push('Deficit: stay patient off the floor; do not let hips shoot up early.');
+                          if (/\b(sumo)\b/.test(full)) varCues.push('Sumo: open knees toward toes, pull slack vertically, stay centered over mid-foot.');
+                          if (/\b(rdl|romanian|stiff.?leg|sldl)\b/.test(full)) varCues.push('RDL/SLDL: hinge hips straight back with soft knees; stop when hip travel stops.');
+                          if (/\b(incline)\b/.test(full)) varCues.push('Incline: keep scapulae pinned down, touch high on upper chest, press over shoulders.');
+                          if (/\b(belt)\b/.test(full) && !/\b(beltless|belt squat)\b/.test(full)) varCues.push('Belt: expand 360° into sides & back of the belt, not just pushing stomach forward.');
+
+                          return { ...base, varCues };
+                        })();
+
                         return `
                           <div class="flex flex-wrap items-center gap-1.5 font-mono text-[9.5px]">
                             <button type="button" onclick="appActions.toggleCardNoteDrawer(${exIdx}, event)" class="px-2 py-0.5 rounded-lg border transition tactile max-w-full truncate ${hasNote ? 'bg-input border-accent/50 text-slate-200 font-semibold' : 'bg-input border-sub text-slate-400 hover:text-white'}">
@@ -950,6 +1014,11 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                             <button type="button" onclick="appActions.toggleCardJointDrawer(${exIdx}, event)" class="px-2 py-0.5 rounded-lg border transition tactile shrink-0 ${jointChipCls}">
                               Joint: ${curJ}/3 ${jointOpen ? '▴' : '▾'}
                             </button>
+                            ${sbdCues ? `
+                              <button type="button" onclick="appActions.toggleCardCueDrawer(${exIdx}, event)" class="px-2 py-0.5 rounded-lg border transition tactile shrink-0 ${cueOpen ? 'bg-accent/15 border-accent text-accent font-bold' : 'bg-input border-sub text-slate-400 hover:text-white'}">
+                                ${sbdCues.label} ${cueOpen ? '▴' : '▾'}
+                              </button>
+                            ` : ''}
                           </div>
                           ${noteOpen ? `
                             <input type="text" placeholder="${isBfrCard ? 'BFR cuff pressure / tightness (e.g. 7/10, 180 mmHg, strap notch 4)...' : 'Note (e.g. J-cup hole 11, bench notch 3, elbow cue)...'}"
@@ -976,6 +1045,21 @@ const actualRpeTone = getRpeToneClass(actualRpenum > 0 ? actualRpenum : targetRp
                                   return `<button type="button" onclick="appActions.setExerciseJointDiscomfort(${exIdx}, ${opt.v})" class="px-1.5 py-0.5 rounded-lg border text-[9px] transition tactile ${active ? activeCls : 'bg-input border-sub text-slate-500 hover:text-slate-300'}">${opt.lbl}</button>`;
                                 }).join('')}
                               </div>
+                            </div>
+                          ` : ''}
+                          ${(sbdCues && cueOpen) ? `
+                            <div class="p-2.5 rounded-xl bg-input/80 border border-accent/40 space-y-1.5 font-mono text-[9.5px] leading-relaxed">
+                              <div class="text-[8.5px] text-accent font-bold uppercase tracking-wider">Non-Negotiables</div>
+                              <ul class="space-y-0.5 text-slate-200 list-disc pl-3.5">
+                                ${sbdCues.nonNeg.map(c => `<li>${c}</li>`).join('')}
+                              </ul>
+                              ${sbdCues.varCues.length ? `
+                                <div class="pt-1 border-t border-sub/50 space-y-0.5">
+                                  <div class="text-[8.5px] text-amber-300 font-bold uppercase tracking-wider">Variation Focus</div>
+                                  ${sbdCues.varCues.map(vc => `<div class="text-slate-200">• ${vc}</div>`).join('')}
+                                </div>
+                              ` : ''}
+                              <div class="pt-1 border-t border-sub/50 text-[9px] text-slate-400">${sbdCues.prefs}</div>
                             </div>
                           ` : ''}
                         `;
