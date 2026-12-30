@@ -79,16 +79,77 @@
     return Math.floor((ms2 - ms1) / 86400000);
   }
 
+  function computeBodyFatGuidance(bfPct, sex = null) {
+    if (bfPct === null || bfPct === undefined || bfPct === '') return null;
+    const bf = Number(bfPct);
+    if (isNaN(bf) || bf <= 0 || bf > 60) return null;
+    const isFemale = String(sex || state.profile?.sex || 'Male').toLowerCase().startsWith('f');
+    const lowCut = isFemale ? 20 : 12;
+    const highCut = isFemale ? 28 : 20;
+
+    if (bf < lowCut) {
+      return {
+        bf,
+        tertile: 'low',
+        tertileLabel: `Lean (<${lowCut}%)`,
+        recommendedMode: 'bulk',
+        badgeClass: 'sem-warn',
+        summary: 'Low endogenous energy — a modest surplus (+150–300 kcal) best supports hypertrophy.'
+      };
+    }
+    if (bf <= highCut) {
+      return {
+        bf,
+        tertile: 'adequate',
+        tertileLabel: `Adequate (${lowCut}–${highCut}%)`,
+        recommendedMode: 'maintain',
+        badgeClass: 'sem-ok',
+        summary: 'Sufficient endogenous energy — maintenance supports muscle growth without excess fat gain.'
+      };
+    }
+    return {
+      bf,
+      tertile: 'high',
+      tertileLabel: `Elevated (>${highCut}%)`,
+      recommendedMode: 'recomp',
+      badgeClass: 'sem-warn',
+      summary: 'High endogenous energy — recomp or a modest deficit (-150 to -400 kcal) still supports lean mass.'
+    };
+  }
+
+  function resolveEvidenceProteinGPerKg(mode, bfGuide) {
+    const tertile = bfGuide?.tertile || null;
+    if (mode === 'bulk' || mode === 'maintain') {
+      return tertile === 'low' ? 1.8 : 1.65;
+    }
+    if (tertile === 'low') return mode === 'cut' ? 2.4 : 2.2;
+    if (tertile === 'adequate') return mode === 'cut' ? 2.0 : 1.9;
+    if (tertile === 'high') return 1.8;
+    return mode === 'cut' ? 2.1 : 1.95;
+  }
+
   function buildMacrosForKcal(kcalVal, goalMode = null) {
     const mode = goalMode || state.settings?.nutritionGoal?.mode || 'maintain';
+    const proteinMode = state.settings?.nutritionGoal?.proteinMode === 'evidence' ? 'evidence' : 'standard';
     const g = NUTRITION_GOALS[mode] || NUTRITION_GOALS.maintain;
     const bw = getLatestBwForNutrition();
+    const bwKg = Math.max(30, bw / 2.20462);
     const kcal = Math.max(1400, Math.round(Number(kcalVal) / 25) * 25);
-    const p = Math.round((bw * g.pPerLb) / 5) * 5;
+
+    let p;
+    if (proteinMode === 'evidence') {
+      const bfGuide = computeBodyFatGuidance(state.profile?.bodyFatPct, state.profile?.sex);
+      const targetGPerKg = resolveEvidenceProteinGPerKg(mode, bfGuide);
+      p = Math.round((bwKg * targetGPerKg) / 5) * 5;
+    } else {
+      p = Math.round((bw * g.pPerLb) / 5) * 5;
+    }
+
     const f = Math.max(45, Math.round((bw * g.fPerLb) / 5) * 5);
     const remKcal = Math.max(0, kcal - (p * 4) - (f * 9));
     const c = Math.max(50, Math.round((remKcal / 4) / 5) * 5);
-    return { kcal, p, c, f, mode, bw };
+    const pPerKg = Math.round((p / bwKg) * 10) / 10;
+    return { kcal, p, c, f, mode, bw, proteinMode, pPerKg };
   }
 
   function calculateAutoMacroTargets(goalMode = null) {
@@ -108,9 +169,11 @@
 
   function getNutritionTargets() {
     const goalCfg = state.settings?.nutritionGoal || { mode: 'maintain', autoSync: true };
+    const proteinMode = goalCfg.proteinMode === 'evidence' ? 'evidence' : 'standard';
     const checkinCfg = state.settings?.nutritionCheckin || {};
     const stored = state.settings?.nutritionTargets || {};
     const autoFb = calculateAutoMacroTargets(goalCfg.mode);
+    const bwKg = Math.max(30, (autoFb.bw || 195) / 2.20462);
 
     if (goalCfg.autoSync !== false) {
       // Keep approved weekly targets stable between check-ins instead of jumping silently every day
@@ -118,12 +181,15 @@
         const lbl = checkinCfg.lastApprovedDate
           ? `Approved Check-In (${checkinCfg.lastApprovedDate})`
           : autoFb.sourceLabel;
+        const pVal = Number(stored.p);
         return {
           kcal: Number(stored.kcal),
-          p: Number(stored.p),
+          p: pVal,
           c: Number(stored.c) || autoFb.c,
           f: Number(stored.f) || autoFb.f,
           mode: goalCfg.mode || 'maintain',
+          proteinMode,
+          pPerKg: Math.round((pVal / bwKg) * 10) / 10,
           sourceLabel: lbl,
           baseTdee: autoFb.baseTdee,
           bw: autoFb.bw
@@ -132,12 +198,15 @@
       return autoFb;
     }
 
+    const pVal = Number(stored.p) || autoFb.p;
     return {
       kcal: Number(stored.kcal) || autoFb.kcal,
-      p: Number(stored.p) || autoFb.p,
+      p: pVal,
       c: Number(stored.c) || autoFb.c,
       f: Number(stored.f) || autoFb.f,
       mode: goalCfg.mode || 'maintain',
+      proteinMode,
+      pPerKg: Math.round((pVal / bwKg) * 10) / 10,
       sourceLabel: 'Manual Override',
       baseTdee: autoFb.baseTdee,
       bw: autoFb.bw
@@ -1594,18 +1663,58 @@ ${ingText}`
 
     enableAutoMacroTargets() {
       if (!state.settings) state.settings = {};
-      const mode = state.settings.nutritionGoal?.mode || 'maintain';
-      state.settings.nutritionGoal = { mode, autoSync: true };
+      const prev = state.settings.nutritionGoal || {};
+      const mode = prev.mode || 'maintain';
+      state.settings.nutritionGoal = { ...prev, mode, autoSync: true };
       const auto = calculateAutoMacroTargets(mode);
       state.settings.nutritionTargets = { kcal: auto.kcal, p: auto.p, c: auto.c, f: auto.f };
       toast(`Auto-calculated macros: ${auto.kcal} kcal`);
       saveAndSync();
     },
 
+    setNutritionBodyFat(val) {
+      if (!state.profile) state.profile = {};
+      const raw = String(val ?? '').trim();
+      if (!raw) {
+        delete state.profile.bodyFatPct;
+        toast('Cleared estimated body fat %');
+      } else {
+        const num = parseFloat(raw);
+        if (isNaN(num) || num < 3 || num > 60) {
+          toast('Enter a body fat % between 3 and 60');
+          return;
+        }
+        state.profile.bodyFatPct = Math.round(num * 10) / 10;
+        const guide = computeBodyFatGuidance(state.profile.bodyFatPct, state.profile.sex);
+        toast(`Est. BF set to ${state.profile.bodyFatPct}% (${guide?.tertileLabel || ''})`);
+      }
+      if (state.settings?.nutritionGoal?.autoSync !== false && state.settings?.nutritionGoal?.proteinMode === 'evidence') {
+        const auto = calculateAutoMacroTargets(state.settings?.nutritionGoal?.mode || 'maintain');
+        state.settings.nutritionTargets = { kcal: auto.kcal, p: auto.p, c: auto.c, f: auto.f };
+      }
+      saveAndSync();
+    },
+
+    setNutritionProteinMode(pMode) {
+      if (!state.settings) state.settings = {};
+      const prev = state.settings.nutritionGoal || { mode: 'maintain', autoSync: true };
+      const normalized = pMode === 'evidence' ? 'evidence' : 'standard';
+      state.settings.nutritionGoal = { ...prev, proteinMode: normalized };
+      if (state.settings.nutritionGoal.autoSync !== false) {
+        const auto = calculateAutoMacroTargets(state.settings.nutritionGoal.mode || 'maintain');
+        state.settings.nutritionTargets = { kcal: auto.kcal, p: auto.p, c: auto.c, f: auto.f };
+        toast(`Protein mode: ${normalized === 'evidence' ? `Evidence (${auto.pPerKg} g/kg)` : 'Standard (~1 g/lb)'} → ${auto.p}g P`);
+      } else {
+        toast(`Protein mode set to ${normalized === 'evidence' ? 'Evidence (1.6–2.5 g/kg)' : 'Standard (~1 g/lb)'}`);
+      }
+      saveAndSync();
+    },
+
     updateNutritionTarget(field, val) {
       if (!state.settings) state.settings = {};
       const cur = getNutritionTargets();
-      state.settings.nutritionGoal = { mode: cur.mode || 'maintain', autoSync: false };
+      const prev = state.settings.nutritionGoal || {};
+      state.settings.nutritionGoal = { ...prev, mode: cur.mode || 'maintain', autoSync: false };
       state.settings.nutritionTargets = { kcal: cur.kcal, p: cur.p, c: cur.c, f: cur.f };
       state.settings.nutritionTargets[field] = Math.max(0, Math.round(Number(val) || 0));
       saveAndSync();
@@ -1876,6 +1985,13 @@ ${text ? 'Meal description: ' + text : 'Analyze the attached meal photo.'}`
       `;
     }
 
+    const bw = getLatestBwForNutrition();
+    const avgDeficit = Math.round((Number(tdee.estimatedTdee) || 0) - (Number(tdee.avgKcal) || 0));
+    const weeklyLossPct = (bw > 0 && Number(tdee.weeklyBwDelta) < 0)
+      ? (Math.abs(Number(tdee.weeklyBwDelta)) / bw) * 100
+      : 0;
+    const showDeficitGuardrail = avgDeficit >= 450 || weeklyLossPct >= 1.0;
+
     return `
       <div class="bg-card-sub p-4 rounded-3xl border border-sub space-y-3 font-mono text-xs shadow-xl">
         <div class="flex justify-between items-center border-b border-sub pb-2">
@@ -1902,6 +2018,12 @@ ${text ? 'Meal description: ' + text : 'Analyze the attached meal photo.'}`
             <div class="text-[8px] text-slate-500">lbs / week</div>
           </div>
         </div>
+        ${showDeficitGuardrail ? `
+          <div class="p-2.5 rounded-2xl border sem-warn text-[10px] leading-relaxed">
+            <div class="font-bold uppercase tracking-wider text-[9px]">⚠ Deficit Guardrail (${avgDeficit > 0 ? `-${avgDeficit} kcal/d` : ''}${avgDeficit > 0 && weeklyLossPct > 0 ? ' • ' : ''}${weeklyLossPct > 0 ? `-${weeklyLossPct.toFixed(1)}% BW/wk` : ''})</div>
+            <div class="mt-0.5 opacity-90">Strength can still climb, but hypertrophy &amp; recomp are typically blunted above ~450–500 kcal/day. Consider keeping protein at 2.2–2.5 g/kg or easing the deficit toward 200–400 kcal/day.</div>
+          </div>
+        ` : ''}
       </div>
     `;
   };
@@ -2400,6 +2522,62 @@ ${text ? 'Meal description: ' + text : 'Analyze the attached meal photo.'}`
                 `;
               }).join('')}
             </div>
+
+            ${(() => {
+              const bfVal = state.profile?.bodyFatPct ?? '';
+              const bfGuide = computeBodyFatGuidance(bfVal, state.profile?.sex);
+              const pMode = targets.proteinMode === 'evidence' ? 'evidence' : 'standard';
+              const recGoal = bfGuide ? NUTRITION_GOALS[bfGuide.recommendedMode] : null;
+              const recDiffers = bfGuide && ((targets.mode || 'maintain') !== bfGuide.recommendedMode || state.settings?.nutritionGoal?.autoSync === false);
+              return `
+                <div class="bg-input p-3 rounded-2xl border border-sub space-y-2.5">
+                  <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                    <div class="sm:col-span-5 flex items-center justify-between sm:justify-start gap-2">
+                      <div>
+                        <div class="text-[9px] text-slate-300 font-bold uppercase">Est. Body Fat %</div>
+                        <div class="text-[8px] text-slate-500">Optional goal &amp; protein guide</div>
+                      </div>
+                      <div class="flex items-center gap-1">
+                        <input type="number" step="0.5" min="3" max="60" inputmode="decimal" value="${bfVal}" placeholder="Opt."
+                          onchange="appActions.setNutritionBodyFat(this.value)"
+                          class="w-16 bg-card-sub border border-sub rounded-xl px-2 py-1 text-center text-white font-bold text-xs focus:outline-none focus:border-accent">
+                        <span class="text-[10px] text-slate-400 font-bold">%</span>
+                      </div>
+                    </div>
+                    <div class="sm:col-span-7 flex flex-col sm:items-end gap-1">
+                      <div class="flex items-center justify-between sm:justify-end gap-2 w-full">
+                        <span class="text-[9px] text-slate-300 font-bold uppercase">Protein Model</span>
+                        <span class="text-[9px] text-accent font-bold">${targets.pPerKg ? targets.pPerKg + ' g/kg' : ''}</span>
+                      </div>
+                      <div class="grid grid-cols-2 gap-1 w-full sm:w-auto">
+                        <button type="button" onclick="appActions.setNutritionProteinMode('standard')"
+                          class="px-2.5 py-1 rounded-xl text-[9px] font-bold border transition tactile ${pMode === 'standard' ? 'bg-accent/20 border-accent text-white' : 'bg-card-sub border-sub text-slate-400 hover:text-white'}">
+                          Standard (~1g/lb)
+                        </button>
+                        <button type="button" onclick="appActions.setNutritionProteinMode('evidence')"
+                          class="px-2.5 py-1 rounded-xl text-[9px] font-bold border transition tactile ${pMode === 'evidence' ? 'bg-accent/20 border-accent text-white' : 'bg-card-sub border-sub text-slate-400 hover:text-white'}">
+                          Evidence (1.6–2.5)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  ${bfGuide ? `
+                    <div class="p-2.5 rounded-xl border ${bfGuide.badgeClass} flex flex-wrap items-center justify-between gap-2 text-[9.5px] leading-snug">
+                      <div class="flex-1 min-w-[180px]">
+                        <span class="font-bold uppercase">${bfGuide.tertileLabel}</span>
+                        <span class="opacity-90"> — ${bfGuide.summary}</span>
+                      </div>
+                      ${recDiffers && recGoal ? `
+                        <button type="button" onclick="appActions.setNutritionGoalMode('${bfGuide.recommendedMode}')"
+                          class="px-2.5 py-1 rounded-lg bg-card-sub/80 border border-current text-[9px] font-bold uppercase tactile whitespace-nowrap">
+                          Apply ${recGoal.label}
+                        </button>
+                      ` : `<span class="text-[8.5px] font-bold uppercase opacity-80">✓ Aligned</span>`}
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            })()}
 
             <div class="flex justify-between items-center pt-1">
               <span class="text-[9.5px] text-slate-400 font-bold uppercase">Daily Targets (Edit any box to override)</span>

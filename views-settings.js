@@ -219,6 +219,7 @@
          <button type="button" onclick="appActions.quickSaveBw('${todayKey}', document.getElementById('profile-quick-bw').value)" class="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white rounded-xl font-bold text-[10px] tactile shadow">
           Log Today
          </button>
+         <input type="number" step="0.1" inputmode="decimal" id="profile-quick-waist" title="Optional waist circumference (inches)" placeholder="Waist&quot;" value="${state.dayLogs?.[todayKey]?.waist || ''}" onchange="appActions.quickSaveWaist('${todayKey}', this.value)" class="w-16 bg-card-sub border border-sub rounded-xl px-1.5 py-1 text-center text-slate-200 font-bold text-[11px] focus:outline-none focus:border-accent">
         </div>
        </div>
 

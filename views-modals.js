@@ -178,6 +178,8 @@
         const focus = getDayFocus(d);
         const hasExplicitBw = (log.weight !== undefined && log.weight !== null && log.weight !== '');
         const curWeightVal = hasExplicitBw ? log.weight : '';
+        const hasExplicitWaist = (log.waist !== undefined && log.waist !== null && log.waist !== '');
+        const curWaistVal = hasExplicitWaist ? log.waist : '';
         const hasLoggedWorkout = Boolean(log.workout?.done);
         const isCurrentActiveDay = (isWorkoutActive && state.activeWorkoutDateKey === k);
         const missedSplits = (!isCurrentActiveDay && !hasLoggedWorkout && core.getMissedSplitsForWeek)
@@ -211,6 +213,14 @@
                     <input type="number" step="0.1" inputmode="decimal" placeholder="e.g. 196.2" id="modal-quick-bw-input" value="${curWeightVal}" class="flex-1 bg-card-sub border border-sub rounded-xl px-2.5 py-1.5 text-white font-bold text-xs focus:outline-none">
                     <span class="text-slate-400 text-[10px] font-bold">lbs</span>
                     <button type="button" onclick="appActions.quickSaveBw('${k}', document.getElementById('modal-quick-bw-input').value)" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-xl font-bold text-[10px] tactile shadow">
+                      Save
+                    </button>
+                  </div>
+                  <div class="flex items-center space-x-2 pt-1.5 mt-1 border-t border-sub/40">
+                    <span class="text-[9px] text-slate-400 uppercase font-bold whitespace-nowrap">Waist (opt.)</span>
+                    <input type="number" step="0.1" inputmode="decimal" placeholder="e.g. 33.5" id="modal-quick-waist-input" value="${curWaistVal}" class="flex-1 bg-card-sub border border-sub rounded-xl px-2 py-1 text-white font-bold text-[11px] focus:outline-none">
+                    <span class="text-slate-400 text-[10px] font-bold">in</span>
+                    <button type="button" onclick="appActions.quickSaveWaist('${k}', document.getElementById('modal-quick-waist-input').value)" class="px-2.5 py-1 bg-card-sub hover:bg-slate-800 border border-sub text-slate-200 rounded-xl font-bold text-[10px] tactile">
                       Save
                     </button>
                   </div>

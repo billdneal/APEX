@@ -1690,6 +1690,31 @@ if (window.apexCore) window.apexCore.calculate1RmEquivalent = calculate1RmEquiva
       safeRender();
     },
 
+    quickSaveWaist(dateKey, val) {
+      const k = normalizeDateKey(dateKey);
+      if (!state.dayLogs) state.dayLogs = {};
+      if (!state.dayLogs[k]) state.dayLogs[k] = {};
+
+      if (val === '' || val === null || val === undefined || String(val).trim() === '') {
+        delete state.dayLogs[k].waist;
+        showToast(`Cleared waist for ${k}`);
+      } else {
+        const num = parseFloat(val);
+        if (isNaN(num) || num < 15 || num > 80) {
+          showToast('Enter waist in inches (15–80)');
+          return;
+        }
+        const rounded = Math.round(num * 10) / 10;
+        state.dayLogs[k].waist = rounded;
+        showToast(`Saved waist: ${rounded}" for ${k}`);
+        triggerHaptic(40);
+      }
+
+      persist();
+      triggerCloudSync(1500);
+      safeRender();
+    },
+
     // Readiness & Check-In
     setMetricValue(param, val) {
       state.formMetrics[param] = Number(val);

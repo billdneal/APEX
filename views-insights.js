@@ -126,6 +126,23 @@
           });
         }
 
+        const waistRecords = [];
+        if (activeTab === 'bodyweight') {
+          const allWaistDates = Object.keys(state.dayLogs || {})
+            .filter(k => Number(state.dayLogs[k]?.waist) > 0 && dateKeyToEpoch(k) >= cutoffEpoch)
+            .sort();
+          allWaistDates.forEach((dKey) => {
+            const waistVal = Number(state.dayLogs[dKey].waist);
+            if (isNaN(waistVal) || waistVal <= 0) return;
+            const parts = dKey.split('-');
+            waistRecords.push({
+              date: dKey,
+              label: parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dKey,
+              val: waistVal
+            });
+          });
+        }
+
         let fatigueRecords = [];
         if (activeTab === 'fatigue') {
           const allWorkoutDates = Object.keys(state.dayLogs || {})
@@ -650,6 +667,53 @@
                   </div>
                 `}
               </div>
+              ${waistRecords.length > 0 ? (() => {
+                const latestW = waistRecords[waistRecords.length - 1];
+                const firstW = waistRecords[0];
+                const waistDelta = Math.round((latestW.val - firstW.val) * 10) / 10;
+                const bwDelta = bwRecords.length >= 2
+                  ? Math.round((bwRecords[bwRecords.length - 1].val - bwRecords[0].val) * 10) / 10
+                  : null;
+                const isRecompSignal = waistRecords.length >= 2 && waistDelta <= -0.25 && bwDelta !== null && bwDelta >= -1.0;
+                return `
+                  <div class="bg-card-sub p-3.5 rounded-3xl border border-sub space-y-2.5 font-mono text-xs shadow-xl">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-sub pb-2">
+                      <div>
+                        <span class="text-[10px] text-accent font-bold uppercase">Waist Circumference Trend</span>
+                        <div class="text-[9px] text-slate-400">${waistRecords.length} measurement${waistRecords.length === 1 ? '' : 's'} in ${activeTf}</div>
+                      </div>
+                      ${isRecompSignal ? `
+                        <span class="px-2 py-0.5 rounded-lg border sem-ok text-[9px] font-bold uppercase">✓ Recomp Signal</span>
+                      ` : ''}
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                      <div class="bg-input p-2 rounded-xl border border-sub">
+                        <div class="text-[8px] text-slate-400 uppercase">Latest</div>
+                        <div class="text-sm font-black text-white mt-0.5">${latestW.val.toFixed(1)}"</div>
+                        <div class="text-[8px] text-slate-500">${latestW.label}</div>
+                      </div>
+                      <div class="bg-input p-2 rounded-xl border border-sub">
+                        <div class="text-[8px] text-slate-400 uppercase">Net &Delta;</div>
+                        <div class="text-sm font-black mt-0.5 ${waistDelta < 0 ? 'sem-text-ok' : (waistDelta > 0 ? 'sem-text-warn' : 'text-slate-300')}">
+                          ${waistDelta > 0 ? '+' : ''}${waistDelta.toFixed(1)}"
+                        </div>
+                        <div class="text-[8px] text-slate-500">vs ${firstW.label}</div>
+                      </div>
+                      <div class="bg-input p-2 rounded-xl border border-sub">
+                        <div class="text-[8px] text-slate-400 uppercase">Range</div>
+                        <div class="text-xs font-bold text-slate-200 mt-1">${Math.min(...waistRecords.map(r => r.val)).toFixed(1)}" – ${Math.max(...waistRecords.map(r => r.val)).toFixed(1)}"</div>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 pt-0.5">
+                      ${waistRecords.slice(-6).reverse().map(r => `
+                        <span class="px-2 py-0.5 rounded-lg bg-input border border-sub text-[9px] text-slate-300">
+                          <span class="text-slate-500">${r.label}:</span> <b class="text-white">${r.val.toFixed(1)}"</b>
+                        </span>
+                      `).join('')}
+                    </div>
+                  </div>
+                `;
+              })() : ''}
               ${typeof window.renderAdaptiveTdeeCard === 'function' ? window.renderAdaptiveTdeeCard() : ''}
             ` : ''}
 
